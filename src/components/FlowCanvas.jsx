@@ -66,7 +66,7 @@ function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wr
         attributionPosition="bottom-right"
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="rgb(var(--line-2))" />
-        <Controls showInteractive={false} position="bottom-left" />
+        <Controls showInteractive={false} position="bottom-left" className="max-sm:!hidden" />
         {nodes.length > 30 && (
           <MiniMap pannable zoomable nodeColor={(n) => (n.id === selectedKey ? 'rgb(var(--signal))' : MINIMAP[n.type] ?? 'transparent')} maskColor="rgb(var(--ground) / 0.6)" />
         )}

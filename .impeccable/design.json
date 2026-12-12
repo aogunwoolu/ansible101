@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "source": "DESIGN.md",
+  "shadows": { "floating": "0 12px 28px -10px rgb(0 0 0 / 0.4)" },
+  "motion": { "band-step": "160ms cubic-bezier(0.16, 1, 0.3, 1)", "drawer": "200ms cubic-bezier(0.16, 1, 0.3, 1)" },
+  "focus": { "outline": "2px solid {colors.signal}", "offset": "2px" },
+  "themes": { "light": "default", "dark": "data-theme=dark mirrors every token; see src/index.css" }
+}

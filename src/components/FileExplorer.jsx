@@ -360,12 +360,7 @@ function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, d
       style={padFor(depth)}
       className="w-full flex items-center gap-1 pr-1 h-[26px] group hover:bg-panel2 transition-colors cursor-pointer"
     >
-      <span
-        className="text-xs font-mono text-ink3 transition-transform duration-100 shrink-0 leading-none select-none"
-        style={{ display: 'inline-block', transform: open ? 'rotate(0deg)' : 'rotate(-90deg)' }}
-      >
-        ▾
-      </span>
+      <ChevronRight size={12} className={`shrink-0 text-ink3 transition-transform duration-100 ${open ? 'rotate-90' : ''}`} />
       {open ? (
         <FolderOpen size={10} className={`shrink-0 ${lowValue ? 'text-ink3' : 'text-signalink'}`} />
       ) : (

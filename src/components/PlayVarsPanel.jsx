@@ -101,7 +101,7 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
           <button
             onClick={handleReset}
             title="Go back to the values in the playbook's vars:"
-            className="inline-flex items-center justify-center gap-1 rounded border border-line px-2 py-2 min-h-[40px] text-xs font-mono text-ink3 transition-all hover:border-line2 hover:text-ink2 sm:ml-auto sm:min-h-0 sm:py-1"
+            className="inline-flex items-center justify-center gap-1 rounded border border-line px-2 py-2 min-h-[40px] text-xs text-ink3 transition-all hover:border-line2 hover:text-ink2 sm:ml-auto sm:min-h-0 sm:py-1"
           >
             <RefreshCw size={10} />
             Reset
@@ -117,7 +117,7 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
               <div key={name} className="grid grid-cols-1 gap-1 md:contents">
                 <label
                   htmlFor={`pv-${name}`}
-                  className="text-xs font-mono text-ink2 md:whitespace-nowrap"
+                  className="text-xs text-ink2 md:whitespace-nowrap"
                   title={fromPlay ? 'Defined in play vars' : 'Referenced but not defined in vars'}
                 >
                   <span className={fromPlay ? 'text-ink' : 'text-ink2'}>
@@ -134,7 +134,7 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
                   placeholder={fromPlay ? playVarsDefaults[name] : 'value…'}
                   onChange={(e) => handleChange(name, e.target.value)}
                   className="w-full bg-panel2 border border-line focus:border-signal
-                    rounded px-2 py-2 min-h-[40px] text-xs font-mono text-ink
+                    rounded px-2 py-2 min-h-[40px] text-xs text-ink
                     outline-none transition-colors placeholder:text-ink3"
                 />
               </div>

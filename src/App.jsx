@@ -809,7 +809,7 @@ export default function App() {
             data-tour="editor-pane"
             {...(mode === 'playbook' ? dropProps : {})}
             style={mode === 'playbook' && !isMobile ? { width: `${editorWidthPct}%` } : undefined}
-            className={`relative flex shrink-0 flex-col border-b border-line bg-panel md:border-b-0 md:border-r ${mode === 'jinja2' ? 'w-full md:w-[46%]' : mode === 'playbook' ? 'w-full md:min-w-[280px]' : 'w-full md:w-[42%]'}`}
+            className={`relative flex shrink-0 flex-col border-b border-line bg-panel md:border-b-0 md:border-r ${mode === 'playbook' ? 'order-2 md:order-none' : ''} ${mode === 'jinja2' ? 'w-full md:w-[46%]' : mode === 'playbook' ? 'w-full md:min-w-[280px]' : 'w-full md:w-[42%]'}`}
           >
             {mode === 'playbook' && (isDragging || isProcessing || dropError) && (
               <div className={`absolute inset-x-3 top-3 z-20 rounded-sm border-2 px-3 py-2 text-sm font-bold ${dropError && !isDragging ? 'border-failed bg-panel text-failed' : 'pointer-events-none border-signal bg-signal text-onsignal'}`}>
@@ -885,7 +885,7 @@ export default function App() {
         )}
 
         {mode === 'playbook' && (
-          <div className="flex w-full min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1">
+          <div className="order-1 flex w-full min-w-0 flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
             <div data-tour="view-tabs" className="flex h-10 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
               {[
                 { key: 'run', label: 'Run order', Icon: ListOrdered },

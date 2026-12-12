@@ -2,28 +2,30 @@
 
 See what an Ansible playbook will do before you run it.
 
-Paste a playbook (or drop a project folder or .zip) at [ansible101.com](https://ansible101.com) and you get:
+Paste a playbook, or open a project folder or .zip, at [ansible101.com](https://ansible101.com):
 
-- **Flow**: every play, task, condition, loop and handler in the order Ansible runs them. Tasks whose `when:` is false for your mock facts are faded out. Click a task to jump to its line, even when it lives in an included file or role.
-- **An explanation of each task** in plain English, with `{{ variables }}` filled in for the selected host.
-- **Variables**: for each host in your inventory, the value every variable ends up with and every place it was set, ranked by Ansible's precedence rules. Add `-e` extra vars or stand-in values for `set_fact` / `register` results and see what changes.
+- **Run order:** every task in the order Ansible runs it (pre_tasks, roles and their dependencies, tasks, post_tasks, handlers), each with the file and line it lives in. Tasks a `when:` would skip are struck through. Thousands of tasks scroll smoothly, and an overview strip down the side lets you jump around a whole repo.
+- **Graph:** the same run drawn as one straight line. Roles, includes and blocks are boxes you can collapse. Notify arrows are drawn only for the task you select, so nothing crosses.
+- **Variables:** for each host in your inventory, the value every variable ends up with, the file and line that set it, and every lower-priority place it was also set. Layer `-e @file` and `-e key=value` on top, and give stand-in values to `set_fact` and `register` results.
+- **Compare with a run:** paste `ansible-playbook` output (or an AWX job's stdout) and every task is marked ok, changed, failed or skipped, per host. Tasks that never ran, or that appear in the log but not in your YAML, are listed.
 
-There are three smaller tools alongside it:
+There are three smaller tools beside it:
 
-- **One task**: paste a single task and get its arguments explained and its templates rendered.
-- **Jinja2**: type an expression and see the value after each filter in the chain.
-- **--limit**: build or import an inventory (INI, YAML, or the JSON from `ansible-inventory --list`) and test host patterns against it.
+- **One task:** paste a single task to get its arguments explained and templates rendered.
+- **Jinja2:** type an expression and see the value after each filter in the chain.
+- **Inventory:** build or import an inventory (INI with host ranges, YAML, or the JSON from `ansible-inventory --list`) and test `--limit` patterns against it.
 
-Everything runs in the browser. Files aren't uploaded anywhere. Work is saved in local storage, and the Share button puts the content in the link itself, so don't share links to anything with secrets in it.
+## Privacy
+
+Everything runs in the browser. Nothing is uploaded, and after the page loads it makes no network requests at all: the editor and fonts are bundled. Work is saved in local storage. The Share button puts the content in the link itself, after the `#`, so anyone with the link can read it.
 
 ## What it understands
 
-- `pre_tasks`, `roles`, `tasks`, `post_tasks` and `handlers`, in Ansible's order
-- `block` / `rescue` / `always`
-- `include_tasks`, `import_tasks`, `include_role`, `import_role` (with `tasks_from`), `import_playbook`, and roles from `meta/main.yml` dependencies
-- `loop` and `with_*` loops, `notify` and `listen`
-- Inventories in INI, YAML or JSON, including host ranges like `web[01:03]`, `group_vars/` and `host_vars/` next to the inventory or the playbook, `vars_files`, and roles from vendored collections
-- Most common Jinja2 filters and tests (`map`, `selectattr`, `combine`, `default`, `regex_replace`, `version`, …)
+- `block` / `rescue` / `always`, `include_tasks`, `import_tasks`, `include_role` and `import_role` (with `tasks_from`), `import_playbook`, role `meta/main.yml` dependencies, roles with only defaults or vars
+- Roles from `roles/` next to the playbook or at the root, and from vendored collections (`collections/ansible_collections/ns/coll/roles/...`)
+- `loop` and `with_*`, `notify` and `listen`, role handlers
+- `group_vars/` and `host_vars/` next to the inventory or the playbook, `vars_files` (including first-found lists), `vars_prompt`, magic variables (`inventory_hostname`, `groups`, `group_names`)
+- Ansible's Jinja2 filters and tests: `map`, `selectattr`, `combine`, `default`, `regex_replace`, `dict2items`, `version`, `match` and many more
 
 It reads your YAML; it doesn't run it. Facts, registered results and dynamic inventories are whatever you mock them as, and a few filters behave slightly differently from Ansible's. If the answer matters, check with `ansible-playbook --check`.
 
@@ -43,22 +45,32 @@ npm run build    # production build in dist/
 
 ```
 src/
-  App.jsx                 modes, layout, file handling
-  components/             the views (flow, sidebar, resolver, inventory lab, …)
+  App.jsx                 shell, modes, file handling, shared state
+  components/
+    RunList.jsx           virtualised run order with the overview strip
+    FlowCanvas.jsx        graph (React Flow) and FlowNodes.jsx for its nodes
+    TaskPanel.jsx         the selected task: explanation, variables with file:line
+    ResolveView.jsx       variables for a host
+    RunLogPanel.jsx       paste a run log
+    Landing.jsx, ui.jsx   landing page and shared parts
   lib/
-    parseYamlToFlow.js    playbook → flow nodes and edges
-    precedence.js         the variable precedence engine
+    runModel.js           walks plays in run order into a tree with file:line
+    flowLayout.js         run model → graph nodes and edges
+    runLog.js             parses ansible-playbook / AWX output and matches it to tasks
+    precedence.js         the 22-level variable precedence engine
     projectModel.js       finds inventories, playbooks, roles and vars dirs in a project
-    jinja2Engine.js       Nunjucks with Ansible's filters and tests added
+    jinja2Engine.js       Nunjucks with Ansible's filters and tests
     parseInventory.js     INI / YAML / JSON inventories
     ansibleLimit.js       host pattern matching
-    humanSpeak.js         task → English sentence
+    humanSpeak.js         task → plain-English sentence
 ```
 
-Built with React, Vite, Tailwind, React Flow, Monaco, js-yaml, Nunjucks and zip.js.
+The visual system (colours, type, components) is documented in [DESIGN.md](DESIGN.md).
+
+Built with React, Vite, Tailwind, React Flow, Monaco, js-yaml, Nunjucks and zip.js. Type is Atkinson Hyperlegible and JetBrains Mono.
 
 ## License
 
-MIT
+[MIT](LICENSE)
 
 Ansible® is a trademark of Red Hat, LLC. This project is not affiliated with, endorsed by or sponsored by Red Hat, Inc.

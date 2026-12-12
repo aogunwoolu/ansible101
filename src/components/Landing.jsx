@@ -178,7 +178,7 @@ export default function Landing({ onText, onFiles, onSample, onTour, onAbout, th
                 className="w-full rounded-sm border-2 border-line2 bg-panel p-3 font-mono text-sm outline-none placeholder:text-ink3 focus:border-signal"
               />
               <div className="mt-2 flex items-center gap-3">
-                <button type="submit" disabled={!draft.trim()} className="inline-flex h-9 items-center gap-2 rounded-sm bg-signal px-4 text-sm font-bold text-onsignal hover:bg-signalhover disabled:opacity-40">
+                <button type="submit" disabled={!draft.trim()} className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-sm bg-signal px-4 text-sm font-bold text-onsignal hover:bg-signalhover disabled:opacity-40">
                   Read it <ArrowRight size={15} />
                 </button>
                 <span className="text-xs text-ink3">{IS_MAC ? '⌘' : 'Ctrl'}+Enter. It works out whether this is a playbook, a task, an expression or an inventory.</span>

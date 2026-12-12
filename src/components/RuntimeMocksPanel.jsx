@@ -35,7 +35,7 @@ export default function RuntimeMocksPanel({ runtimeVars = [], mocks = {}, onMock
         <div className="px-3 pb-3 grid grid-cols-1 gap-1.5">
           {runtimeVars.map((rv) => (
             <div key={`${rv.name}@${rv.level}`} className="flex items-center gap-2">
-              <span className={`text-xs font-mono px-1 py-px rounded bg-panel2 border border-line shrink-0 ${KIND_COLOR[rv.kind] ?? 'text-ink2'}`}>
+              <span className={`text-xs px-1 py-px rounded bg-panel2 border border-line shrink-0 ${KIND_COLOR[rv.kind] ?? 'text-ink2'}`}>
                 {rv.kind}
               </span>
               <label className="text-xs font-mono text-ink2 w-28 truncate shrink-0" title={`${rv.name}: ${LEVEL_LABEL[rv.level]} (level ${rv.level})`}>
@@ -45,7 +45,7 @@ export default function RuntimeMocksPanel({ runtimeVars = [], mocks = {}, onMock
                 value={mocks[rv.name] ?? ''}
                 onChange={(e) => onMockChange(rv.name, e.target.value)}
                 placeholder={rv.default !== undefined ? String(rv.default) : 'mock value…'}
-                className="flex-1 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs font-mono text-ink outline-none focus:border-signal placeholder:text-ink3"
+                className="flex-1 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs text-ink outline-none focus:border-signal placeholder:text-ink3"
               />
             </div>
           ))}

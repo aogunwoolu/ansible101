@@ -89,7 +89,7 @@ export default function MockContextPanel({ facts, onFactsChange, defaultCollapse
             onChange={(e) => handleChange(e.target.value)}
             spellCheck={false}
             aria-label="Mock facts as JSON"
-            className={`w-full h-44 bg-panel2 text-ink text-xs font-mono border rounded p-2 resize-y outline-none leading-relaxed ${error ? 'border-failed focus:border-failed' : 'border-line focus:border-signal'}`}
+            className={`w-full h-44 bg-panel2 text-ink text-xs border rounded p-2 resize-y outline-none leading-relaxed ${error ? 'border-failed focus:border-failed' : 'border-line focus:border-signal'}`}
           />
         </div>
       )}

@@ -36,29 +36,29 @@ function ImportModal({ parsed, format, onConfirm, onCancel }) {
         </div>
         <p className="text-ink2 text-xs leading-relaxed">
           Detected <span className="font-bold">{format.toUpperCase()}</span> inventory with{' '}
-          <span className="text-signalink font-mono">{groupCount} group{groupCount !== 1 ? 's' : ''}</span> and{' '}
-          <span className="text-signalink font-mono">{hostCount} unique host{hostCount !== 1 ? 's' : ''}</span>.
+          <span className="text-signalink">{groupCount} group{groupCount !== 1 ? 's' : ''}</span> and{' '}
+          <span className="text-signalink">{hostCount} unique host{hostCount !== 1 ? 's' : ''}</span>.
         </p>
         <p className="text-ink2 text-xs">What would you like to do with your existing inventory?</p>
         <div className="flex flex-col gap-2 sm:flex-row">
           <button
             onClick={() => onConfirm('replace')}
             className="flex-1 py-2 rounded-sm border-2 border-ink bg-panel text-ink font-bold
-              text-xs font-mono hover:bg-panel2 transition-all"
+              text-xs hover:bg-panel2 transition-all"
           >
             Replace
           </button>
           <button
             onClick={() => onConfirm('append')}
             className="flex-1 py-2 rounded-sm border-2 border-signal bg-signal text-onsignal font-bold
-              text-xs font-mono hover:bg-signalhover transition-all"
+              text-xs hover:bg-signalhover transition-all"
           >
             Append
           </button>
           <button
             onClick={onCancel}
             className="px-3 py-2 rounded border border-line text-ink3
-              text-xs font-mono hover:text-ink2 transition-all"
+              text-xs hover:text-ink2 transition-all"
           >
             Cancel
           </button>
@@ -72,7 +72,7 @@ function ImportModal({ parsed, format, onConfirm, onCancel }) {
 
 function HostPill({ name, onRemove }) {
   return (
-    <span className="inline-flex items-center gap-1 pl-2 pr-1 py-1 sm:py-0.5 rounded-full bg-panel2 border border-line text-xs font-mono text-ink2">
+    <span className="inline-flex items-center gap-1 pl-2 pr-1 py-1 sm:py-0.5 rounded-full bg-panel2 border border-line text-xs text-ink2">
       {name}
       <button
         onClick={onRemove}
@@ -104,7 +104,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
         </button>
         <Users size={12} className="text-ink2 shrink-0" />
         <span className="text-ink font-mono text-sm font-bold flex-1">{groupName}</span>
-        <span className="text-ink3 text-xs font-mono">{hosts.length} host{hosts.length !== 1 ? 's' : ''}</span>
+        <span className="text-ink3 text-xs">{hosts.length} host{hosts.length !== 1 ? 's' : ''}</span>
         {!isAll && (
           <button
             onClick={() => onRemoveGroup(groupName)}
@@ -121,7 +121,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
           {/* Host pills */}
           <div className="flex flex-wrap gap-1.5 mb-2">
             {hosts.length === 0 && (
-              <span className="text-ink3 text-xs font-mono italic">no hosts</span>
+              <span className="text-ink3 text-xs italic">no hosts</span>
             )}
             {hosts.map((h) => (
               <HostPill
@@ -142,7 +142,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
               placeholder="hostname…"
               list={`hosts-datalist-${groupName}`}
               className="flex-1 bg-panel border border-line focus:border-signal
-                rounded px-2 py-0.5 text-xs font-mono text-ink
+                rounded px-2 py-0.5 text-xs text-ink
                 outline-none transition-colors placeholder:text-ink3 min-w-0"
             />
             <datalist id={`hosts-datalist-${groupName}`}>
@@ -154,7 +154,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
               onClick={handleAdd}
               disabled={!input.trim()}
               className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-                text-xs font-mono text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-0
+                text-xs text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-0
                 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
               <Plus size={10} />
@@ -313,13 +313,13 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
           <span className="text-ink text-sm font-bold flex-1">
             Inventory
           </span>
-          <span className="text-ink3 text-xs font-mono">{allHosts.length} host{allHosts.length !== 1 ? 's' : ''}</span>
+          <span className="text-ink3 text-xs">{allHosts.length} host{allHosts.length !== 1 ? 's' : ''}</span>
           {allHosts.length > 0 && (
             <button
               onClick={() => onSyncToPlaybook?.({ inventory, hostvars })}
               title="Add this inventory to the Playbook project so it resolves real group_vars/host_vars"
               className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-                text-xs font-mono text-ink3 hover:text-signalink hover:border-signal transition-all min-h-[36px] sm:min-h-0"
+                text-xs text-ink3 hover:text-signalink hover:border-signal transition-all min-h-[36px] sm:min-h-0"
             >
               <ArrowRightLeft size={10} />
               Use in Playbook
@@ -330,7 +330,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
             onClick={() => fileInputRef.current?.click()}
             title="Upload inventory file"
             className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-              text-xs font-mono text-ink3 hover:text-ink hover:border-ink transition-all min-h-[36px] sm:min-h-0"
+              text-xs text-ink3 hover:text-ink hover:border-ink transition-all min-h-[36px] sm:min-h-0"
           >
             <Upload size={10} />
             Import
@@ -339,7 +339,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
           <button
             onClick={handleReset}
             className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-              text-xs font-mono text-ink3 hover:text-ink2 hover:border-line2 transition-all min-h-[36px] sm:min-h-0"
+              text-xs text-ink3 hover:text-ink2 hover:border-line2 transition-all min-h-[36px] sm:min-h-0"
           >
             <RefreshCw size={10} />
             Reset
@@ -349,7 +349,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
         {/* Command hint + import bar */}
         <div className="px-4 py-2 border-b border-line bg-panel flex flex-col gap-1.5 shrink-0">
           <div className="flex items-center gap-2">
-            <span className="text-ink3 text-xs font-mono shrink-0">Export from Ansible:</span>
+            <span className="text-ink3 text-xs shrink-0">Export from Ansible:</span>
             <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap bg-panel2 border border-line rounded px-2 py-0.5 text-xs font-mono text-ink select-all">
               ansible-inventory -i &lt;source&gt; --list &gt; inventory.json
             </code>
@@ -360,7 +360,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
                 setTimeout(() => setCmdCopied(false), 2000)
               }}
               title="Copy command"
-              className={`flex items-center gap-1 px-2 py-0.5 rounded border text-xs font-mono transition-all
+              className={`flex items-center gap-1 px-2 py-0.5 rounded border text-xs transition-all
                 min-h-[36px] sm:min-h-0
                 ${cmdCopied
                   ? 'border-ok text-white bg-ok'
@@ -371,11 +371,11 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
             </button>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <span className="text-ink3 text-xs font-mono flex flex-wrap items-center gap-1.5">
+            <span className="text-ink3 text-xs flex flex-wrap items-center gap-1.5">
               Then paste it here, drop the file on this panel, or click Import. JSON, INI and YAML all work.
             </span>
             {importError && (
-              <span className="flex items-center gap-1 text-failed text-xs font-mono sm:ml-auto">
+              <span className="flex items-center gap-1 text-failed text-xs sm:ml-auto">
                 <AlertTriangle size={10} />{importError}
               </span>
             )}
@@ -407,14 +407,14 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               onKeyDown={(e) => e.key === 'Enter' && handleAddGroup()}
               placeholder="new group name…"
               className="flex-1 bg-panel2 border border-line focus:border-signal
-                rounded px-2 py-1 text-xs font-mono text-ink2
+                rounded px-2 py-1 text-xs text-ink2
                 outline-none transition-colors placeholder:text-ink3"
             />
             <button
               onClick={handleAddGroup}
               disabled={!newGroup.trim() || !!inventory[newGroup.trim()]}
               className="flex items-center gap-1 px-3 py-1 rounded border border-line
-                text-xs font-mono text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-0
+                text-xs text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-0
                 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
               <Plus size={10} />
@@ -478,7 +478,7 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
         <div className="px-4 py-3 border-b border-line">
           <p className="text-xs text-ink2 mb-2">Member of</p>
           {groups.length === 0 ? (
-            <span className="text-ink3 text-xs font-mono italic">no groups</span>
+            <span className="text-ink3 text-xs italic">no groups</span>
           ) : (
             <div className="flex flex-wrap gap-1">
               {groups.map((g) => (
@@ -486,7 +486,7 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
                   key={g}
                   onClick={() => onGroupClick?.(g)}
                   title={`Add "${g}" to limit filter`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs
                     bg-panel2 border border-line text-ink2
                     hover:border-signal hover:text-signalink hover:bg-signalsoft min-h-[32px] sm:min-h-0
                     transition-all cursor-pointer"
@@ -503,7 +503,7 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
         <div className="px-4 py-3">
           <p className="text-xs text-ink2 mb-3">Host variables</p>
           {entries.length === 0 ? (
-            <p className="text-ink3 text-xs font-mono leading-relaxed">
+            <p className="text-ink3 text-xs leading-relaxed">
               No variables. Import an inventory that has host vars, such as the JSON from ansible-inventory --list, to see <code className="text-ink3">_meta.hostvars</code>.
             </p>
           ) : (
@@ -612,7 +612,7 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
         onBlur={() => setTimeout(() => setShowSugg(false), 150)}
         placeholder="e.g. web:&production  or  web-0*  or  all:!staging"
         className="w-full bg-panel2 border border-line focus:border-signal
-          rounded px-3 py-1.5 text-xs font-mono text-ink
+          rounded px-3 py-1.5 text-xs text-ink
           outline-none transition-colors placeholder:text-ink3"
       />
       {showSugg && suggestions.length > 0 && (
@@ -621,7 +621,7 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
             <button
               key={s.name}
               onMouseDown={(e) => { e.preventDefault(); apply(s.name) }}
-              className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs font-mono text-left transition-colors
+              className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors
                 ${i === activeIdx ? 'bg-signal text-onsignal' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}
             >
               <span className={`text-xs px-1.5 py-px rounded font-bold
@@ -646,7 +646,7 @@ function MatchedHostBadge({ name, matched, hasHostvars, onClick, style }) {
       onClick={onClick}
       style={style}
       title={hasHostvars ? 'Click to view host attributes' : name}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono border transition-colors
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors
         min-h-[34px] sm:min-h-0
         ${matched
           ? 'bg-signalsoft border-signal text-signalink hover:bg-signal hover:text-onsignal'
@@ -693,14 +693,14 @@ function GroupResultCard({ groupName, groupHosts, matchedSet, limit, hostvars, o
         <Users size={11} className="text-ink2 shrink-0" />
         <span className="text-ink font-mono text-sm font-bold">{groupName}</span>
         {hasLimit && groupHosts.length > 0 && (
-          <span className={`ml-auto text-xs font-mono
+          <span className={`ml-auto text-xs
             ${isFullMatch ? 'text-signalink font-bold' : isNoMatch ? 'text-ink3' : 'text-signalink'}`}
           >
             {matchCount}/{groupHosts.length} matched
           </span>
         )}
         {!hasLimit && (
-          <span className="ml-auto text-ink3 text-xs font-mono">
+          <span className="ml-auto text-ink3 text-xs">
             {groupHosts.length} host{groupHosts.length !== 1 ? 's' : ''}
           </span>
         )}
@@ -749,7 +749,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
           --limit tester
         </span>
         {matchedSet && (
-          <span className={`text-xs font-mono ${totalMatched === 0 ? 'text-failed font-bold' : 'text-signalink font-bold'}`}>
+          <span className={`text-xs ${totalMatched === 0 ? 'text-failed font-bold' : 'text-signalink font-bold'}`}>
             {totalMatched} / {allHosts.length} host{allHosts.length !== 1 ? 's' : ''} matched
           </span>
         )}
@@ -772,7 +772,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
             {limit && (
               <button
                 onClick={() => onLimitChange('')}
-                className="text-xs font-mono text-ink3 hover:text-ink2 transition-colors"
+                className="text-xs text-ink3 hover:text-ink2 transition-colors"
               >
                 clear
               </button>
@@ -781,7 +781,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
 
           {/* Zero-match warning */}
           {matchedSet && totalMatched === 0 && (
-            <div className="mt-2 flex items-center gap-1.5 text-failed text-xs font-mono">
+            <div className="mt-2 flex items-center gap-1.5 text-failed text-xs">
               <AlertTriangle size={11} />
               No hosts match. Ansible would skip the play with "no hosts matched".
             </div>
@@ -806,7 +806,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
                   <button
                     key={pattern}
                     onClick={() => onLimitChange(pattern)}
-                    className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded border text-xs font-mono text-left transition-all
+                    className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded border text-xs text-left transition-all
                       ${limit === pattern
                         ? 'border-signal bg-signal text-onsignal'
                         : 'border-line bg-panel2 text-ink2 hover:border-line2 hover:text-ink'
@@ -819,7 +819,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
               </div>
 
               {/* Syntax reference */}
-              <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs font-mono border-t border-line pt-2">
+              <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs border-t border-line pt-2">
                 <code className="font-bold text-ink">group1:group2</code><span className="text-ink2">in either group</span>
                 <code className="font-bold text-ink">group1:&amp;group2</code><span className="text-ink2">in both groups</span>
                 <code className="font-bold text-ink">group1:!group2</code><span className="text-ink2">in group1 but not group2</span>

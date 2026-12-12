@@ -17,7 +17,7 @@ OWN-WORLD: Concourse grey ground #EDEDE9, panels white, sign black #121212 for t
 
 STORY: The engineer drops a repo or pastes a task, sees exactly where they are in the run (task 14 of 212, which file and line, what runs next), follows one task or one variable through the repo, and confirms against a pasted run log.
 
-FIRST VIEWPORT: Black 44px top bar with modes as tabs. Under it the blue location band: pictogram, current task name, file:line breadcrumb and next step, monumental "14 of 212" at right. Editor left; run order list centre (sections as black sign rows, rows with module, source file:line, state chip); right panel explains the task and traces its variables as numbered sign rows, winner in blue. Graph is a tab beside run order.
+FIRST VIEWPORT: Black 44px top bar with modes as tabs. Under it the blue location band: pictogram, current task name, file:line breadcrumb and next step, monumental "14 of 212" at right. Editor left; run order list centre (sections as black sign rows, rows with module, source file:line, state chip); right panel explains the task and traces its variables as numbered sign rows, winner in blue. Graph is a tab beside run order; playbooks under 120 tasks open on the graph (one straight spine), larger ones open on run order with groups collapsed.
 
 FORM: Terminal Wayfinding (dealt challenger, bolder re-roll round 1), seed:444cbf4d3b0b6a22. Raises: stepped section rail sized by task count; whole-repo cell overview; one strict grid.
 
