@@ -184,7 +184,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
           </section>
 
           <section className="p-4 text-xs leading-relaxed text-ink2">
-            <p className="flex gap-2"><ShieldCheck size={15} className="mt-px shrink-0 text-ink" /> Runs entirely in this browser. Nothing is uploaded and nothing is fetched after the page loads.</p>
+            <p className="flex gap-2"><ShieldCheck size={15} className="mt-px shrink-0 text-ink" /> Runs entirely in this browser. Nothing you paste or open is uploaded. <a href="/about" className="underline underline-offset-2 hover:text-ink">Privacy</a></p>
             <p className="mt-3 text-ink3">
               Ansible® is a trademark of Red Hat, LLC. Not affiliated with Red Hat.{' '}
               <a href="https://github.com/aogunwoolu/ansible101" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">Source</a>

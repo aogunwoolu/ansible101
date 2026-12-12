@@ -18,7 +18,7 @@ Read Ansible YAML statically and show what it will do. Success is an engineer ge
 
 ## Positioning
 
-Runs entirely in the browser with zero network requests after load, so it is safe for sensitive configs and works offline. Handles everything from a single task to a whole repository, including collections, role dependencies, import_playbook and `-e` layering. Can overlay a real run log (ansible-playbook or AWX stdout) onto the static reading.
+Runs entirely in the browser and never sends the user's content anywhere, so it is safe for sensitive configs and works offline. Handles everything from a single task to a whole repository, including collections, role dependencies, import_playbook and `-e` layering. Can overlay a real run log (ansible-playbook or AWX stdout) onto the static reading.
 
 ## Operating Context
 
@@ -32,7 +32,7 @@ Runs entirely in the browser with zero network requests after load, so it is saf
 - Modes: playbook (flow, explanation, variables), single task, Jinja2 expression, inventory and `--limit` tester.
 - Variable resolution follows Ansible's 22-level precedence, per host, including `-e @file` and `key=value`.
 - Must scale from one task to repositories with thousands of tasks.
-- No backend. No external requests at runtime (editor and fonts are bundled).
+- No backend. The app makes no external requests at runtime (editor and fonts are bundled). The hosted site adds Cloudflare's cookie-free page counter, which sends only the path and referrer with `#` and `?` stripped; no user content.
 - Static analysis: facts, registered results and dynamic inventory are mocked by the user.
 
 ## Brand Commitments
@@ -49,7 +49,7 @@ Runs entirely in the browser with zero network requests after load, so it is saf
 
 1. Exact over approximate: every value points at the file and line it came from.
 2. Scale without ceremony: a one-line task and a 2,000-task repo both open instantly and stay readable.
-3. Nothing leaves the browser.
+3. Nothing the user pastes, opens or shares leaves the browser.
 4. Say plainly when something is a static guess rather than a fact.
 
 ## Accessibility & Inclusion

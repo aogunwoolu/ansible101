@@ -18,7 +18,7 @@ export default function AboutPage({ onNavigateHome }) {
             and what a Jinja2 expression evaluates to. Nothing runs against real hosts.
           </p>
           <p>
-            It all happens in your browser. Files you open are never uploaded, and after the page loads it makes no network requests at all: the editor and fonts are bundled. Your work is saved in this
+            It all happens in your browser. Nothing you paste, open or share is uploaded: the editor and fonts are bundled, and the app never sends your content anywhere. The site counts page visits with Cloudflare Web Analytics, which uses no cookies and records only the page path and referrer, with anything after # or ? removed. Your work is saved in this
             browser&apos;s local storage. The Share button puts the content in the link itself (after the #),
             so anyone with the link can read it. Don&apos;t share links to anything containing secrets.
           </p>
