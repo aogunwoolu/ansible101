@@ -660,7 +660,32 @@ function buildSentence(base, hasSudo, notes) {
  * Generate a human-readable explanation for a single task.
  * Returns { text: string, warning: string|null, icon: string, docUrl: string|null }
  */
+/**
+ * Where and how often a task runs, from delegate_to / run_once /
+ * delegate_facts. Empty when the task runs normally.
+ */
+export function executionNote(task) {
+  if (!task || typeof task !== 'object') return ''
+  const parts = []
+  const target = task.delegate_to
+  if (target !== undefined && target !== null && target !== '') {
+    const where = String(target).trim()
+    parts.push(`Runs on ${where === 'localhost' || where === '127.0.0.1' ? 'the control node' : `"${where}"`} instead of each host, but with each host's variables.`)
+    const df = task.delegate_facts
+    if (df === true || df === 'yes' || df === 'true') parts.push(`Facts it gathers or sets are stored on "${where}".`)
+  }
+  const ro = task.run_once
+  if (ro === true || ro === 'yes' || ro === 'true') parts.push('Runs once, on the first host in the batch.')
+  return parts.join(' ')
+}
+
 export function generateExplanation(task) {
+  const out = explainModuleTask(task)
+  const note = executionNote(task)
+  return note && out?.text ? { ...out, text: `${out.text} ${note}` } : out
+}
+
+function explainModuleTask(task) {
   if (!task) return { text: 'No task data.', warning: null, icon: 'help-circle', docUrl: null }
 
   let m

@@ -17,6 +17,17 @@ const TEMPLATE_RE = /\{\{[\s\S]*?\}\}/g
 const ROOT_RE = /\{\{[\s-]*([a-zA-Z_]\w*)/
 const BARE_RE = /^\{\{\s*([a-zA-Z_]\w*)\s*\}\}$/
 const IGNORE = new Set(['item', 'true', 'false', 'not', 'none', 'omit', 'loop', 'True', 'False', 'None'])
+// Variables and functions Ansible provides itself. The project never sets
+// them, so flagging them as missing would be wrong.
+const BUILTIN = new Set([
+  'hostvars', 'groups', 'group_names', 'inventory_hostname', 'inventory_hostname_short',
+  'ansible_play_hosts', 'ansible_play_hosts_all', 'ansible_play_batch', 'play_hosts',
+  'inventory_dir', 'inventory_file', 'playbook_dir', 'role_path', 'role_name', 'ansible_role_names',
+  'ansible_check_mode', 'ansible_diff_mode', 'ansible_version', 'ansible_facts', 'ansible_loop',
+  'ansible_loop_var', 'ansible_index_var', 'ansible_run_tags', 'ansible_skip_tags', 'ansible_parent_role_names',
+  'ansible_play_name', 'ansible_config_file', 'ansible_forks', 'ansible_limit', 'ansible_search_path',
+  'lookup', 'query', 'q', 'range', 'dict', 'now', 'undef', 'lipsum', 'cycler', 'joiner', 'namespace',
+])
 
 function referencedVars(task) {
   const found = new Set()
@@ -64,7 +75,7 @@ function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
         {isLoop ? <span className="font-bold"> = {loopPreview}</span>
           : now !== null ? <span className="font-bold text-signalink"> = {now}</span>
             : later !== null ? <span className="text-changed"> (set later in the play)</span>
-              : stageCtx ? <span className="text-failed"> (never set for this host)</span> : null}
+              : stageCtx && !BUILTIN.has(root) ? <span className="text-failed"> (never set for this host)</span> : null}
       </span>,
     )
     last = TEMPLATE_RE.lastIndex
@@ -93,10 +104,11 @@ function Heading({ children }) {
 function VarTrace({ name, info, laterInfo, onJump }) {
   const [open, setOpen] = useState(false)
   if (!info) {
+    const builtin = !laterInfo && BUILTIN.has(name)
     return (
       <div className="flex items-baseline gap-2 border-b border-line py-2 text-sm">
         <code className="text-[13px] font-bold">{name}</code>
-        <span className={`ml-auto text-xs ${laterInfo ? 'text-changed' : 'text-failed'}`}>{laterInfo ? 'set later in the play' : 'never set for this host'}</span>
+        <span className={`ml-auto text-xs ${laterInfo ? 'text-changed' : builtin ? 'text-ink3' : 'text-failed'}`}>{laterInfo ? 'set later in the play' : builtin ? 'built in to Ansible' : 'never set for this host'}</span>
       </div>
     )
   }

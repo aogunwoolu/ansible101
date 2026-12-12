@@ -8,15 +8,13 @@
  * `example` is turned into a share link at build time (see plugin.js).
  */
 import { SAMPLE_PROJECT } from '../src/lib/sampleProject.js'
+import { esc, pre, c } from './util.js'
+import {
+  shot, precedenceLadder, limitPipeline, importVsInclude, jinjaPipeline, runOrder,
+} from './diagrams.js'
+import { MORE_GUIDES } from './guides-more.js'
 
-export const esc = (s) => String(s)
-  .replaceAll('&', '&amp;')
-  .replaceAll('<', '&lt;')
-  .replaceAll('>', '&gt;')
-  .replaceAll('"', '&quot;')
-
-const pre = (s) => `<pre><code>${esc(s.replace(/^\n/, '').replace(/\n\s*$/, ''))}</code></pre>`
-const c = (s) => `<code>${esc(s)}</code>`
+export { esc }
 
 const [siteYml, ...projectFiles] = SAMPLE_PROJECT
 
@@ -45,7 +43,7 @@ const PRECEDENCE_ROWS = [
   ['extra vars (-e)', 'Always win. -e key=value gives strings.'],
 ]
 
-export const GUIDES = [
+const BASE_GUIDES = [
   {
     slug: 'ansible-variable-precedence',
     title: 'Ansible variable precedence: which value wins',
@@ -54,6 +52,7 @@ export const GUIDES = [
     example: { path: '/playbook', yaml: siteYml.content, extraFiles: projectFiles, mainPath: siteYml.name },
     body: `
 <p>When the same variable is set in more than one place, Ansible picks the value from the source with the highest precedence. There are 22 levels. A higher number wins. Within one level, the value read last wins.</p>
+${precedenceLadder()}
 
 <h2>The 22 levels, weakest first</h2>
 <table>
@@ -77,6 +76,7 @@ inventory/host_vars/web02.example.com.yml   http_port: 9090
   <li><strong>web02</strong> gets <code>9090</code>. Its <code>host_vars</code> file (level 9) beats every group file.</li>
 </ul>
 <p>The same play sets <code>nginx_worker_processes: 4</code> under <code>vars:</code>, while <code>group_vars/web.yml</code> sets it to <code>2</code>. Every web host gets <code>4</code>: play vars (level 12) beat everything that comes from the inventory.</p>
+${shot('precedence.jpg', 'Ansible101 Variables view for web02.example.com: http_port is 9090 from host_vars at level 9, beating 8080 from group_vars/web, 80 from group_vars/all and 80 from the role defaults.', 'The same project in Ansible101, for <code>web02</code>. Every place <code>http_port</code> is set, strongest first, with the file and line.')}
 
 <h2>The cases that catch people out</h2>
 <h3>Play vars quietly beat host_vars</h3>
@@ -157,6 +157,8 @@ web:db:&production:!db-02
 &production:web:db:!db-02
 `)}
 <p>All of them mean: hosts in <code>web</code> or <code>db</code>, keep only those in <code>production</code>, then drop <code>db-02</code>. A pattern made only of <code>&amp;</code> and <code>!</code> terms starts from <code>all</code>.</p>
+${limitPipeline()}
+${shot('limit-tester.jpg', 'Ansible101 --limit tester with the pattern web:db:&production:!db-01. Only web-01 is highlighted; every other host is struck through.', 'The <code>--limit</code> tester. Matching hosts are highlighted as you type, the rest are struck through.')}
 
 <h2>How --limit combines with the play</h2>
 <p><code>--limit</code> narrows the play's own <code>hosts:</code>. A host runs only if it matches both. A limit can never add a host the play doesn't target. If the two don't overlap, the play is skipped with "no hosts matched".</p>
@@ -218,6 +220,7 @@ ansible 'web:&production' -i inventory/ --list-hosts
     },
     body: `
 <p>A task shows <code>skipping:</code> when its <code>when</code> condition is false for that host. Conditions are checked per host, so one task can run on some hosts and be skipped on others.</p>
+${shot('skipped-tasks.jpg', 'Ansible101 graph of a play with four tasks. Update apt cache will run; Update dnf cache, Upgrade everything and Only big machines will skip on a Debian host.', 'The example playbook on a mocked Debian host: one task runs, three are skipped. Change the mock facts to see another host.')}
 
 <h2>1. The facts are not what you think</h2>
 <p>Most conditions test facts such as <code>ansible_os_family</code> or <code>ansible_distribution</code>. A Rocky Linux host has <code>ansible_os_family == "RedHat"</code>, not <code>"Rocky"</code>. Print the fact to be sure:</p>
@@ -248,6 +251,7 @@ when: install_extras | default(false) | bool
   <li><code>when</code> on a role under <code>roles:</code> behaves like import: every task in the role gets it.</li>
   <li><code>when</code> on a <code>block</code> is added to every task in the block.</li>
 </ul>
+${importVsInclude()}
 
 <h2>7. With a loop, when is checked per item</h2>
 <p>On a task with <code>loop</code>, the condition runs for each item and can use <code>item</code>. Some items run and others are skipped. To skip the whole task, put the condition on a block around it.</p>
@@ -276,6 +280,7 @@ when: install_extras | default(false) | bool
     },
     body: `
 <p>A filter takes the value on its left and returns a new one: <code>{{ value | filter(args) }}</code>. Filters chain left to right, so most bugs are one step in the middle returning something you didn't expect.</p>
+${jinjaPipeline()}
 
 <h2>Defaults and missing values</h2>
 ${pre(`
@@ -344,6 +349,7 @@ ${pre(`
     msg: "{{ users | selectattr('active') | map(attribute='name') | list }}"
 `)}
 <p>That shows only the end result. Ansible101's Jinja2 mode shows the value after each filter, using variables you type in, without a host or a play.</p>
+${shot('jinja-steps.jpg', "Ansible101 Jinja2 view. The expression users | selectattr('active') | map(attribute='name') | map('upper') | sort | join(', ') is shown step by step, with the value after map(attribute='name') being ['alice', 'carol'] and after map('upper') being ['ALICE', 'CAROL'].", 'The Jinja2 view: the value after every filter, with its type and length.')}
 `,
   },
 
@@ -366,6 +372,7 @@ ${pre(`
   <li><strong>post_tasks</strong>, then any handlers they notified.</li>
 </ol>
 <p>So a play with <code>tasks:</code> written above <code>roles:</code> still runs the roles first.</p>
+${runOrder()}
 
 <h2>Role dependencies</h2>
 <p>If <code>nginx</code> lists <code>common</code> under <code>dependencies</code>, <code>common</code> runs first. A role runs only once per play, even if several roles depend on it, unless it's given different parameters or sets <code>allow_duplicates: true</code>.</p>
@@ -392,6 +399,22 @@ ansible-playbook site.yml --list-hosts
 ansible-playbook site.yml --check --diff
 `)}
 <p><code>--list-tasks</code> prints task names in order, but not which file each comes from or which ones a <code>when</code> would skip. <code>--check</code> connects to the hosts.</p>
+${shot('run-order.jpg', 'Ansible101 Run order view of a play with the nginx role. The common role dependency runs first, then nginx, then the play tasks, each with its file and line.', 'Run order in Ansible101: role dependencies expanded, each task with its file and line.')}
 `,
   },
 ]
+
+// Index order: most-asked first.
+const ORDER = [
+  'ansible-variable-precedence',
+  'ansible-pass-variables-between-plays',
+  'ansible-when-task-skipped',
+  'ansible-core-2-19-upgrade',
+  'ansible-limit-host-patterns',
+  'ansible-delegate-to',
+  'ansible-default-omit',
+  'ansible-jinja2-filters',
+  'ansible-playbook-execution-order',
+]
+export const GUIDES = [...BASE_GUIDES, ...MORE_GUIDES]
+  .sort((a, b) => ORDER.indexOf(a.slug) - ORDER.indexOf(b.slug))

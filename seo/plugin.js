@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { encodeState } from '../src/lib/shareUrl.js'
 import { GUIDES, esc } from './guides.js'
+import { SVG_DEFS } from './diagrams.js'
 
 const SITE = 'https://ansible101.com'
 
@@ -87,8 +88,8 @@ function fontFaces(assetsDir) {
 }
 
 const GUIDE_CSS = `
-:root{--ground:#EDEDE9;--panel:#fff;--panel2:#F6F6F3;--ink:#121212;--ink2:#42423E;--ink3:#686862;--line:#D6D6D0;--sign:#121212;--signink:#fff;--signink2:#B2B2AC;--signal:#0057B8;--signalhover:#00489C;--signalink:#004AA0;--signalsoft:#DCE8F8;color-scheme:light}
-:root[data-theme=dark]{--ground:#141413;--panel:#1E1E1D;--panel2:#252523;--ink:#ECECE7;--ink2:#C4C4BE;--ink3:#969690;--line:#3A3A37;--sign:#060606;--signink:#fff;--signink2:#A0A09A;--signal:#1E6CD2;--signalhover:#2E7CE2;--signalink:#84B4F6;--signalsoft:#162C4E;color-scheme:dark}
+:root{--ground:#EDEDE9;--panel:#fff;--panel2:#F6F6F3;--ink:#121212;--ink2:#42423E;--ink3:#686862;--line:#D6D6D0;--line2:#B2B2AB;--sign:#121212;--signink:#fff;--signink2:#B2B2AC;--signal:#0057B8;--signalhover:#00489C;--signalink:#004AA0;--signalsoft:#DCE8F8;color-scheme:light}
+:root[data-theme=dark]{--ground:#141413;--panel:#1E1E1D;--panel2:#252523;--ink:#ECECE7;--ink2:#C4C4BE;--ink3:#969690;--line:#3A3A37;--line2:#565652;--sign:#060606;--signink:#fff;--signink2:#A0A09A;--signal:#1E6CD2;--signalhover:#2E7CE2;--signalink:#84B4F6;--signalsoft:#162C4E;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 'Atkinson Hyperlegible',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--signalink);text-underline-offset:3px}
@@ -100,6 +101,44 @@ a:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
 .bar .open{margin-left:auto;color:var(--signink);background:var(--signal);padding:6px 12px;border-radius:2px;font-weight:700}
 .bar .open:hover{background:var(--signalhover);color:var(--signink)}
 main{max-width:760px;margin:0 auto;padding:40px 16px 64px}
+.layout{max-width:1080px;margin:0 auto;padding:40px 16px 64px;display:grid;grid-template-columns:minmax(0,760px);justify-content:center;column-gap:48px}
+.layout main{padding:0;margin:0;max-width:none;min-width:0}
+html{scroll-padding-top:16px}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+.toc{margin:0 0 28px;font-size:14px}
+.toc details{background:var(--panel);border:1px solid var(--line);border-radius:2px}
+.toc summary{cursor:pointer;padding:10px 14px;font-weight:700}
+.toc ol{list-style:none;margin:0;padding:0 14px 12px}
+.toc li{margin:0}
+.toc a{display:block;padding:5px 0 5px 10px;border-left:2px solid var(--line);color:var(--ink2);text-decoration:none;line-height:1.35}
+.toc a:hover{color:var(--ink);border-left-color:var(--ink3)}
+.toc a.on{color:var(--ink);border-left-color:var(--signal);font-weight:700}
+.toc .tochead{display:none;font-size:12px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
+@media (min-width:1080px){
+  .layout.has-toc{grid-template-columns:220px minmax(0,760px)}
+  .toc{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);overflow:auto;margin:0}
+  .toc details{background:none;border:0}
+  .toc summary{display:none}
+  .toc ol{padding:0}
+  .toc .tochead{display:block}
+}
+figure{margin:22px 0 26px}
+figcaption{font-size:13.5px;color:var(--ink3);margin-top:8px;line-height:1.5}
+.shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:2px;background:var(--panel2)}
+.diagram .dscroll{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:16px;overflow-x:auto}
+.diagram svg{display:block;width:100%;min-width:560px;height:auto}
+.d text{fill:var(--ink);font-size:13px;font-family:'Atkinson Hyperlegible',system-ui,sans-serif}
+.d .mono text,.d text.mono{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;font-size:12px}
+.d rect{fill:var(--panel2);stroke:var(--line2);stroke-width:1.5}
+.d .hi rect{fill:var(--signalsoft);stroke:var(--signal)}
+.d .sign rect{fill:var(--sign);stroke:var(--sign)}
+.d .sign text{fill:var(--signink)}
+.d .skip rect{fill:none;stroke-dasharray:5 4}
+.d .skip text{fill:var(--ink3)}
+.d .muted text{fill:var(--ink3)}
+.d .arr{stroke:var(--ink3);stroke-width:1.5;fill:none}
+.d text.lbl{fill:var(--ink3);font-size:12px}
+#a101-arrow path{fill:var(--ink3)}
 h1{font-size:32px;line-height:1.2;margin:0 0 16px;text-wrap:balance}
 h2{font-size:22px;line-height:1.3;margin:40px 0 8px}
 h3{font-size:17px;margin:28px 0 4px}
@@ -109,6 +148,7 @@ li{margin:4px 0}
 code{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;font-size:.88em;background:var(--panel2);padding:1px 4px;border-radius:2px}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px;overflow-x:auto;margin:0 0 16px}
 pre code{background:none;padding:0;font-size:13.5px;line-height:1.55}
+code,pre,.d text{font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
 table{width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:14.5px;background:var(--panel);border:1px solid var(--line)}
 th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line)}
 th{font-size:13px;color:var(--ink3);font-weight:700;background:var(--panel2)}
@@ -126,7 +166,34 @@ footer a{color:var(--ink3)}
 
 const THEME_SCRIPT = `<script>try{var t=JSON.parse(localStorage.getItem('ansible101:theme')||'"system"');if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}</script>`
 
-function guidePage({ title, description, path: p, body, fonts, jsonLd }) {
+const slugify = (s) => s.replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+/** Give every <h2> an id and build the "On this page" list from them. */
+function withToc(html) {
+  const seen = new Set()
+  const items = []
+  const out = html.replace(/<h2>([\s\S]*?)<\/h2>/g, (_, inner) => {
+    let id = slugify(inner) || 'section'
+    while (seen.has(id)) id += '-2'
+    seen.add(id)
+    items.push({ id, text: inner.replace(/<[^>]+>/g, '') })
+    return `<h2 id="${id}">${inner}</h2>`
+  })
+  if (items.length < 2) return { html: out, toc: '' }
+  const toc = `<nav class="toc" aria-label="On this page"><details open><summary>On this page</summary>
+<p class="tochead">On this page</p>
+<ol>
+${items.map((i) => `<li><a href="#${i.id}">${i.text}</a></li>`).join('\n')}
+</ol></details></nav>`
+  return { html: out, toc }
+}
+
+// Marks the section being read in the contents list. Optional: the list
+// works as plain links without it.
+const TOC_SCRIPT = `<script>(function(){var l=document.querySelectorAll('.toc a');if(!l.length||!('IntersectionObserver' in window))return;var m={};l.forEach(function(a){m[a.getAttribute('href').slice(1)]=a});var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){l.forEach(function(a){a.classList.remove('on')});var a=m[e.target.id];if(a)a.classList.add('on')}})},{rootMargin:'0px 0px -70% 0px'});document.querySelectorAll('main h2[id]').forEach(function(h){o.observe(h)})})()</script>`
+
+function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = '003.jpg' }) {
   const url = `${SITE}${p}`
   return `<!doctype html>
 <html lang="en">
@@ -142,7 +209,7 @@ function guidePage({ title, description, path: p, body, fonts, jsonLd }) {
 <meta property="og:url" content="${url}" />
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
-<meta property="og:image" content="${SITE}/003.jpg" />
+<meta property="og:image" content="${SITE}/${image}" />
 <meta name="twitter:card" content="summary_large_image" />
 ${THEME_SCRIPT}
 <style>${fonts}${GUIDE_CSS}</style>
@@ -154,9 +221,14 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replaceA
   <a href="/guides">Guides</a>
   <a class="open" href="/">Open the app</a>
 </header>
+${SVG_DEFS}
+<div class="layout${toc ? ' has-toc' : ''}">
+${toc}
 <main>
 ${body}
 </main>
+</div>
+${toc ? TOC_SCRIPT : ''}
 <footer>
   Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
   <a href="https://github.com/aogunwoolu/ansible101">Source on GitHub</a>.<br />
@@ -190,10 +262,12 @@ export default function seoPages() {
       const fonts = fontFaces(path.join(outDir, 'assets'))
       for (const g of GUIDES) {
         const p = `/guides/${g.slug}`
+        const { html: guideBody, toc } = withToc(g.body)
+        const firstShot = guideBody.match(/src="\/(guides\/img\/[^"]+\.jpg)"/)
         const body = `<article>
 <h1>${esc(g.title)}</h1>
 <p class="lede">${esc(g.description)}</p>
-${g.body}
+${guideBody}
 <div class="try">
   <p>${esc(g.cta)}</p>
   <a class="btn" href="${esc(exampleUrl(g.example))}">Try it in Ansible101</a>
@@ -206,13 +280,15 @@ ${g.body}
           path: p,
           body,
           fonts,
+          toc,
+          image: firstShot ? firstShot[1] : undefined,
           jsonLd: { '@context': 'https://schema.org', '@type': 'TechArticle', headline: g.title, description: g.description, url: `${SITE}${p}`, isPartOf: { '@type': 'WebSite', name: 'Ansible101', url: SITE } },
         }))
       }
 
       write('guides/index.html', guidePage({
         title: 'Ansible guides | Ansible101',
-        description: 'Short, specific answers to common Ansible questions: variable precedence, --limit patterns, skipped tasks, Jinja2 filters and run order.',
+        description: 'Short, specific answers to common Ansible questions: variable precedence, passing variables between plays, skipped tasks, the 2.19 upgrade, --limit patterns, delegate_to, default(omit), Jinja2 filters and run order.',
         path: '/guides',
         fonts,
         body: `<h1>Ansible guides</h1>

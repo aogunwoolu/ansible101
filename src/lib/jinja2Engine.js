@@ -383,13 +383,18 @@ export function evaluateExpression(expr, context = {}) {
  * `{{ expr }}`, the same way Ansible treats `when:` and `that:` values.
  * Returns { result: string|null, value, error }.
  */
+/** Ansible's `omit`: a module option whose value is this is not sent at all. */
+export const OMIT = '__omit_place_holder__a101'
+
 export function renderJinja2(template, context = {}) {
   const src = String(template ?? '')
   const whole = src.match(WHOLE_EXPR_RE)
   const bare = !/\{\{|\{%/.test(src)
+  if (context && typeof context === 'object' && !('omit' in context)) context = { ...context, omit: OMIT }
   if (whole || bare) {
     const { value, error } = evaluateExpression(whole ? whole[1] : src, context)
     if (error) return { result: null, value: undefined, error }
+    if (value === OMIT) return { result: '(omitted: not sent to the module)', value, omitted: true, error: null }
     return { result: displayValue(value), value, error: null }
   }
   try {
