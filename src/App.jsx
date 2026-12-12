@@ -457,6 +457,22 @@ export default function App() {
     goTo('playbook')
   }, [goTo, openText])
 
+  // Installed as an app, Ansible101 is offered for .yml/.yaml/.ini files in
+  // the OS "Open with" menu (file_handlers in the manifest). Those files
+  // arrive here.
+  useEffect(() => {
+    if (!('launchQueue' in window)) return
+    window.launchQueue.setConsumer(async (params) => {
+      const handles = params?.files ?? []
+      if (!handles.length) return
+      const files = await Promise.all(handles.map(async (h) => {
+        const f = await h.getFile()
+        return { name: f.name, content: await f.text() }
+      }))
+      openFiles(files)
+    })
+  }, [openFiles])
+
   useEffect(() => {
     const onPaste = (e) => {
       if (mode === 'limits' || e.defaultPrevented) return
