@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, X, Paperclip, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button, FieldLabel, TextInput } from './ui'
 import { consoleEntries, formatConsole } from '../lib/consoleCapture'
+import MarkdownEditor from './MarkdownEditor'
 
 const MAX = 2000
 const MAX_FILES = 4
@@ -40,12 +41,12 @@ function workspaceText(files) {
   return files.map((f) => `===== ${f.name} =====\n${f.content}`).join('\n\n')
 }
 
-function Extra({ id, checked, onChange, title, note, preview, warn }) {
+function Extra({ id, checked, onChange, title, note, preview, warn, disabled }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="border-t border-line py-2 first:border-t-0">
+    <div className={`border-t border-line py-2 first:border-t-0 ${disabled ? 'opacity-60' : ''}`}>
       <div className="flex items-start gap-2">
-        <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--signal,#0057B8)]" />
+        <input id={id} type="checkbox" checked={checked && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--signal,#0057B8)]" />
         <div className="min-w-0 flex-1">
           <label htmlFor={id} className="text-sm font-bold">{title}</label>
           <p className={`text-xs leading-relaxed ${warn ? 'text-changed' : 'text-ink3'}`}>{note}</p>
@@ -119,8 +120,8 @@ export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
   if (contact.trim()) sending.push('how to reach you')
   if (files.length) sending.push(`${files.length} file${files.length === 1 ? '' : 's'}`)
   if (withDevice) sending.push('device and browser info')
-  if (withConsole) sending.push(`${logs.length} console message${logs.length === 1 ? '' : 's'}`)
-  if (withWork && !workTooBig) sending.push('the open files')
+  if (withConsole && logs.length) sending.push(`${logs.length} console message${logs.length === 1 ? '' : 's'}`)
+  if (withWork && !workTooBig && work.length) sending.push(`${work.length} open file${work.length === 1 ? '' : 's'}`)
 
   const send = async (e) => {
     e.preventDefault()
@@ -176,18 +177,16 @@ export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
         ) : (
           <form onSubmit={send}>
             <FieldLabel htmlFor="fb-message">What&apos;s working, what&apos;s broken, what&apos;s missing?</FieldLabel>
-            <textarea
+            <MarkdownEditor
               id="fb-message"
               ref={textRef}
               value={message}
               maxLength={MAX}
-              onChange={(e) => setMessage(e.target.value)}
-              rows={6}
-              className="w-full resize-y rounded-sm border-2 border-line2 bg-panel px-2.5 py-2 font-mono text-[13px] text-ink outline-none placeholder:font-sans placeholder:text-ink3 focus:border-signal"
+              onChange={setMessage}
               placeholder="For example: the run order is wrong when a role is included twice."
             />
-            <div className="mb-3 flex justify-between gap-3 text-xs text-ink3">
-              <span>Markdown works: **bold**, `code`, ```code blocks```, lists, links.</span>
+            <div className="mb-3 mt-1 flex justify-between gap-3 text-xs text-ink3">
+              <span>Markdown works, and Preview shows roughly how it will look on Discord.</span>
               <span className="shrink-0">{message.length}/{MAX}</span>
             </div>
 
@@ -219,14 +218,15 @@ export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
             <div className="mt-4 rounded-sm border border-line bg-panel px-3 py-1">
               <p className="pt-1 text-xs font-bold text-ink2">Help with a bug (optional)</p>
               <Extra id="fb-device" checked={withDevice} onChange={setWithDevice} title="Device and browser info" note="Browser, operating system, screen size, language and app version." preview={JSON.stringify(device, null, 2)} />
-              <Extra id="fb-console" checked={withConsole} onChange={setWithConsole} title={`Recent console messages (${logs.length})`} note="Errors and warnings the app has logged in this tab. Check them first: an error can quote part of what you pasted." preview={formatConsole(logs)} />
+              <Extra id="fb-console" checked={withConsole} disabled={!logs.length} onChange={setWithConsole} title={`Recent console messages (${logs.length})`} note={logs.length ? 'Errors and warnings the app has logged in this tab. Check them first: an error can quote part of what you pasted.' : 'Nothing has been logged in this tab, so there is nothing to attach.'} preview={formatConsole(logs)} />
               <Extra
                 id="fb-work"
                 checked={withWork && !workTooBig}
+                disabled={workTooBig || !work.length}
                 onChange={setWithWork}
                 title={`What’s open in the editor (${work.length} file${work.length === 1 ? '' : 's'})`}
                 warn
-                note={workTooBig ? `Too big to attach (${kb(workText.length)}; the limit is ${kb(WORKSPACE_MAX)}). Share a smaller example instead.` : 'Can contain hostnames, passwords or other secrets. Only tick this if it’s safe for the maintainer to read.'}
+                note={!work.length ? 'Nothing is open in the editor.' : workTooBig ? `Too big to attach (${kb(workText.length)}; the limit is ${kb(WORKSPACE_MAX)}). Share a smaller example instead.` : 'Can contain hostnames, passwords or other secrets. Only tick this if it’s safe for the maintainer to read.'}
                 preview={workTooBig ? '' : workText.slice(0, 4000) + (workText.length > 4000 ? '\n…' : '')}
               />
             </div>

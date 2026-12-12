@@ -143,3 +143,20 @@ a { text-underline-offset: 3px; }
 .driver-popover-navigation-btns { gap: 8px !important; }
 .driver-popover-close-btn { width: 36px !important; height: 36px !important; font-size: 22px !important; color: rgb(var(--ink-2)) !important; }
 .driver-overlay { background: rgb(0 0 0 / 0.5) !important; }
+
+/* Feedback preview: Discord-flavoured markdown (src/lib/discordMarkdown.js) */
+.md-preview { font-size: 14px; line-height: 1.55; color: rgb(var(--ink)); overflow-wrap: anywhere; }
+.md-preview > * + * { margin-top: 6px; }
+.md-preview h1 { font-size: 22px; font-weight: 700; line-height: 1.25; }
+.md-preview h2 { font-size: 18px; font-weight: 700; line-height: 1.3; }
+.md-preview h3 { font-size: 16px; font-weight: 700; }
+.md-preview .md-sub { font-size: 12px; color: rgb(var(--ink-3)); }
+.md-preview ul { list-style: disc; padding-left: 22px; }
+.md-preview ol { list-style: decimal; padding-left: 22px; }
+.md-preview blockquote { border-left: 4px solid rgb(var(--line-2)); padding-left: 10px; color: rgb(var(--ink-2)); }
+.md-preview code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; background: rgb(var(--panel-2)); border: 1px solid rgb(var(--line)); border-radius: 3px; padding: 0 4px; }
+.md-preview pre { background: rgb(var(--panel-2)); border: 1px solid rgb(var(--line)); border-radius: 3px; padding: 8px 10px; overflow-x: auto; }
+.md-preview pre code { background: none; border: 0; padding: 0; white-space: pre; }
+.md-preview a { color: rgb(var(--signal-ink)); text-decoration: underline; text-underline-offset: 2px; }
+.md-preview .md-spoiler { background: rgb(var(--ink-3)); color: transparent; border-radius: 3px; padding: 0 2px; cursor: pointer; }
+.md-preview .md-spoiler:hover { color: rgb(var(--panel)); }

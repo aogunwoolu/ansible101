@@ -716,6 +716,20 @@ export default function App() {
     return <div className="flex h-screen items-center justify-center gap-2 bg-ground text-sm text-ink2"><Loader2 size={16} className="animate-spin" /> Restoring your last session…</div>
   }
 
+  const feedbackDialog = feedbackOpen && (
+    <FeedbackDialog
+      view={mode}
+      theme={theme}
+      getWorkspace={() => [
+        ...(mode === 'snippet' ? [{ name: 'task.yml', content: texts.snippet ?? '' }] : []),
+        ...(mode === 'jinja2' ? [{ name: 'expression.j2', content: texts.jinja2 ?? '' }, { name: 'variables.json', content: Object.keys(userVars ?? {}).length ? JSON.stringify(userVars, null, 2) : '' }] : []),
+        { name: mainPath, content: texts.playbook ?? '' },
+        ...extraFiles.map((f) => ({ name: f.name, content: f.content ?? '' })),
+      ].filter((f) => f.content.trim())}
+      onClose={() => setFeedbackOpen(false)}
+    />
+  )
+
   if (mode === 'landing') {
     const saved = loadLocalSession()
     const lastSession = saved && (saved.yaml?.trim() || saved.extraFiles?.length)
@@ -736,21 +750,32 @@ export default function App() {
       goTo('playbook')
     }
     return (
-      <Landing
-        onText={openText}
-        onFiles={openFiles}
-        onMode={goTo}
-        onResume={resume}
-        lastSession={lastSession}
-        onSample={loadSample}
-        onTour={() => { loadSample('playbook'); setTimeout(() => runTour('playbook'), 400) }}
-        onAbout={() => goTo('about')}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <>
+        <Landing
+          onText={openText}
+          onFiles={openFiles}
+          onMode={goTo}
+          onResume={resume}
+          lastSession={lastSession}
+          onSample={loadSample}
+          onTour={() => { loadSample('playbook'); setTimeout(() => runTour('playbook'), 400) }}
+          onAbout={() => goTo('about')}
+          onFeedback={() => setFeedbackOpen(true)}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+        {feedbackDialog}
+      </>
     )
   }
-  if (mode === 'about') return <Suspense fallback={null}><AboutPage onNavigateHome={() => goTo('landing')} /></Suspense>
+  if (mode === 'about') {
+    return (
+      <>
+        <Suspense fallback={null}><AboutPage onNavigateHome={() => goTo('landing')} onFeedback={() => setFeedbackOpen(true)} /></Suspense>
+        {feedbackDialog}
+      </>
+    )
+  }
 
   const selectedEntry = selectedKey && model ? model.index.get(selectedKey) : null
   const missingCount = allTasks.filter((t) => t.kind === 'missing' && !t.cycle && !t.depthLimited).length
@@ -818,16 +843,7 @@ export default function App() {
           </div>
         </div>
       </header>
-      {feedbackOpen && (
-        <FeedbackDialog
-          view={mode}
-          theme={theme}
-          getWorkspace={() => (mode === 'playbook'
-            ? [{ name: mainPath, content: texts.playbook ?? '' }, ...extraFiles.map((f) => ({ name: f.name, content: f.content ?? '' }))]
-            : texts[mode] ? [{ name: `${mode}.txt`, content: texts[mode] }] : [])}
-          onClose={() => setFeedbackOpen(false)}
-        />
-      )}
+      {feedbackDialog}
 
       <WhatsNew />
       {mode === 'playbook' && (

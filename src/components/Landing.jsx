@@ -2,7 +2,7 @@
 import React, { useCallback, useRef, useState } from 'react'
 import {
   ClipboardPaste, Loader2, AlertCircle, ListOrdered, Network, FileCode, Zap, Filter,
-  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck,
+  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck, MessageSquare,
 } from 'lucide-react'
 import { readDataTransferFiles } from '../lib/useFileDrop'
 import ImportControls from './ImportControls'
@@ -31,7 +31,7 @@ const EXAMPLES = [
  * The start screen: the same shell as the rest of the app, with the input
  * as the main surface. No pitch; just ways in.
  */
-export default function Landing({ onText, onFiles, onSample, onMode, onResume, lastSession, onTour, onAbout, theme, onToggleTheme }) {
+export default function Landing({ onText, onFiles, onSample, onMode, onResume, lastSession, onTour, onAbout, onFeedback, theme, onToggleTheme }) {
   const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -86,6 +86,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <button onClick={onTour} className="hidden h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink sm:inline-flex"><HelpCircle size={15} /> Tour</button>
+          <button onClick={onFeedback} className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink"><MessageSquare size={15} /> Feedback</button>
           <button onClick={onAbout} className="hidden h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink sm:inline-flex"><Info size={15} /> About</button>
           <button onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} className="grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}

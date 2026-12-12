@@ -2,7 +2,7 @@
 import React from 'react'
 import { ArrowLeft } from 'lucide-react'
 
-export default function AboutPage({ onNavigateHome }) {
+export default function AboutPage({ onNavigateHome, onFeedback }) {
   return (
     <div className="min-h-screen md:h-[100dvh] overflow-y-auto bg-ground text-ink">
       <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
@@ -50,7 +50,9 @@ export default function AboutPage({ onNavigateHome }) {
         <p className="mt-2 text-sm leading-7 text-ink2">
           The code is on{' '}
           <a href="https://github.com/aogunwoolu/ansible101" target="_blank" rel="noreferrer" className="text-signalink underline underline-offset-2 hover:decoration-2">GitHub</a>.
-          If something is explained wrongly, open an issue with the YAML that caused it.
+          If something is explained wrongly, open an issue with the YAML that caused it, or{' '}
+          <button type="button" onClick={onFeedback} className="text-signalink underline underline-offset-2 hover:decoration-2">send feedback</button>{' '}
+          from here.
         </p>
 
         <h2 className="mt-10 text-base font-semibold text-ink">Trademark</h2>
