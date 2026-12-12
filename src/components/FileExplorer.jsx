@@ -78,7 +78,7 @@ function buildMissingRefs(extraFiles, nodes) {
 
 /**
  * Build a recursive tree from full relative paths, plus any explicit empty
- * folder placeholders (`extraFolders` — folders with no files yet).
+ * folder placeholders (`extraFolders`, folders with no files yet).
  * Node: { dirs: Map<name, Node>, files: [{file,status,base}], missing: [{item,base}] }
  */
 function buildTree(extraFiles, statuses, missingRefs, extraFolders = []) {
@@ -407,7 +407,7 @@ function TreeLevel({ node, path, depth, openDirs, toggleDir, ctx }) {
         const childPath = path ? `${path}/${name}` : name
         const child = node.dirs.get(name)
         // Folders start collapsed; openDirs only ever stores explicit
-        // overrides (persisted — see FileExplorer's localStorage effect).
+        // overrides, saved to localStorage.
         const open = openDirs[childPath] === true
         return (
           <React.Fragment key={childPath}>
@@ -513,7 +513,7 @@ export default function FileExplorer({
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const [width, setWidth] = useState(200)
-  // Which folders are expanded — persisted so it survives reloads/tab
+  // Which folders are open, saved so it survives reloads and tab
   // switches instead of resetting every time the explorer remounts.
   const [openDirs, setOpenDirs] = useState(() => {
     try { return JSON.parse(localStorage.getItem(LS_OPEN_DIRS)) || {} } catch { return {} }
@@ -579,7 +579,7 @@ export default function FileExplorer({
     setMenu({ x: e.clientX, y: e.clientY, items })
   }, [])
 
-  // A file may take the main row's slot — exclude its own id from collisions.
+  // A file can't collide with itself.
   const validateRename = useCallback((excludeId, candidate) => {
     if (!isValidRelativePath(candidate)) return 'Invalid path'
     if (files.some((f) => f.id !== excludeId && f.name === candidate)) return 'A file with that name already exists'
@@ -777,7 +777,7 @@ export default function FileExplorer({
         </div>
       </div>
 
-      {/* Resize handle — drag right edge to resize */}
+      {/* Drag the right edge to resize */}
       <div
         className="absolute right-0 top-0 bottom-0 w-[3px] cursor-ew-resize z-10 group/resize"
         onMouseDown={onResizeStart}

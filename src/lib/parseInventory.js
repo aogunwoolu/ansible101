@@ -112,7 +112,7 @@ function parseJsonInventory(text) {
       const children = val.children ?? []
       if (val.vars && typeof val.vars === 'object') groupvars[key] = { ...val.vars }
       hosts.forEach((h) => out[key].add(h))
-      // children are group names — resolve after all groups collected
+      // children are group names, resolved once every group is collected
       out[key].__children = children
     } else if (Array.isArray(val)) {
       // Legacy format: group → ["host1", "host2"]
@@ -185,7 +185,7 @@ function parseIni(text) {
     if (tokens.length === 0) continue
 
     if (currentMode === 'vars') {
-      // [group:vars] — every line is a key=value group var
+      // [group:vars]: every line is a key=value group var
       const vars = parseKvTokens(tokens)
       groupvars[currentGroup] = { ...(groupvars[currentGroup] ?? {}), ...vars }
       continue
@@ -204,7 +204,7 @@ function parseIni(text) {
     }
   }
 
-  // Resolve :children — add child group's hosts to parent (multiple passes for nesting)
+  // Resolve :children by adding child hosts to the parent (several passes for nesting)
   for (let pass = 0; pass < 5; pass++) {
     for (const [parent, childNames] of Object.entries(children)) {
       for (const child of childNames) {
@@ -298,7 +298,7 @@ export function parseInventoryText(text) {
   }
 
   const trimmed = text.trim()
-  // An INI file commonly opens with a `[group]` section header — don't mistake
+  // An INI file commonly opens with a `[group]` section header; don't mistake
   // that for a JSON array.
   const firstLine = trimmed.split('\n')[0].trim()
   const looksLikeIniHeader = /^\[[^\]]+\]$/.test(firstLine)
@@ -310,7 +310,7 @@ export function parseInventoryText(text) {
       const result = parseJsonInventory(trimmed)
       if (result) return { ...result, format: 'json', error: null }
     } catch (e) {
-      jsonError = `JSON parse error: ${e.message}` // fall through — may still be INI/YAML
+      jsonError = `JSON parse error: ${e.message}` // may still be INI or YAML
     }
   }
 
@@ -359,7 +359,7 @@ export function syntheticInventory(plays) {
 }
 
 /**
- * Inverse of parseInventoryText's JSON branch — serializes {groups, hostvars}
+ * Inverse of parseInventoryText's JSON branch: serializes {groups, hostvars}
  * back into `ansible-inventory --list`-shaped JSON text, so Limits Lab's
  * in-memory inventory can be dropped into a project as a real file.
  */

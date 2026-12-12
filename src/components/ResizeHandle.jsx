@@ -1,11 +1,6 @@
 /**
- * ResizeHandle.jsx — vertical drag handle for resizing an adjacent horizontal
- * pane split. `value`/`min`/`max` are percentages of `containerRef`'s width.
- *
- * Desktop/tablet only (the `hidden md:flex` below mirrors the breakpoint at
- * which the parent layout switches from a vertical stack to a horizontal
- * row) — below md, panes stack vertically and a horizontal split has no
- * meaning, so the handle is invisible and non-interactive there.
+ * Drag handle between two side-by-side panes. `value`, `min` and `max` are
+ * percentages of `containerRef`'s width. Hidden below md, where panes stack.
  */
 /* eslint-disable react/prop-types */
 import React, { useCallback, useRef } from 'react'
@@ -21,9 +16,8 @@ export default function ResizeHandle({ containerRef, value, min, max, onChange, 
     const containerWidth = containerRef.current?.getBoundingClientRect().width
     if (!containerWidth) return
     const rawDeltaPct = ((e.clientX - state.startX) / containerWidth) * 100
-    // `value` is the width of the pane that sits to the *left* of this handle,
-    // unless `reverse` — then it's the pane to the right, which grows as the
-    // handle moves left (negative clientX delta), so the sign flips.
+    // `value` is the left pane's width, or the right pane's with `reverse`
+    // (which grows as the handle moves left, so the sign flips).
     const deltaPct = reverse ? -rawDeltaPct : rawDeltaPct
     onChange(clamp(state.startValue + deltaPct))
   }, [containerRef, onChange, clamp, reverse])

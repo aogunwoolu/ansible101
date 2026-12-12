@@ -1,9 +1,4 @@
-/**
- * filePaths.js
- * Shared validation for the file tree's rename / new-file / new-folder
- * inputs — used both for inline UI feedback and as a defensive guard in
- * App.jsx's handlers.
- */
+/** Path checks for renaming and creating files, used by the tree and App.jsx. */
 
 /**
  * A relative path is safe if it's non-empty, has no leading/trailing slash,

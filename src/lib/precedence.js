@@ -1,13 +1,7 @@
 /**
- * precedence.js
- * Ansible variable precedence engine.
- *
- * Implements the documented 22-level precedence order and resolves, for a single
- * host, every applicable variable into a winning value + the ordered stack of
- * shadowed candidates (each tagged with its source + level).
- *
- * Pure data in / data out — value rendering (Jinja2) is done by the caller so the
- * engine stays testable.
+ * Ansible's 22-level variable precedence. For one host, works out the
+ * winning value of every variable plus every losing candidate, each tagged
+ * with its source and level. Rendering Jinja2 is left to the caller.
  */
 import yaml from 'js-yaml'
 import { matchHostPattern } from './ansibleLimit'

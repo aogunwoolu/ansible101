@@ -6,7 +6,7 @@
 import React, { useMemo, useCallback, useState } from 'react'
 import { Variable, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react'
 
-// Identifiers that are Ansible internals — never shown as user vars
+// Ansible's own variables, never listed as user vars
 const ANSIBLE_INTERNALS = new Set([
   'ansible_check_mode', 'ansible_config_file', 'ansible_dependent_role_names',
   'ansible_diff_mode', 'ansible_facts', 'ansible_forks', 'ansible_inventory_sources',

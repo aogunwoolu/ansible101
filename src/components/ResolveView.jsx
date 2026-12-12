@@ -363,7 +363,7 @@ export default function ResolveView({
           )}
         </div>
 
-        {/* Precedence stack — desktop side panel */}
+        {/* Precedence stack: side panel on desktop */}
         {!isMobile && (
           <div data-tour="resolver-stack" className="w-[40%] min-w-[280px] shrink-0 border-l border-slate-800 overflow-y-auto bg-slate-950">
             {!selInfo ? (
@@ -378,7 +378,7 @@ export default function ResolveView({
         )}
       </div>
 
-      {/* Precedence stack — mobile bottom drawer */}
+      {/* Precedence stack: bottom drawer on mobile */}
       {isMobile && selInfo && createPortal(
         <>
           <button

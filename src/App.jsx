@@ -80,6 +80,12 @@ function contentModeOf(state) {
   return detected === 'unknown' ? 'playbook' : detected
 }
 
+/** Which text buffer a restored state belongs in. Local saves are always the playbook. */
+function bufferFor(state, mode) {
+  if (!state?.fromHash) return 'playbook'
+  return mode === 'landing' || !['playbook', 'snippet', 'jinja2'].includes(mode) ? contentModeOf(state) : mode
+}
+
 function modeFromLocation(state) {
   const pathMode = getModeFromPath(globalThis.location.pathname)
   if (pathMode !== 'landing') return pathMode
@@ -156,11 +162,11 @@ export default function App() {
 
   // An empty restored playbook ("") is still a restored playbook; only fall
   // back to the samples when there's no saved state at all.
-  const [texts, setTexts] = useState(() => ({
-    playbook: initialMode === 'playbook' && urlState ? (urlState.yaml ?? '') : SAMPLE_YAML,
-    snippet: initialMode === 'snippet' && urlState ? (urlState.yaml ?? '') : SAMPLE_SNIPPET,
-    jinja2: initialMode === 'jinja2' && urlState ? (urlState.yaml ?? '') : SAMPLE_JINJA2,
-  }))
+  const [texts, setTexts] = useState(() => {
+    const t = { playbook: SAMPLE_YAML, snippet: SAMPLE_SNIPPET, jinja2: SAMPLE_JINJA2 }
+    if (urlState) t[bufferFor(urlState, initialMode)] = urlState.yaml ?? ''
+    return t
+  })
   const [facts, setFacts] = useState(() => urlState?.facts ?? DEFAULT_FACTS)
   const [extraFiles, setExtraFiles] = useState(() => normaliseExtraFiles(urlState?.extraFiles))
   const [extraFolders, setExtraFolders] = useState([])
@@ -212,7 +218,7 @@ export default function App() {
   const applyRestoredState = useCallback((state) => {
     const nextMode = modeFromLocation(state)
     setMode(nextMode)
-    const contentMode = nextMode === 'landing' ? contentModeOf(state) : nextMode
+    const contentMode = bufferFor(state, nextMode)
     setTexts((prev) => ({ ...prev, [contentMode]: state.yaml ?? '' }))
     if (state.facts) setFacts(state.facts)
     setExtraFiles(normaliseExtraFiles(state.extraFiles))
@@ -301,7 +307,7 @@ export default function App() {
       setMode(nextMode)
       const applies = Boolean(next && (next.fromHash || nextMode === 'playbook'))
       if (applies) {
-        setTexts((prev) => ({ ...prev, [nextMode === 'landing' ? contentModeOf(next) : nextMode]: next.yaml ?? '' }))
+        setTexts((prev) => ({ ...prev, [bufferFor(next, nextMode)]: next.yaml ?? '' }))
         if (next.facts) setFacts(next.facts)
         setExtraFiles(normaliseExtraFiles(next.extraFiles))
         setMainPath(next.mainPath ?? 'playbook.yml')

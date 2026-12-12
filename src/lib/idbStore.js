@@ -2,7 +2,7 @@
  * idbStore.js
  * Minimal IndexedDB key-value store, used as a fallback for project session
  * payloads too big for localStorage (typically capped around 5-10MB per
- * origin — easily exceeded by a real multi-role Ansible repo zip). IndexedDB
+ * origin, which a large Ansible repo zip can exceed). IndexedDB
  * quotas are a meaningful fraction of free disk space, so it's used when
  * localStorage rejects the write.
  */

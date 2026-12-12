@@ -126,7 +126,7 @@ function explainShellCmd(raw) {
       const hit = rest.match(re)
       if (hit) flags.push(fn(hit))
     }
-    const base = `Sends HTTP request${url ? ` to "${url}"` : ''}${flags.length ? ` — ${flags.join(', ')}` : ''}`
+    const base = `Sends HTTP request${url ? ` to "${url}"` : ''}${flags.length ? `, ${flags.join(', ')}` : ''}`
     return buildSentence(base, hasSudo, notes)
   }
 
@@ -184,7 +184,7 @@ function explainShellCmd(raw) {
     const paths  = args.filter(a => !a.startsWith('-')).slice(1).join(', ')
     const recur  = /-r|-rf|-fr/.test(rest)
     const force  = /-f/.test(rest)
-    return buildSentence(`Deletes ${recur ? 'directory (recursively)' : 'file(s)'}${paths ? ` "${paths}"` : ''}${force ? ' — suppresses errors on missing targets' : ''}`, hasSudo, notes)
+    return buildSentence(`Deletes ${recur ? 'directory (recursively)' : 'file(s)'}${paths ? ` "${paths}"` : ''}${force ? ', suppresses errors on missing targets' : ''}`, hasSudo, notes)
   }
 
   if (firstWord === 'cp') {
@@ -257,7 +257,7 @@ function explainShellCmd(raw) {
     const invert   = /-v/.test(rest)
     const count    = /-c/.test(rest)
     return buildSentence(
-      `${invert ? 'Filters out' : 'Searches for'} pattern "${pattern || '(see args)'}"${targets ? ` in "${targets}"` : ''}${recur ? ' (recursively)' : ''}${count ? ' — prints count of matching lines' : ''}`,
+      `${invert ? 'Filters out' : 'Searches for'} pattern "${pattern || '(see args)'}"${targets ? ` in "${targets}"` : ''}${recur ? ' (recursively)' : ''}${count ? ', prints count of matching lines' : ''}`,
       hasSudo, notes)
   }
 
@@ -318,7 +318,7 @@ function explainShellCmd(raw) {
     const unlock = /-U/.test(rest)
     if (lock)   return buildSentence(`Locks account for user "${user}"`, hasSudo, notes)
     if (unlock) return buildSentence(`Unlocks account for user "${user}"`, hasSudo, notes)
-    return buildSentence(`Modifies user "${user}"${groups ? ` — sets groups to "${groups[1]}"` : ''}`, hasSudo, notes)
+    return buildSentence(`Modifies user "${user}"${groups ? `, sets groups to "${groups[1]}"` : ''}`, hasSudo, notes)
   }
 
   if (['passwd'].includes(firstWord)) {
@@ -431,7 +431,7 @@ function explainShellCmd(raw) {
     const db       = rest.match(/-D\s+(\S+)/) || rest.match(/--database[=\s]+(\S+)/)
     const sqlMatch = rest.match(/-e\s+"([^"]+)"/) || rest.match(/-c\s+"([^"]+)"/)
     return buildSentence(
-      `Runs ${firstWord}${db ? ` on database "${db[1]}"` : ''}${sqlMatch ? ` — query: "${sqlMatch[1]}"` : ''}`,
+      `Runs ${firstWord}${db ? ` on database "${db[1]}"` : ''}${sqlMatch ? `, query: "${sqlMatch[1]}"` : ''}`,
       hasSudo, notes)
   }
 
@@ -453,7 +453,7 @@ function explainShellCmd(raw) {
     if (action === 'allow' || action === 'deny' || action === 'reject' || action === 'limit') {
       const verb = isDelete ? `Removes UFW ${action} rule for` : { allow: 'Allows', deny: 'Blocks', reject: 'Rejects', limit: 'Rate-limits' }[action]
 
-      // Parse Jinja2 expressions first — {{ var }}/proto or {{ var }} alone
+      // Parse Jinja2 expressions first, {{ var }}/proto or {{ var }} alone
       const jinjaProto = rest2.match(/(\{\{[^}]+\}\})\s*\/\s*(\w+)/)
       const jinjaPort  = !jinjaProto && rest2.match(/\{\{[^}]+\}\}/)
 
@@ -522,7 +522,7 @@ function explainShellCmd(raw) {
     if (isFlush) return buildSentence(`Flushes all ${firstWord} rules${chain ? ` in chain "${chain[1]}"` : ''}`, hasSudo, notes)
     const verb = isDelete ? 'Removes' : 'Adds'
     return buildSentence(
-      `${verb} ${firstWord} rule${chain ? ` to chain "${chain[1]}"` : ''}${proto ? ` for ${proto[1].toUpperCase()}` : ''}${dport ? ` destination port ${dport[1]}` : ''}${sport ? ` source port ${sport[1]}` : ''}${jump ? ` — action: ${jump[1]}` : ''}`,
+      `${verb} ${firstWord} rule${chain ? ` to chain "${chain[1]}"` : ''}${proto ? ` for ${proto[1].toUpperCase()}` : ''}${dport ? ` destination port ${dport[1]}` : ''}${sport ? ` source port ${sport[1]}` : ''}${jump ? `, action: ${jump[1]}` : ''}`,
       hasSudo, notes)
   }
 
@@ -639,20 +639,20 @@ function explainShellCmd(raw) {
     return buildSentence(`${subMap[sub] || `Runs git ${sub}`}${target ? ` "${target}"` : ''}`, hasSudo, notes)
   }
 
-  // Generic fallback — preserve Jinja2 variables, truncate if long
+  // Generic fallback, preserve Jinja2 variables, truncate if long
   const hasJinja  = /\{\{/.test(cmd)
   const displayed = cmd.length > 80 ? cmd.slice(0, 77) + '…' : cmd
   const structureParts = []
   if (hasSudo)  structureParts.push('elevated')
   if (notes.length) structureParts.push(notes.join('; '))
-  const structured = structureParts.length ? ` (${structureParts.join(' — ')})` : ''
-  const jinjaNote  = hasJinja ? ' — uses templated values' : ''
+  const structured = structureParts.length ? ` (${structureParts.join('; ')})` : ''
+  const jinjaNote  = hasJinja ? ', uses templated values' : ''
   return `Runs: "${displayed}"${jinjaNote}${structured}.`
 }
 
 function buildSentence(base, hasSudo, notes) {
   const prefix = hasSudo ? '[sudo] ' : ''
-  const suffix = notes.length ? ` — ${notes.join('; ')}` : ''
+  const suffix = notes.length ? `, ${notes.join('; ')}` : ''
   return `${prefix}${base}${suffix}.`
 }
 
@@ -761,7 +761,7 @@ export function generateExplanation(task) {
     const dest     = extractArg(m.args, ['dest'])
     const src      = extractArg(m.args, ['src'])
     const validate = (typeof m.args === 'object' && m.args.validate) || ''
-    return { text: `Renders Jinja2 template ${src ? `"${src}"` : '(source not specified)'}, injects current variables, and writes to ${dest ? `"${dest}"` : '(destination not specified)'}${validate ? ` — then validates with: "${validate}"` : ''}.`, warning: null, icon: 'file-code', docUrl: moduleDoc('template') }
+    return { text: `Renders Jinja2 template ${src ? `"${src}"` : '(source not specified)'}, injects current variables, and writes to ${dest ? `"${dest}"` : '(destination not specified)'}${validate ? `, then validates with: "${validate}"` : ''}.`, warning: null, icon: 'file-code', docUrl: moduleDoc('template') }
   }
 
   m = getModule(task, 'file', 'ansible.builtin.file')
@@ -780,7 +780,7 @@ export function generateExplanation(task) {
       directory: `Ensures directory "${path || '(path not specified)'}" exists${suffix}`,
       absent:    `Removes "${path || '(path not specified)'}" (file or directory, no error if missing)`,
       link:      `Creates symlink "${path || '(path)'}"${linkSrc ? ` → "${linkSrc}"` : ''}`,
-      touch:     `Touches "${path || '(path)'}" — creates it if missing, otherwise updates its timestamp`,
+      touch:     `Touches "${path || '(path)'}", creates it if missing, otherwise updates its timestamp`,
       hard:      `Creates hard link "${path || '(path)'}"${linkSrc ? ` → "${linkSrc}"` : ''}`,
       file:      `Ensures "${path || '(path)'}" is a regular file${suffix}`,
     }
@@ -797,7 +797,7 @@ export function generateExplanation(task) {
     if (state === 'absent') {
       text = `Removes line${regexp ? ` matching "${regexp}"` : ''} from ${path ? `"${path}"` : '(file not specified)'}.`
     } else if (line) {
-      text = `Ensures line "${line}" exists in ${path ? `"${path}"` : '(file not specified)'}${regexp ? ` — replaces lines matching "${regexp}"` : ', adding it if absent'}.`
+      text = `Ensures line "${line}" exists in ${path ? `"${path}"` : '(file not specified)'}${regexp ? `, replaces lines matching "${regexp}"` : ', adding it if absent'}.`
     } else {
       text = `Ensures a line matching "${regexp || '(pattern not specified)'}" is present in ${path ? `"${path}"` : '(file not specified)'}.`
     }
@@ -810,7 +810,7 @@ export function generateExplanation(task) {
     const state = (typeof m.args === 'object' && m.args.state) || 'present'
     const marker = (typeof m.args === 'object' && m.args.marker) || ''
     const action = state === 'absent' ? 'Removes managed block from' : 'Inserts/updates a clearly-marked block in'
-    return { text: `${action} ${path ? `"${path}"` : '(file not specified)'}${marker ? ` (marker: "${marker}")` : ''} — bounded by comments so other content is never overwritten.`, warning: null, icon: 'file-text', docUrl: moduleDoc('blockinfile') }
+    return { text: `${action} ${path ? `"${path}"` : '(file not specified)'}${marker ? ` (marker: "${marker}")` : ''}. Marker comments fence the block off, so the rest of the file is left alone.`, warning: null, icon: 'file-text', docUrl: moduleDoc('blockinfile') }
   }
 
   m = getModule(task, 'replace', 'ansible.builtin.replace')
@@ -938,7 +938,7 @@ export function generateExplanation(task) {
     const method      = (typeof m.args === 'object' && m.args.method) || 'GET'
     const statusCode  = (typeof m.args === 'object' && m.args.status_code) || ''
     const bodyFormat  = (typeof m.args === 'object' && m.args.body_format) || ''
-    return { text: `Sends HTTP ${method} to ${url ? `"${url}"` : '(url not specified)'}${statusCode ? ` — expects status ${statusCode}` : ''}${bodyFormat ? `, body as ${bodyFormat}` : ''}.`, warning: null, icon: 'globe', docUrl: moduleDoc('uri') }
+    return { text: `Sends HTTP ${method} to ${url ? `"${url}"` : '(url not specified)'}${statusCode ? `, expects status ${statusCode}` : ''}${bodyFormat ? `, body as ${bodyFormat}` : ''}.`, warning: null, icon: 'globe', docUrl: moduleDoc('uri') }
   }
 
   m = getModule(task, 'firewalld', 'ansible.posix.firewalld')
@@ -946,7 +946,7 @@ export function generateExplanation(task) {
     const service = (typeof m.args === 'object' && m.args.service) || ''
     const port    = (typeof m.args === 'object' && m.args.port)    || ''
     const state   = (typeof m.args === 'object' && m.args.state)   || 'enabled'
-    return { text: `Manages firewalld rule${service ? ` for service "${service}"` : port ? ` for port "${port}"` : ''} — state: ${state}.`, warning: null, icon: 'shield', docUrl: posixDoc('firewalld') }
+    return { text: `Manages firewalld rule${service ? ` for service "${service}"` : port ? ` for port "${port}"` : ''}, state: ${state}.`, warning: null, icon: 'shield', docUrl: posixDoc('firewalld') }
   }
 
   m = getModule(task, 'ufw', 'community.general.ufw')
@@ -975,7 +975,7 @@ export function generateExplanation(task) {
     const creates = typeof m.args === 'object' && m.args.creates
     const removes = typeof m.args === 'object' && m.args.removes
     const guard   = creates ? ` Skipped if "${creates}" already exists.` : removes ? ` Skipped if "${removes}" does not exist.` : ''
-    const warn    = guard ? null : 'Non-idempotent — runs on every execution. Consider an idempotent Ansible module or add a creates/removes guard.'
+    const warn    = guard ? null : 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes: so Ansible can skip it.'
     const explained = cmd ? explainShellCmd(cmd) : null
     const text = explained ? `${explained}${guard}` : `Runs shell command: ${cmd ? `"${cmd}"` : '(see args)'}.${guard}`
     return { text, warning: warn, icon: 'terminal', docUrl: moduleDoc('shell') }
@@ -987,7 +987,7 @@ export function generateExplanation(task) {
     const creates = typeof m.args === 'object' && m.args.creates
     const removes = typeof m.args === 'object' && m.args.removes
     const guard   = creates ? ` Skipped if "${creates}" already exists.` : removes ? ` Skipped if "${removes}" does not exist.` : ''
-    const warn    = guard ? null : 'Non-idempotent — runs on every execution. Consider an idempotent Ansible module or add a creates/removes guard.'
+    const warn    = guard ? null : 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes: so Ansible can skip it.'
     const explained = cmd ? explainShellCmd(cmd) : null
     const text = explained ? `${explained}${guard}` : `Executes command: ${cmd ? `"${cmd}"` : '(see args)'}.${guard}`
     return { text, warning: warn, icon: 'terminal', docUrl: moduleDoc('command') }
@@ -1002,7 +1002,7 @@ export function generateExplanation(task) {
   m = getModule(task, 'script', 'ansible.builtin.script')
   if (m) {
     const scr = typeof m.args === 'string' ? m.args : extractArg(m.args, ['cmd', '_raw_params'])
-    return { text: `Transfers and executes local script ${scr ? `"${scr}"` : ''} on the remote host.`, warning: 'Non-idempotent — the script runs on every execution unless guarded with creates/removes.', icon: 'terminal', docUrl: moduleDoc('script') }
+    return { text: `Transfers and executes local script ${scr ? `"${scr}"` : ''} on the remote host.`, warning: 'The script runs every time unless you add creates: or removes:.', icon: 'terminal', docUrl: moduleDoc('script') }
   }
 
   m = getModule(task, 'expect', 'ansible.builtin.expect')
@@ -1032,7 +1032,7 @@ export function generateExplanation(task) {
     }).join(', ')
     const overflow = keys.length > 2 ? ` (+${keys.length - 2} more)` : ''
     const cacheable = typeof m.args === 'object' && m.args.cacheable === true
-    return { text: `Sets ${keys.length > 1 ? 'variables' : 'variable'} for this host${examples ? `: ${examples}${overflow}` : ''}${cacheable ? ' — persisted to the fact cache' : ''}.`, warning: null, icon: 'variable', docUrl: moduleDoc('set_fact') }
+    return { text: `Sets ${keys.length > 1 ? 'variables' : 'variable'} for this host${examples ? `: ${examples}${overflow}` : ''}${cacheable ? ', persisted to the fact cache' : ''}.`, warning: null, icon: 'variable', docUrl: moduleDoc('set_fact') }
   }
 
   m = getModule(task, 'include_vars', 'ansible.builtin.include_vars')
@@ -1048,7 +1048,7 @@ export function generateExplanation(task) {
     const conditions = Array.isArray(that)
       ? that.slice(0, 2).join(' AND ')
       : (typeof that === 'string' ? that : '')
-    return { text: `Asserts ${conditions ? `"${conditions}"` : 'given conditions'}${conditions && that.length > 2 ? ` (+${that.length - 2} more)` : ''} — fails the playbook if false${fail_msg ? ` with: "${fail_msg}"` : ''}.`, warning: null, icon: 'zap', docUrl: moduleDoc('assert') }
+    return { text: `Asserts ${conditions ? `"${conditions}"` : 'given conditions'}${conditions && that.length > 2 ? ` (+${that.length - 2} more)` : ''}, and fails the task if any are false${fail_msg ? ` with: "${fail_msg}"` : ''}.`, warning: null, icon: 'zap', docUrl: moduleDoc('assert') }
   }
 
   m = getModule(task, 'fail', 'ansible.builtin.fail')
@@ -1164,7 +1164,7 @@ export function generateExplanation(task) {
     else if (key.startsWith('ssh-dss')) keyType = 'DSA'
     else if (key.includes('{{ '))       keyType = 'variable'
     const action = state === 'absent' ? 'Revokes' : 'Authorises'
-    return { text: `${action} ${keyType ? `${keyType} ` : ''}SSH key${user ? ` for user "${user}"` : ''} — ${state === 'absent' ? 'removes it from' : 'adds it to'} ~/.ssh/authorized_keys.`, warning: null, icon: 'user', docUrl: posixDoc('authorized_key') }
+    return { text: `${action} ${keyType ? `${keyType} ` : ''}SSH key${user ? ` for user "${user}"` : ''}, ${state === 'absent' ? 'removes it from' : 'adds it to'} ~/.ssh/authorized_keys.`, warning: null, icon: 'user', docUrl: posixDoc('authorized_key') }
   }
 
   m = getModule(task, 'cron', 'ansible.builtin.cron')
@@ -1180,8 +1180,8 @@ export function generateExplanation(task) {
       return { text: `Removes cron job ${name ? `"${name}"` : '(name not specified)'}.`, warning: null, icon: 'clock', docUrl: moduleDoc('cron') }
     }
     let schedule = ''
-    if (specialTime)                         schedule = ` — runs ${specialTime}`
-    else if (minute !== null || hour !== null) schedule = ` — scheduled at ${hour !== null ? hour : '*'}:${minute !== null ? minute : '*'}${weekday !== null ? ` on weekday ${weekday}` : ''}`
+    if (specialTime)                         schedule = `, runs ${specialTime}`
+    else if (minute !== null || hour !== null) schedule = `, scheduled at ${hour !== null ? hour : '*'}:${minute !== null ? minute : '*'}${weekday !== null ? ` on weekday ${weekday}` : ''}`
     return { text: `Schedules cron job ${name ? `"${name}"` : '(name not specified)'}${schedule}${job ? `: "${job}"` : ''}.`, warning: null, icon: 'clock', docUrl: moduleDoc('cron') }
   }
 
@@ -1328,8 +1328,8 @@ export function generateExplanation(task) {
     const state = (typeof m.args === 'object' && m.args.state) || 'started'
     const ports = (typeof m.args === 'object' && m.args.ports) || []
     const portStr = Array.isArray(ports) && ports.length
-      ? ` — ports: ${ports.slice(0, 3).join(', ')}${ports.length > 3 ? ` +${ports.length - 3} more` : ''}`
-      : (typeof ports === 'string' ? ` — ports: ${ports}` : '')
+      ? `, ports: ${ports.slice(0, 3).join(', ')}${ports.length > 3 ? ` +${ports.length - 3} more` : ''}`
+      : (typeof ports === 'string' ? `, ports: ${ports}` : '')
     const stateVerb = { absent: 'Removes', stopped: 'Stops', started: 'Starts/ensures', present: 'Creates/ensures', exited: 'Runs once then leaves exited' }[state] || 'Manages'
     return { text: `${stateVerb} Docker container ${name ? `"${name}"` : ''}${image ? ` from image "${image}"` : ''}${portStr}.`, warning: null, icon: 'activity', docUrl: dockerDoc('docker_container') }
   }
@@ -1502,7 +1502,7 @@ export function generateExplanation(task) {
   m = getModule(task, 'mysql_replication', 'community.mysql.mysql_replication')
   if (m) {
     const mode = (typeof m.args === 'object' && m.args.mode) || ''
-    return { text: `Manages MySQL replication${mode ? ` — mode: "${mode}"` : ''}.`, warning: null, icon: 'activity', docUrl: mysqlDoc('mysql_replication') }
+    return { text: `Manages MySQL replication${mode ? `, mode: "${mode}"` : ''}.`, warning: null, icon: 'activity', docUrl: mysqlDoc('mysql_replication') }
   }
 
   m = getModule(task, 'mysql_variables', 'community.mysql.mysql_variables')
@@ -1693,7 +1693,7 @@ export function generateExplanation(task) {
   if (m) {
     const to      = (typeof m.args === 'object' && m.args.to) || ''
     const subject = (typeof m.args === 'object' && m.args.subject) || ''
-    return { text: `Sends email${to ? ` to "${to}"` : ''}${subject ? ` — subject: "${subject}"` : ''}.`, warning: null, icon: 'globe', docUrl: cgDoc('mail') }
+    return { text: `Sends email${to ? ` to "${to}"` : ''}${subject ? `, subject: "${subject}"` : ''}.`, warning: null, icon: 'globe', docUrl: cgDoc('mail') }
   }
 
   m = getModule(task, 'telegram', 'community.general.telegram')
@@ -1705,13 +1705,13 @@ export function generateExplanation(task) {
   m = getModule(task, 'win_command', 'ansible.windows.win_command')
   if (m) {
     const cmd = typeof m.args === 'string' ? m.args : extractArg(m.args, ['_raw_params', 'cmd'])
-    return { text: `Executes Windows command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: 'Non-idempotent command detected. Consider an idempotent Ansible module instead.', icon: 'terminal', docUrl: winDoc('win_command') }
+    return { text: `Executes Windows command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes:.', icon: 'terminal', docUrl: winDoc('win_command') }
   }
 
   m = getModule(task, 'win_shell', 'ansible.windows.win_shell')
   if (m) {
     const cmd = typeof m.args === 'string' ? m.args : extractArg(m.args, ['_raw_params', 'cmd'])
-    return { text: `Runs Windows shell command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: 'Non-idempotent command detected. Consider an idempotent Ansible module instead.', icon: 'terminal', docUrl: winDoc('win_shell') }
+    return { text: `Runs Windows shell command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes:.', icon: 'terminal', docUrl: winDoc('win_shell') }
   }
 
   m = getModule(task, 'win_copy', 'ansible.windows.win_copy')
@@ -1733,7 +1733,7 @@ export function generateExplanation(task) {
   if (m) {
     const name  = extractArg(m.args, ['name'])
     const state = (typeof m.args === 'object' && m.args.state) || ''
-    return { text: `Manages Windows service ${name ? `"${name}"` : ''}${state ? ` — sets to "${state}"` : ''}.`, warning: null, icon: 'activity', docUrl: winDoc('win_service') }
+    return { text: `Manages Windows service ${name ? `"${name}"` : ''}${state ? `, sets to "${state}"` : ''}.`, warning: null, icon: 'activity', docUrl: winDoc('win_service') }
   }
 
   m = getModule(task, 'win_package', 'ansible.windows.win_package')

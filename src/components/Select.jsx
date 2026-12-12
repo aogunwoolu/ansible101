@@ -1,5 +1,5 @@
 /**
- * Select.jsx — searchable combobox shared by ResolveView's inventory/host
+ * Searchable combobox shared by ResolveView's inventory/host
  * pickers and App.jsx's playbook switcher. A flat list of options can get
  * long (many hosts, many playbooks in a project) so this swaps a native
  * <select> for a type-to-filter popover instead of a giant scroll list.

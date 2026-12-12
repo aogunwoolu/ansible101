@@ -1,16 +1,11 @@
 /**
- * shareUrl.js
- * Persistence + sharing for app state (YAML + mock facts + project files).
+ * Saving and sharing.
  *
- * Two concerns, deliberately decoupled so the address bar stays clean:
- *   - PERSISTENCE: `persistState` auto-saves to localStorage on every edit.
- *     Nothing is written to the URL, so the address bar isn't cluttered with a
- *     giant hash while you work. `loadFromUrl` restores it on the next visit.
- *   - SHARING: `buildShareUrl` encodes the state into a `#d:` link *on demand*
- *     (when the user clicks Share) and returns the string to copy. The encoded
- *     hash only ever appears in a deliberately-shared URL, never during editing.
+ * `persistState` saves to localStorage (IndexedDB if it doesn't fit) and
+ * never touches the URL. `buildShareUrl` encodes the state into a link only
+ * when Share is clicked. `loadFromUrl` restores either on page load.
  *
- * Encoded share-hash formats (decoded on load for back-compat):
+ * Share-hash formats, all still readable:
  *   - v3 (default): #d:<base64url(deflate(json-compact))>
  *   - v2: #z:<base64url(lz-uint8(json-compact))>
  *   - v1: #lz:<lz-uri-encoded-json>
@@ -39,10 +34,6 @@ function base64ToBytes(base64) {
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) out[i] = binary.codePointAt(i) ?? 0
   return out
-}
-
-function utf8ToBase64(text) {
-  return bytesToBase64(new TextEncoder().encode(text))
 }
 
 function base64ToUtf8(base64) {
@@ -172,7 +163,9 @@ export function decodeState(hash) {
       return expandState(JSON.parse(raw))
     }
 
-    // Legacy plain-base64 (yaml-only)
+    // Legacy plain-base64 YAML. Ignore short or non-base64 hashes such as
+    // in-page anchors, which would otherwise decode to garbage.
+    if (hash.length < 16 || !/^[A-Za-z0-9+/=]+$/.test(hash)) return null
     const yaml = base64ToUtf8(hash)
     return { yaml, facts: null, extraFiles: [] }
   } catch {
@@ -180,37 +173,15 @@ export function decodeState(hash) {
   }
 }
 
-/** @deprecated use encodeState/decodeState — kept for API compat */
-export function encodeYaml(yaml) {
-  try { return utf8ToBase64(yaml) } catch { return '' }
-}
-export function decodeYaml(b64) {
-  try { return base64ToUtf8(b64) } catch { return null }
-}
-
 const LS_PROJECT = 'ansible101:project'
 const LS_PREFIX = 'ls'
-// A share link must carry all of its state in the URL (no server). Past this
-// length browsers/servers start truncating, so we refuse to build a link and
-// tell the user instead. (Persistence isn't affected — that uses localStorage.)
+// Links longer than this get truncated by some browsers and chat apps.
 const MAX_HASH = 14000
 
-// Set when a project payload had to fall back to IndexedDB because it didn't
-// fit in localStorage — see persistState. Cleared once localStorage can hold
-// the state again (project shrunk, or files were removed).
+// Where a session goes when it's too big for localStorage (~5MB).
 const IDB_FALLBACK_KEY = 'project-fallback'
 
-/**
- * Auto-save state to this browser's localStorage. Does NOT touch the URL, so
- * the address bar stays clean while editing. Restored by `loadFromUrl`.
- *
- * localStorage tops out around 5-10MB per origin — comfortably exceeded by a
- * real multi-role Ansible repo zip (this app explicitly supports importing
- * those, see useFileDrop.js). When the write is rejected (QuotaExceededError)
- * the payload silently used to vanish, so a refresh dropped the whole
- * session back to the sample playbook. Falls back to IndexedDB (much larger
- * quota) instead — see loadFallbackFromIndexedDb / App.jsx's hydration effect.
- */
+/** Save to localStorage, or IndexedDB when the quota is exceeded. */
 export function persistState(yaml, facts, extraFiles = [], meta = {}) {
   const payload = compactState(yaml, facts, extraFiles, meta)
   try {
@@ -223,8 +194,7 @@ export function persistState(yaml, facts, extraFiles = [], meta = {}) {
 
 /**
  * Check IndexedDB for a project payload that overflowed localStorage on a
- * previous save. Returns the same shape as loadFromUrl()'s local restore, or
- * null if nothing's there (the common case — localStorage handled it fine).
+ * previous save. Returns the same shape as loadFromUrl(), or null.
  */
 export async function loadFallbackFromIndexedDb() {
   const payload = await idbGet(IDB_FALLBACK_KEY)
@@ -234,7 +204,7 @@ export async function loadFallbackFromIndexedDb() {
 
 /**
  * Build a shareable absolute URL with the state encoded in the hash, for the
- * user to copy. Pure — does not mutate window.location.
+ * user to copy. Doesn't change the address bar.
  * Returns { url, tooLong }. When the encoded state can't fit in a practical
  * link, `url` is '' and `tooLong` is true.
  */
@@ -255,12 +225,9 @@ function loadLocal() {
 
 /**
  * Resolve the state to hydrate on page load.
- *   1. If the URL carries an encoded share hash, decode it (someone opened a
- *      shared link). The result is flagged `fromHash` so the caller can strip
- *      the hash from the address bar and mirror it into localStorage.
- *   2. Otherwise restore the last local session from localStorage — except on
- *      the bare landing route ('/'), so first-time visitors still see the
- *      landing screen rather than being dropped into a previous session.
+ *   1. A share hash in the URL wins. It's flagged `fromHash`.
+ *   2. Otherwise the last session from localStorage, except on '/', so the
+ *      landing page still shows there.
  * Returns { yaml, facts, extraFiles, …, fromHash? } or null.
  */
 export function loadFromUrl() {

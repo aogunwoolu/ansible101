@@ -57,7 +57,7 @@ function readEntry(entry, prefix = '') {
     if (entry.isDirectory) {
       const reader = entry.createReader()
       const collected = []
-      // readEntries returns at most ~100 entries per call — loop until empty.
+      // readEntries returns at most ~100 entries per call, so loop until empty.
       const readBatch = () => {
         reader.readEntries(
           (entries) => {
@@ -116,7 +116,7 @@ export function stripCommonRoot(files) {
  * preserving full relative paths with the shared root stripped.
  *
  * IMPORTANT: reads dataTransfer.items / webkitGetAsEntry SYNCHRONOUSLY (before the
- * first await) — the DataTransfer is emptied once the drop handler returns.
+ * first await). The DataTransfer is emptied once the drop handler returns.
  */
 export async function readDataTransferFiles(dataTransfer) {
   const items = dataTransfer.items ? Array.from(dataTransfer.items) : []
@@ -129,7 +129,7 @@ export async function readDataTransferFiles(dataTransfer) {
   let results = []
   if (entries.length > 0) {
     // Entry traversal preserves folder structure. Zips read as binary here
-    // (skipped) — handle them separately from the plain file list below.
+    // (skipped), so handle them separately from the plain file list below.
     const arrs = await Promise.all(entries.map((en) => readEntry(en)))
     results = arrs.flat()
     for (const f of plainFiles) {
