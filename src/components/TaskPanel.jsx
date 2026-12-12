@@ -78,9 +78,9 @@ const where = (file, line) => (file ? `${file}${line ? `:${line}` : ''}` : '')
 function JumpLink({ file, line, onJump, className = '' }) {
   if (!file) return null
   return (
-    <button onClick={() => onJump?.(file, line)} className={`inline-flex min-w-0 items-center gap-1 font-mono text-xs text-signalink underline decoration-1 underline-offset-2 hover:decoration-2 ${className}`} title="Show in the editor">
+    <button onClick={() => onJump?.(file, line)} className={`inline-flex min-w-0 max-w-full items-center gap-1 text-left font-mono text-xs text-signalink underline decoration-1 underline-offset-2 hover:decoration-2 ${className}`} title="Show in the editor">
       <MapPin size={12} className="shrink-0" />
-      <span className="truncate">{where(file, line)}</span>
+      <span className="min-w-0 break-all">{where(file, line)}</span>
     </button>
   )
 }
@@ -109,8 +109,8 @@ function VarTrace({ name, info, laterInfo, onJump }) {
         <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-signalink">{fmt(info.winner.value)}</span>
         {stack.length > 1 && <span className="shrink-0 text-xs text-ink3">set in {stack.length} places</span>}
       </button>
-      <div className="mt-1 pl-5 text-xs text-ink2">
-        {LEVEL_LABEL[info.winner.level]} · <JumpLink file={info.winner.source?.path} line={info.winner.source?.line} onJump={onJump} />
+      <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 pl-5 text-xs text-ink2">
+        <span>{LEVEL_LABEL[info.winner.level]}</span><JumpLink file={info.winner.source?.path} line={info.winner.source?.line} onJump={onJump} />
       </div>
       {open && (
         <ol className="mt-2 space-y-1 pl-5">
@@ -121,7 +121,7 @@ function VarTrace({ name, info, laterInfo, onJump }) {
                 <span className="font-bold">{LEVEL_LABEL[s.level]}</span>
                 <span className={`block truncate font-mono ${i === 0 ? 'text-onsignal/90' : 'text-ink2'}`}>{fmt(s.value)}</span>
                 {s.source?.path && (
-                  <button onClick={() => onJump?.(s.source.path, s.source.line)} className={`block truncate font-mono underline underline-offset-2 ${i === 0 ? 'text-onsignal/90' : 'text-signalink'}`}>
+                  <button onClick={() => onJump?.(s.source.path, s.source.line)} className={`block max-w-full break-all text-left font-mono underline underline-offset-2 ${i === 0 ? 'text-onsignal/90' : 'text-signalink'}`}>
                     {where(s.source.path, s.source.line)}
                   </button>
                 )}
@@ -342,7 +342,7 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump }) {
     <>
       <p className="text-[15px] leading-relaxed">{annotate(text, stageCtx, fullCtx, loopVar, loopPreview)}</p>
       {docUrl && (
-        <a href={docUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-ink2 underline underline-offset-2 hover:text-ink">
+        <a href={docUrl} target="_blank" rel="noopener noreferrer" className="mt-1 flex w-fit items-center gap-1 text-xs text-ink2 underline underline-offset-2 hover:text-ink">
           {item.module} module docs <ExternalLink size={11} />
         </a>
       )}
@@ -365,7 +365,10 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump }) {
               {loopItems.length > 24 && <span className="text-xs text-ink3">+{loopItems.length - 24} more</span>}
             </div>
           ) : (
-            <p className="flex items-center gap-1.5 text-sm text-ink2"><RefreshCw size={13} /> Over <code>{typeof item.loop.value === 'string' ? item.loop.value : item.loop.key}</code>, known only at runtime.</p>
+            <p className="text-sm text-ink2">
+              <RefreshCw size={13} className="mr-1.5 inline align-[-2px]" />
+              Over <code className="break-all rounded-sm bg-panel2 px-1 font-mono text-xs text-ink">{typeof item.loop.value === 'string' ? item.loop.value : item.loop.key}</code>, known only at runtime.
+            </p>
           )}
         </>
       )}

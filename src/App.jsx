@@ -1164,15 +1164,15 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {skip?.target && (
+        {skip?.target ? (
           <button
             onClick={() => onSelect(skip.target.key)}
             title={`Jump to ${skip.target.label}`}
-            className="hidden h-11 max-w-[180px] items-center gap-1.5 truncate rounded-sm border-2 border-white/70 px-3 text-sm font-bold hover:bg-white/15 lg:inline-flex"
+            className="hidden h-11 w-[150px] items-center gap-1.5 rounded-sm border-2 border-white/70 px-3 text-sm font-bold hover:bg-white/15 lg:inline-flex"
           >
             <ChevronsDown size={16} className="shrink-0" /><span className="truncate">{skip.label}</span>
           </button>
-        )}
+        ) : <span className="hidden w-[150px] lg:block" aria-hidden="true" />}
         <button
           onClick={() => before && onSelect(before.key)}
           disabled={!before}
@@ -1186,21 +1186,21 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
           onClick={() => after && onSelect(after.key)}
           disabled={!after}
           title={after ? `Next: ${after.label}` : 'This is the last task'}
-          className="inline-flex h-11 max-w-[280px] items-center gap-2.5 rounded-sm bg-sign pl-1.5 pr-4 text-left text-signink hover:bg-sign2 disabled:opacity-40"
+          className="inline-flex h-11 w-[150px] items-center gap-2.5 rounded-sm bg-sign pl-1.5 pr-3 text-left text-signink hover:bg-sign2 disabled:opacity-40 sm:w-[240px]"
         >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-sm bg-white text-sign"><ChevronRight size={20} /></span>
-          <span className="min-w-0 leading-tight">
+          <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-sm font-bold">{after ? 'Next task' : 'End of run'}</span>
             {after && <span className="block truncate text-xs text-signink2">{after.label}{after.skipped ? ' (skipped)' : ''}</span>}
           </span>
         </button>
       </div>
-      {item.n && (
-        <div className="hidden text-right leading-none md:block">
+      {item.n ? (
+        <div className="hidden min-w-[96px] text-right leading-none tabular-nums md:block">
           <div className="text-[40px] font-bold">{item.n}</div>
           <div className="text-xs text-onsignal/85">of {model.taskCount}</div>
         </div>
-      )}
+      ) : <div className="hidden min-w-[96px] md:block" aria-hidden="true" />}
     </div>
   )
 }
