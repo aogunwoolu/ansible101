@@ -2,6 +2,7 @@
 import React, { useMemo } from 'react'
 import { ArrowDown, AlertTriangle } from 'lucide-react'
 import { parseJinja2Pipeline, evaluatePipeline } from '../lib/parseJinja2Pipeline'
+import { filterReferenceUrl } from '../lib/referenceNames'
 
 function Value({ val }) {
   if (val === undefined) return <span className="text-ink3 italic">undefined</span>
@@ -23,12 +24,24 @@ function typeLabel(val) {
 
 function Step({ step, last }) {
   const failed = Boolean(step.error)
+  const refUrl = step.type === 'filter' ? filterReferenceUrl(step.name) : null
   return (
     <div>
       <div className={`rounded-md border p-3 ${failed ? 'border-failed bg-failed/10' : last ? 'border-signal bg-signalsoft' : 'border-line bg-panel2'}`}>
         <div className="flex items-baseline gap-2 mb-1">
           <span className="text-ink text-xs font-semibold">{step.label}</span>
           <code className="text-ink2 text-xs break-all min-w-0">{step.token}</code>
+          {refUrl && (
+            <a
+              href={refUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-auto shrink-0 text-xs text-signalink underline underline-offset-2 hover:decoration-2"
+              title={`Examples of ${step.name}, run in real Ansible`}
+            >
+              Examples
+            </a>
+          )}
         </div>
         {step.type !== 'input' && <p className="text-ink2 text-xs leading-relaxed mb-2">{step.desc}</p>}
         <div className="rounded bg-panel border border-line p-2 text-xs">

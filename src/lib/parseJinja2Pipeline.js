@@ -72,7 +72,7 @@ export function parseJinja2Pipeline(raw) {
   for (let i = 1; i < segments.length; i += 1) {
     const { name, args } = parseFilterToken(segments[i])
     const { label, desc } = describeFilter(name, args)
-    steps.push({ type: 'filter', token: segments[i], label, desc, expr: segments.slice(0, i + 1).join(' | ') })
+    steps.push({ type: 'filter', name, token: segments[i], label, desc, expr: segments.slice(0, i + 1).join(' | ') })
   }
   return steps
 }

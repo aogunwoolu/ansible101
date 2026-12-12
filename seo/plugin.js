@@ -15,6 +15,7 @@ import path from 'node:path'
 import { encodeState } from '../src/lib/shareUrl.js'
 import { GUIDES, esc } from './guides.js'
 import { SVG_DEFS } from './diagrams.js'
+import { buildReference } from './reference.js'
 
 const SITE = 'https://ansible101.com'
 
@@ -160,6 +161,18 @@ td:first-child{color:var(--ink3);white-space:nowrap}
 .btn:hover{background:var(--signalhover)}
 .list a{font-weight:700;font-size:18px}
 .list p{color:var(--ink2);margin:2px 0 22px}
+.list.ref a{font-size:17px}
+.list.ref code{font-size:15px;background:none;padding:0}
+.kicker{font-size:13px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px}
+.lbl{font-size:13px;font-weight:700;color:var(--ink3);margin:14px 0 4px}
+.note{font-size:14px;color:var(--ink3)}
+.trylink{font-size:14px;margin:-6px 0 18px}
+.crumbs{font-size:13px;color:var(--ink3);margin:0 0 14px}
+.crumbs a{color:var(--ink3)}
+.bar .opt{}
+@media (max-width:520px){.bar .opt{display:none}}
+footer nav{margin:0 0 8px}
+footer nav a{margin-right:14px}
 footer{max-width:760px;margin:0 auto;padding:24px 16px 48px;border-top:1px solid var(--line);font-size:13px;color:var(--ink3)}
 footer a{color:var(--ink3)}
 `
@@ -193,7 +206,7 @@ ${items.map((i) => `<li><a href="#${i.id}">${i.text}</a></li>`).join('\n')}
 // works as plain links without it.
 const TOC_SCRIPT = `<script>(function(){var l=document.querySelectorAll('.toc a');if(!l.length||!('IntersectionObserver' in window))return;var m={};l.forEach(function(a){m[a.getAttribute('href').slice(1)]=a});var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){l.forEach(function(a){a.classList.remove('on')});var a=m[e.target.id];if(a)a.classList.add('on')}})},{rootMargin:'0px 0px -70% 0px'});document.querySelectorAll('main h2[id]').forEach(function(h){o.observe(h)})})()</script>`
 
-function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = '003.jpg' }) {
+function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = '003.jpg', crumbs = null }) {
   const url = `${SITE}${p}`
   return `<!doctype html>
 <html lang="en">
@@ -205,6 +218,8 @@ function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '',
 <link rel="canonical" href="${url}" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
 <meta name="theme-color" content="#121212" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <meta property="og:type" content="article" />
 <meta property="og:url" content="${url}" />
 <meta property="og:title" content="${esc(title)}" />
@@ -219,17 +234,21 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replaceA
 <header class="bar">
   <a class="name" href="/">Ansible101</a>
   <a href="/guides">Guides</a>
+  <a class="opt" href="/filters">Filters</a>
+  <a class="opt" href="/errors">Errors</a>
   <a class="open" href="/">Open the app</a>
 </header>
 ${SVG_DEFS}
 <div class="layout${toc ? ' has-toc' : ''}">
 ${toc}
 <main>
+${crumbs ? `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Ansible101</a> / ${crumbs.map(([t, u], i) => i === crumbs.length - 1 ? esc(t) : `<a href="${u}">${esc(t)}</a>`).join(' / ')}</nav>` : ''}
 ${body}
 </main>
 </div>
 ${toc ? TOC_SCRIPT : ''}
 <footer>
+  <nav aria-label="Sections"><a href="/guides">Guides</a><a href="/filters">Filters and tests</a><a href="/errors">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
   Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
   <a href="https://github.com/aogunwoolu/ansible101">Source on GitHub</a>.<br />
   Ansible® is a trademark of Red Hat, LLC. Ansible101 is not affiliated with Red Hat.
@@ -295,13 +314,33 @@ ${guideBody}
 <p class="lede">Short answers to the questions that come up when a playbook doesn't do what you expected. Each one links to a worked example you can change.</p>
 <div class="list">
 ${GUIDES.map((g) => `<a href="/guides/${g.slug}">${esc(g.title)}</a>\n<p>${esc(g.description)}</p>`).join('\n')}
+</div>
+<h2>Reference</h2>
+<div class="list">
+<a href="/filters">Filters and tests</a>
+<p>One page per filter and test, such as selectattr, combine, regex_replace and version, with examples run in real Ansible.</p>
+<a href="/errors">Common errors</a>
+<p>The exact message, a playbook that causes it, and the fix: undefined variables, 'dict object' has no attribute, YAML syntax errors and more.</p>
 </div>`,
       }))
+
+      // Filter/test and error reference.
+      const refPages = buildReference({ guides: GUIDES, exampleUrl })
+      for (const pg of refPages) {
+        const crumbLd = pg.crumbs ? {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [['Ansible101', '/'], ...pg.crumbs].map(([name, u], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${u}` })),
+        } : null
+        const article = { '@context': 'https://schema.org', '@type': 'TechArticle', headline: pg.title.replace(/ \| Ansible101$/, ''), description: pg.description, url: `${SITE}${pg.path}`, isPartOf: { '@type': 'WebSite', name: 'Ansible101', url: SITE } }
+        write(pg.file, guidePage({ ...pg, fonts, jsonLd: crumbLd ? [article, crumbLd] : article }))
+      }
 
       const urls = [
         ...APP_ROUTES.map((r) => r.path),
         '/guides',
         ...GUIDES.map((g) => `/guides/${g.slug}`),
+        ...refPages.map((pg) => pg.path),
       ]
       write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -309,6 +348,39 @@ ${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}
 </urlset>
 `)
       write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`)
+
+      // Service worker: keeps what the app has already loaded so it opens
+      // offline and can be installed. It only caches responses passing
+      // through; it never fetches on its own. Each build gets a new cache.
+      const buildId = Date.now().toString(36)
+      write('sw.js', `const CACHE = 'a101-${buildId}'
+self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+})
+const keep = (req, res) => {
+  if (res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) }
+  return res
+}
+self.addEventListener('fetch', (e) => {
+  const req = e.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== location.origin) return
+  if (req.mode === 'navigate') {
+    // Fresh page when online; the saved copy, or the app shell, when not.
+    e.respondWith(fetch(req).then((res) => keep(req, res)).catch(async () =>
+      (await caches.match(req, { ignoreSearch: true })) || (await caches.match('/')) || Response.error()))
+    return
+  }
+  if (url.pathname.startsWith('/assets/')) {
+    // File names carry a content hash, so a saved copy is always right.
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => keep(req, res))))
+    return
+  }
+  e.respondWith(fetch(req).then((res) => keep(req, res)).catch(() => caches.match(req).then((hit) => hit || Response.error())))
+})
+`)
     },
   }
 }

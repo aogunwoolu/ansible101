@@ -1,0 +1,700 @@
+{
+ "ansible": "ansible [core 2.17.7]",
+ "results": {
+  "ex-ccejhd": {
+   "value": 8080
+  },
+  "ex-67uml1": {
+   "value": ""
+  },
+  "ex-le3227": {
+   "value": "web"
+  },
+  "ex-13puej4": {
+   "value": false
+  },
+  "ex-1vvhoj9": {
+   "value": 0
+  },
+  "ex-1iru73q": {
+   "value": "db01.internal"
+  },
+  "ex-1rvbqfc": {
+   "value": "warn"
+  },
+  "ex-17gow65": {
+   "value": "small"
+  },
+  "ex-3tkv8l": {
+   "value": "unset"
+  },
+  "ex-lk5pym": {
+   "value": true
+  },
+  "ex-1wqsb18": {
+   "value": false
+  },
+  "ex-w2y27l": {
+   "value": false
+  },
+  "ex-yh4gk3": {
+   "value": false
+  },
+  "ex-oqd1pu": {
+   "value": [
+    "alice",
+    "carol"
+   ]
+  },
+  "ex-1xtqeqq": {
+   "value": {
+    "active": true,
+    "groups": [
+     "db"
+    ],
+    "name": "carol",
+    "uid": 1003
+   }
+  },
+  "ex-1po212w": {
+   "value": [
+    "bob",
+    "carol"
+   ]
+  },
+  "ex-1d69pdt": {
+   "value": [
+    "alice",
+    "bob"
+   ]
+  },
+  "ex-ienkhb": {
+   "value": [
+    "web-01",
+    "web-02"
+   ]
+  },
+  "ex-1duwfp1": {
+   "value": [
+    "bob"
+   ]
+  },
+  "ex-vzf6jd": {
+   "value": [
+    1001,
+    1003
+   ]
+  },
+  "ex-ypmhvu": {
+   "value": [
+    "sda",
+    "sdc"
+   ]
+  },
+  "ex-to877c": {
+   "value": [
+    "alice",
+    "bob",
+    "carol"
+   ]
+  },
+  "ex-vi1wof": {
+   "value": [
+    "10.0.0.11",
+    "10.0.0.12"
+   ]
+  },
+  "ex-1bssdl": {
+   "value": [
+    "ALICE",
+    "BOB"
+   ]
+  },
+  "ex-im6elz": {
+   "value": [
+    "app.bak",
+    "db.bak"
+   ]
+  },
+  "ex-l1tdgf": {
+   "value": [
+    "srv-web-01",
+    "srv-web-02"
+   ]
+  },
+  "ex-13n6s97": {
+   "value": [
+    "a",
+    "b"
+   ]
+  },
+  "ex-1sklbqd": {
+   "value": [
+    "nginx",
+    "nginx-extras"
+   ]
+  },
+  "ex-1v2helm": {
+   "value": [
+    443,
+    8080
+   ]
+  },
+  "ex-g8f9yn": {
+   "value": [
+    "PermitRootLogin no",
+    "Port 22"
+   ]
+  },
+  "ex-1cnaeww": {
+   "value": [
+    "web-01",
+    "web-03"
+   ]
+  },
+  "ex-1m8dsv7": {
+   "value": [
+    "a",
+    "c"
+   ]
+  },
+  "ex-g08y5x": {
+   "value": [
+    "10.0.0.11",
+    "10.0.0.12"
+   ]
+  },
+  "ex-lu2spk": {
+   "value": [
+    "10.0.0.11"
+   ]
+  },
+  "ex-1fsbsgl": {
+   "value": {
+    "port": 80,
+    "tls": true
+   }
+  },
+  "ex-yylkvw": {
+   "value": {
+    "db": {
+     "host": "db01"
+    }
+   }
+  },
+  "ex-1lggmjl": {
+   "value": {
+    "db": {
+     "host": "db01",
+     "port": 5432
+    }
+   }
+  },
+  "ex-5wc1qp": {
+   "value": {
+    "pkgs": [
+     "git",
+     "curl"
+    ]
+   }
+  },
+  "ex-xdxp8p": {
+   "value": {
+    "name": "alice",
+    "shell": "/bin/bash"
+   }
+  },
+  "ex-18egzer": {
+   "value": [
+    {
+     "key": "http",
+     "value": 80
+    },
+    {
+     "key": "https",
+     "value": 443
+    }
+   ]
+  },
+  "ex-12x98ln": {
+   "value": [
+    {
+     "name": "APP_ENV",
+     "val": "prod"
+    },
+    {
+     "name": "LOG_LEVEL",
+     "val": "warn"
+    }
+   ]
+  },
+  "ex-wiw672": {
+   "value": [
+    "nginx",
+    "app"
+   ]
+  },
+  "ex-30ma5f": {
+   "value": {
+    "http": 80,
+    "https": 443
+   }
+  },
+  "ex-on90yl": {
+   "value": {
+    "alice": 1001,
+    "bob": 1002,
+    "carol": 1003
+   }
+  },
+  "ex-zjq3hj": {
+   "value": "web-01"
+  },
+  "ex-lu5v64": {
+   "value": "Alice Smith"
+  },
+  "ex-nhe6a4": {
+   "value": "a b c"
+  },
+  "ex-1eg2wlq": {
+   "value": "Error: volume full"
+  },
+  "ex-hid8ml": {
+   "value": "a_b-c"
+  },
+  "ex-18s6mxh": {
+   "value": "1.24.0"
+  },
+  "ex-1iy288e": {
+   "value": [
+    "1",
+    "24"
+   ]
+  },
+  "ex-1fndd26": {
+   "value": "1.24.0"
+  },
+  "ex-g8n5vd": {
+   "value": null
+  },
+  "ex-162f5ui": {
+   "value": [
+    "10.0.0.5",
+    "192.168.1.20"
+   ]
+  },
+  "ex-wbuuoq": {
+   "value": [
+    "80",
+    "443"
+   ]
+  },
+  "ex-1q3jdwk": {
+   "value": [
+    [
+     "a",
+     "1"
+    ],
+    [
+     "b",
+     "2"
+    ]
+   ]
+  },
+  "ex-9h6bbt": {
+   "value": [
+    "web-01",
+    "web-02",
+    "db-01"
+   ]
+  },
+  "ex-mjv5h": {
+   "value": [
+    "eth0",
+    "up",
+    "1500"
+   ]
+  },
+  "ex-cz2f6f": {
+   "value": "app.conf"
+  },
+  "ex-du38uh": {
+   "value": [
+    "line one",
+    "line two"
+   ]
+  },
+  "ex-66ehmx": {
+   "value": "web-01,web-02"
+  },
+  "ex-1wncayl": {
+   "value": "80 443"
+  },
+  "ex-1nozl7c": {
+   "value": "alice, bob, carol"
+  },
+  "ex-tbg7k4": {
+   "value": "web_01_prod"
+  },
+  "ex-1n2yzy1": {
+   "value": "web_01-prod"
+  },
+  "ex-wja3ab": {
+   "value": "'/srv/my files'"
+  },
+  "ex-1b9c5la": {
+   "value": "'it'\"'\"'s done; rm -rf /'"
+  },
+  "ex-o9ympu": {
+   "value": "10\\.0\\.0\\.1"
+  },
+  "ex-1l9zyb5": {
+   "value": [
+    "10.0.0.1 web-01"
+   ]
+  },
+  "ex-14ieck3": {
+   "value": "hello world\n"
+  },
+  "ex-1u2exj9": {
+   "value": "1.4.2"
+  },
+  "ex-10qhrex": {
+   "value": "aGVsbG8gd29ybGQ="
+  },
+  "ex-1vvzj9n": {
+   "value": "Basic ZGVwbG95OnMzY3JldA=="
+  },
+  "ex-12w2opr": {
+   "value": "2.4.1"
+  },
+  "ex-1f4clvo": {
+   "value": [
+    1,
+    2
+   ]
+  },
+  "ex-1n85b8s": {
+   "value": "{\"port\": 8080, \"debug\": false}"
+  },
+  "ex-1s6zbui": {
+   "value": "[\"web-01\", \"web-02\"]"
+  },
+  "ex-gtbcsg": {
+   "value": "{\n  \"debug\": false,\n  \"port\": 8080\n}"
+  },
+  "ex-5d38rp": {
+   "value": 3
+  },
+  "ex-1dad2mz": {
+   "value": "hosts: [a, b]\nport: 8080\n"
+  },
+  "ex-2r7zr": {
+   "value": "hosts:\n- a\n- b\nport: 8080\n"
+  },
+  "ex-jpq2w7": {
+   "value": [
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  "ex-rpbu7": {
+   "value": [
+    1,
+    2,
+    [
+     3,
+     [
+      4
+     ]
+    ]
+   ]
+  },
+  "ex-by65ge": {
+   "value": [
+    "admin",
+    "web",
+    "db"
+   ]
+  },
+  "ex-1dt4gk6": {
+   "value": [
+    "web",
+    "db",
+    "cache"
+   ]
+  },
+  "ex-2l4rq4": {
+   "value": [
+    {
+     "name": "nginx",
+     "v": 1
+    },
+    {
+     "name": "curl",
+     "v": 1
+    }
+   ]
+  },
+  "ex-1a6nair": {
+   "value": [
+    "vim",
+    "git",
+    "curl"
+   ]
+  },
+  "ex-3dww4m": {
+   "value": [
+    "git",
+    "curl",
+    "curl",
+    "vim"
+   ]
+  },
+  "ex-6pmz0u": {
+   "value": [
+    "nginx",
+    "git"
+   ]
+  },
+  "ex-m5ir8c": {
+   "value": [
+    "jq"
+   ]
+  },
+  "ex-1h5uck": {
+   "value": [
+    "old"
+   ]
+  },
+  "ex-1rhqzva": {
+   "value": [
+    1,
+    4
+   ]
+  },
+  "ex-1n6x9np": {
+   "value": [
+    [
+     "web-01",
+     "10.0.0.11"
+    ],
+    [
+     "web-02",
+     "10.0.0.12"
+    ]
+   ]
+  },
+  "ex-1yyri1s": {
+   "value": {
+    "web-01": "10.0.0.11",
+    "web-02": "10.0.0.12"
+   }
+  },
+  "ex-1wop8pv": {
+   "value": [
+    [
+     "alice",
+     "web-01"
+    ],
+    [
+     "alice",
+     "web-02"
+    ],
+    [
+     "bob",
+     "web-01"
+    ],
+    [
+     "bob",
+     "web-02"
+    ]
+   ]
+  },
+  "ex-1614wce": {
+   "value": [
+    "web-01.example.com",
+    "web-02.example.com"
+   ]
+  },
+  "ex-25psa8": {
+   "value": [
+    "admin",
+    "web",
+    "db"
+   ]
+  },
+  "ex-1wkt1h": {
+   "value": 3
+  },
+  "ex-1tovwqh": {
+   "value": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "c",
+     "d"
+    ],
+    [
+     "e"
+    ]
+   ]
+  },
+  "ex-s629hl": {
+   "value": [
+    "Cache",
+    "db",
+    "web"
+   ]
+  },
+  "ex-7v10v5": {
+   "value": [
+    "carol",
+    "bob",
+    "alice"
+   ]
+  },
+  "ex-k7qm2i": {
+   "value": [
+    "1.10.0",
+    "1.2.0",
+    "1.9.2"
+   ]
+  },
+  "ex-1n4ensg": {
+   "value": 17
+  },
+  "ex-z49axl": {
+   "value": "carol"
+  },
+  "ex-suy832": {
+   "value": 3
+  },
+  "ex-1pmpxzb": {
+   "value": "alice"
+  },
+  "ex-1db11ua": {
+   "value": 6
+  },
+  "ex-1kjwkdi": {
+   "value": 250
+  },
+  "ex-1n40c51": {
+   "value": 3
+  },
+  "ex-qwsd3r": {
+   "value": true
+  },
+  "ex-1y2i0kl": {
+   "value": "alice"
+  },
+  "ex-m6a1n3": {
+   "value": "none"
+  },
+  "ex-atw9qn": {
+   "value": "2026.12.1"
+  },
+  "ex-nbiolc": {
+   "value": 43
+  },
+  "ex-jsqhib": {
+   "value": false
+  },
+  "ex-1nm7e77": {
+   "value": true
+  },
+  "ex-3msdd": {
+   "value": -1
+  },
+  "ex-2frpgq": {
+   "value": "nginx.conf"
+  },
+  "ex-911f8a": {
+   "value": [
+    "a.conf",
+    "b.conf"
+   ]
+  },
+  "ex-zdn88w": {
+   "value": "/etc/nginx"
+  },
+  "ex-4upv61": {
+   "value": "nginx.conf"
+  },
+  "ex-hvin0g": {
+   "value": [
+    "backup.tar",
+    ".gz"
+   ]
+  },
+  "ex-14kmmfl": {
+   "value": "int"
+  },
+  "ex-isy40h": {
+   "value": "AnsibleUnicode"
+  },
+  "ex-4qyidq": {
+   "value": "list"
+  },
+  "ex-157yz2t": {
+   "value": false
+  },
+  "ex-1tk79ko": {
+   "value": true
+  },
+  "ex-gixntr": {
+   "value": true
+  },
+  "ex-1duwolz": {
+   "value": true
+  },
+  "ex-m7zo53": {
+   "value": true
+  },
+  "ex-8qegj": {
+   "value": false
+  },
+  "ex-12uno3y": {
+   "value": true
+  },
+  "ex-142y3ut": {
+   "value": true
+  },
+  "ex-qzh841": {
+   "value": true
+  },
+  "ex-xahegf": {
+   "value": true
+  },
+  "ex-i751vv": {
+   "value": false
+  },
+  "ex-l0mob": {
+   "value": false
+  },
+  "ex-hipm4x": {
+   "value": true
+  },
+  "ex-dgl45a": {
+   "value": [
+    "alice"
+   ]
+  },
+  "ex-ur7s3q": {
+   "value": true
+  },
+  "ex-1p8y0b9": {
+   "value": false
+  },
+  "ex-1kal5cu": {
+   "value": true
+  },
+  "ex-bnl9yq": {
+   "value": false
+  }
+ }
+}

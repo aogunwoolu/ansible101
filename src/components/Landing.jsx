@@ -190,6 +190,10 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
               <a href="https://github.com/aogunwoolu/ansible101" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">Source</a>
               {' · '}
               <a href="/guides" className="underline underline-offset-2 hover:text-ink">Guides</a>
+              {' · '}
+              <a href="/filters" className="underline underline-offset-2 hover:text-ink">Filters</a>
+              {' · '}
+              <a href="/errors" className="underline underline-offset-2 hover:text-ink">Errors</a>
             </p>
           </section>
         </aside>

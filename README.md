@@ -19,6 +19,19 @@ There are three smaller tools beside it:
 
 Everything runs in the browser. Nothing is uploaded, and after the page loads it makes no network requests at all: the editor and fonts are bundled. Work is saved in local storage. The Share button puts the content in the link itself, after the `#`, so anyone with the link can read it.
 
+It can be installed as an app (the install button in the address bar on Chrome and Edge). A service worker keeps the files the app has already loaded so it opens offline; it never fetches anything itself. Installed, it shows up in "Open with" for `.yml`, `.yaml` and `.ini` files.
+
+## Reference pages
+
+Alongside the guides, [ansible101.com/filters](https://ansible101.com/filters) has a page per Jinja2 filter and test, and [ansible101.com/errors](https://ansible101.com/errors) a page per common error. Their examples are checked against real Ansible rather than written by hand:
+
+```bash
+npm run verify:filters   # runs every filter example in ansible-playbook, records the output
+npm run verify:errors    # reproduces every error, records the exact message
+```
+
+Both need `ansible-playbook` on the PATH (on Windows they run it through WSL). `verify:filters` also runs each example through Ansible101's own engine and lists any differences. The build fails if a page has no recorded result. After deploying, `npm run indexnow` tells Bing and other IndexNow search engines about every URL in the sitemap.
+
 ## What it understands
 
 - `block` / `rescue` / `always`, `include_tasks`, `import_tasks`, `include_role` and `import_role` (with `tasks_from`), `import_playbook`, role `meta/main.yml` dependencies, roles with only defaults or vars
