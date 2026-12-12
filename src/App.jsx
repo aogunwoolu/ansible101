@@ -6,7 +6,7 @@ import yaml from 'js-yaml'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, MapPin, ArrowDown,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, MapPin, ArrowDown,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -31,6 +31,7 @@ import Landing from './components/Landing'
 import TaskPanel from './components/TaskPanel'
 import RunList from './components/RunList'
 import RunLogPanel from './components/RunLogPanel'
+import WhatsNew from './components/WhatsNew'
 import MockContextPanel from './components/MockContextPanel'
 import PlayVarsPanel from './components/PlayVarsPanel'
 import FileExplorer from './components/FileExplorer'
@@ -390,16 +391,25 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape') return
       const tag = e.target?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.closest?.('.monaco-editor')) return
-      if (logOpen) { setLogOpen(false); return }
-      setSelectedKey(null)
-      setHighlight(null)
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.closest?.('.monaco-editor, [role="grid"], .driver-popover')) return
+      if (e.key === 'Escape') {
+        if (logOpen) { setLogOpen(false); return }
+        setSelectedKey(null)
+        setHighlight(null)
+        return
+      }
+      // Step through the run from anywhere (the run list handles its own keys).
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k') && mode === 'playbook' && allTasks.length && !document.querySelector('.driver-active')) {
+        const i = allTasks.findIndex((t) => t.key === selectedKey)
+        const forward = e.key === 'ArrowDown' || e.key === 'j'
+        const target = i === -1 ? allTasks[0] : allTasks[i + (forward ? 1 : -1)]
+        if (target) { e.preventDefault(); select(target.key) }
+      }
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [logOpen])
+  }, [logOpen, mode, allTasks, selectedKey, select])
 
   const flow = useMemo(
     () => (model && activeView === 'graph' ? layoutFlow(model, { collapsed, selectedKey, statusByKey, host: logHost }) : { nodes: [], edges: [] }),
@@ -789,6 +799,7 @@ export default function App() {
         </div>
       </header>
 
+      <WhatsNew />
       {mode === 'playbook' && (
         <LocationBand
           model={model}
@@ -1122,12 +1133,14 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
 
   const { item, parents } = entry
   const idx = allTasks.findIndex((t) => t.key === item.key)
-  const next = idx >= 0 ? allTasks.slice(idx + 1).find((t) => t.kind !== 'handler') : null
+  // Groups and plays step into their first task; tasks step to the neighbour in run order.
+  const after = idx >= 0 ? allTasks[idx + 1] : allTasks.find((t) => t.key.startsWith(`${item.key}.`)) ?? null
+  const before = idx > 0 ? allTasks[idx - 1] : null
   const Icon = item.kind === 'group' ? GROUP_ICONS[item.groupKind] : item.kind === 'handler' ? GROUP_ICONS.handler : item.kind === 'missing' ? GROUP_ICONS.missing : item.kind === 'play' ? Layers3 : moduleIcon(item.module)
   const trail = parents.filter((p) => p.kind === 'play' || p.kind === 'group' || p.kind === 'section').map((p) => p.label)
 
   return (
-    <div className={base} key={item.key}>
+    <div className={`${base} flex-wrap sm:flex-nowrap`} key={item.key}>
       <Pictogram icon={Icon} size={36} />
       <div className="band-step min-w-0 flex-1">
         <div className="truncate text-lg font-bold leading-tight" title={item.label}>{item.label}</div>
@@ -1138,15 +1151,33 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
               <MapPin size={12} />{item.sourceFile}{item.line ? `:${item.line}` : ''}
             </button>
           )}
-          {next && (
-            <button onClick={() => onSelect(next.key)} className="inline-flex items-center gap-1 hover:underline">
-              <ChevronRight size={14} /> next: {next.label}{next.skipped ? ' (skipped)' : ''}
-            </button>
-          )}
         </div>
       </div>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => before && onSelect(before.key)}
+          disabled={!before}
+          aria-label="Previous task"
+          title={before ? `Previous: ${before.label}` : undefined}
+          className="grid h-11 w-11 place-items-center rounded-sm border-2 border-white/70 hover:bg-white/15 disabled:opacity-30"
+        >
+          <ChevronLeft size={20} />
+        </button>
+        <button
+          onClick={() => after && onSelect(after.key)}
+          disabled={!after}
+          title={after ? `Next: ${after.label}` : 'This is the last task'}
+          className="inline-flex h-11 max-w-[280px] items-center gap-2.5 rounded-sm bg-sign pl-1.5 pr-4 text-left text-signink hover:bg-sign2 disabled:opacity-40"
+        >
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-sm bg-white text-sign"><ChevronRight size={20} /></span>
+          <span className="min-w-0 leading-tight">
+            <span className="block text-sm font-bold">{after ? 'Next task' : 'End of run'}</span>
+            {after && <span className="block truncate text-xs text-signink2">{after.label}{after.skipped ? ' (skipped)' : ''}</span>}
+          </span>
+        </button>
+      </div>
       {item.n && (
-        <div className="text-right leading-none">
+        <div className="hidden text-right leading-none md:block">
           <div className="text-[40px] font-bold">{item.n}</div>
           <div className="text-xs text-onsignal/85">of {model.taskCount}</div>
         </div>

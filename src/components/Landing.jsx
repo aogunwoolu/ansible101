@@ -7,6 +7,7 @@ import {
 import { readDataTransferFiles } from '../lib/useFileDrop'
 import ImportControls from './ImportControls'
 import { Pictogram } from './ui'
+import WhatsNew from './WhatsNew'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const MOD = IS_MAC ? '⌘' : 'Ctrl'
@@ -91,6 +92,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
           </button>
         </div>
       </header>
+      <WhatsNew />
 
       <div className="flex min-h-[64px] shrink-0 items-center gap-3 bg-signal px-3 py-2 text-onsignal md:gap-4 md:px-4">
         <Pictogram icon={ArrowRight} size={36} />

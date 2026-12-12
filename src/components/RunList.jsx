@@ -65,7 +65,7 @@ export default function RunList({
   }, [model])
 
   const showHosts = statusByKey && hosts.length > 1 && hosts.length <= 4 ? hosts : null
-  const cols = `44px minmax(150px,1fr) minmax(64px,110px) minmax(80px,170px) ${showHosts ? showHosts.map(() => '92px').join(' ') : '96px'}`
+  const cols = `40px minmax(160px,1fr) minmax(60px,100px) minmax(80px,150px) ${showHosts ? showHosts.map(() => '92px').join(' ') : '96px'}`
 
   // Keep the selected row in view.
   useEffect(() => {
@@ -208,7 +208,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
       className={`grid cursor-pointer items-center gap-3 border-b border-line/70 px-3 ${base} ${muted && !selected ? 'text-ink3' : ''}`}
     >
       <span className={`text-right text-xs ${selected ? 'text-onsignal/80' : 'text-ink3'}`}>{item.n ?? ''}</span>
-      <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : depth * 16 }}>
+      <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : Math.max(0, depth - 1) * 14 }}>
         {isGroup ? (
           <button
             onClick={(e) => { e.stopPropagation(); onToggle(item.key) }}
@@ -217,15 +217,12 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
           >
             {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
-        ) : <span className="w-5 shrink-0" />}
+        ) : <span className="w-1 shrink-0" />}
         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm ${selected ? 'bg-sign text-signink' : muted ? 'bg-line text-ink2' : 'bg-sign text-signink'}`}>
           <Icon size={12} strokeWidth={2.4} />
         </span>
-        <span className={`min-w-[40%] truncate text-sm ${isGroup ? 'font-bold' : ''} ${muted && !selected ? 'line-through decoration-1' : ''}`} title={item.label}>{item.label}</span>
+        <span className={`min-w-0 truncate text-sm ${isGroup ? 'font-bold' : ''} ${muted && !selected ? 'line-through decoration-1' : ''}`} title={item.label}>{item.label}</span>
         {item.loop && <RefreshCw size={12} className="shrink-0 opacity-70" aria-label="loops" />}
-        {item.cond && !isGroup && (
-          <span className={`hidden min-w-0 shrink-[3] truncate text-xs 2xl:inline ${selected ? 'text-onsignal/80' : 'text-ink3'}`} title={`when: ${item.cond.label}`}>when {item.cond.label}</span>
-        )}
       </span>
       <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>
       <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>

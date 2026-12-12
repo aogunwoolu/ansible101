@@ -40,11 +40,12 @@ function parsePlays(content) {
   try {
     const parsed = yaml.load(content)
     if (!Array.isArray(parsed) || parsed.length === 0) return null
+    const isImport = (p) => 'import_playbook' in p || 'ansible.builtin.import_playbook' in p
     const arePlays = parsed.every(
       (p) => p && typeof p === 'object'
-        && ('hosts' in p || 'roles' in p || 'tasks' in p || 'import_playbook' in p),
+        && ('hosts' in p || 'roles' in p || 'tasks' in p || isImport(p)),
     )
-    const hasHosts = parsed.some((p) => p && typeof p === 'object' && ('hosts' in p || 'import_playbook' in p))
+    const hasHosts = parsed.some((p) => p && typeof p === 'object' && ('hosts' in p || isImport(p)))
     return arePlays && hasHosts ? parsed : null
   } catch {
     return null

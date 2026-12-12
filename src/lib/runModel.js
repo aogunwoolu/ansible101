@@ -9,7 +9,7 @@
  * precedence.js walks the same order, so a task can be shown with only the
  * variables set by the time it runs.
  */
-import { evaluateWhen } from './jinja2Engine'
+import { evaluateWhen, renderJinja2 } from './jinja2Engine'
 
 const MAX_DEPTH = 24
 
@@ -252,10 +252,15 @@ function walkOne(task, base, ctx, childCtx, depth, skipped) {
   if (includeKey) {
     const raw = task[includeKey]
     const ref = typeof raw === 'string' ? raw : raw?.file ?? raw?.name ?? ''
-    const resolved = ref ? resolveFileRef(ref, ctx.cur?.path, registry) : null
+    // A templated name ({{ ansible_os_family }}.yml) is rendered with the
+    // mock facts; if that names a real file, follow it.
+    const rendered = isTemplated(ref) ? renderJinja2(ref, ctx.facts).result : null
+    const resolved = ref
+      ? resolveFileRef(rendered && !isTemplated(rendered) ? rendered : ref, ctx.cur?.path, registry)
+      : null
     if (resolved && !visited.has(resolved) && depth < MAX_DEPTH) {
       const kids = walkTasks(registry[resolved], childCtx({ cur: cursorFor(resolved, ctx.sources), visited: new Set(visited).add(resolved) }), depth + 1, skipped)
-      return { ...base, kind: 'group', groupKind: 'include', label: resolved, path: resolved, includeKey, children: kids }
+      return { ...base, kind: 'group', groupKind: 'include', label: resolved, path: resolved, includeKey, templatedFrom: isTemplated(ref) ? ref : null, children: kids }
     }
     const dir = dirnameOf(ctx.cur?.path)
     return {

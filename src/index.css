@@ -126,16 +126,20 @@ a { text-underline-offset: 3px; }
   border-radius: 2px !important;
   font-family: inherit !important;
   box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.35) !important;
-  max-width: 340px !important;
+  max-width: 380px !important;
+  padding: 18px !important;
 }
 .driver-popover-arrow { display: none !important; }
-.driver-popover-title { font-size: 16px !important; font-weight: 700 !important; }
-.driver-popover-description { font-size: 14px !important; line-height: 1.5 !important; color: rgb(var(--ink-2)) !important; }
+.driver-popover-title { font-size: 18px !important; font-weight: 700 !important; }
+.driver-popover-description { font-size: 15px !important; line-height: 1.5 !important; color: rgb(var(--ink-2)) !important; }
 .driver-popover-description code { font-size: 12px; background: rgb(var(--panel-2)); padding: 0 4px; border-radius: 2px; }
 .driver-popover-next-btn, .driver-popover-prev-btn, .driver-popover-done-btn {
   background: rgb(var(--panel)) !important; color: rgb(var(--ink)) !important; border: 2px solid rgb(var(--ink)) !important;
-  border-radius: 2px !important; font: 700 13px/1 'Atkinson Hyperlegible', sans-serif !important; padding: 7px 12px !important; text-shadow: none !important;
+  border-radius: 2px !important; font: 700 15px/1 'Atkinson Hyperlegible', sans-serif !important; padding: 11px 18px !important; min-width: 88px; text-shadow: none !important;
 }
 .driver-popover-next-btn, .driver-popover-done-btn { background: rgb(var(--signal)) !important; border-color: rgb(var(--signal)) !important; color: rgb(var(--on-signal)) !important; }
-.driver-popover-progress-text { color: rgb(var(--ink-3)) !important; }
+.driver-popover-progress-text { color: rgb(var(--ink-3)) !important; font-size: 13px !important; }
+.driver-popover-footer { margin-top: 16px !important; gap: 8px; }
+.driver-popover-navigation-btns { gap: 8px !important; }
+.driver-popover-close-btn { width: 36px !important; height: 36px !important; font-size: 22px !important; color: rgb(var(--ink-2)) !important; }
 .driver-overlay { background: rgb(0 0 0 / 0.5) !important; }
