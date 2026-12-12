@@ -1,10 +1,4 @@
-/**
- * ExtraVarsPanel.jsx
- * GUI for the `-e` extra vars layer (always-wins precedence).
- *   - pick uploaded vars file(s) to act as `-e @file` (order preserved)
- *   - add individual key=value rows
- * Presentational — parent owns state.
- */
+/** `-e @file` picks and `-e key=value` rows. The parent owns the state. */
 /* eslint-disable react/prop-types */
 import React, { useState } from 'react'
 import { Terminal, Plus, X, ChevronDown, ChevronRight, FileText } from 'lucide-react'
@@ -25,13 +19,13 @@ export default function ExtraVarsPanel({
     <div className="rounded border border-rose-900/60 bg-rose-950/10">
       <button
         onClick={() => setCollapsed((c) => !c)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] font-mono font-semibold uppercase tracking-widest text-rose-300 hover:text-rose-200 transition-colors"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-rose-300 hover:text-rose-200"
       >
         {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         <Terminal size={13} />
-        Extra Vars (-e)
-        <span className="ml-1 normal-case font-normal tracking-normal text-slate-500">
-          always wins · {picked.length + pairs.filter((p) => p.key).length} set
+        Extra vars (-e)
+        <span className="font-normal text-slate-500">
+          {picked.length + pairs.filter((p) => p.key).length} set, these beat everything else
         </span>
       </button>
 

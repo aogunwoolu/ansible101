@@ -1,11 +1,6 @@
 /**
- * ResolveView.jsx
- * Project-wide variable precedence resolver.
- *
- * Drop an Ansible project (inventory + group_vars/ + host_vars/ + roles +
- * vendored collections); pick an inventory / playbook / host; see every variable
- * resolve through Ansible's 22-level precedence, with the full shadowed stack,
- * raw + rendered values, and `-e` extra vars / runtime mocks layered in.
+ * Variable resolver: pick an inventory and host, see the value every
+ * variable ends up with and every place it was set.
  */
 /* eslint-disable react/prop-types */
 /* eslint-disable jsx-a11y/no-static-element-interactions */
@@ -28,7 +23,7 @@ import ImportControls from './ImportControls'
 
 /** Render a value against the host context. Returns {raw, rendered, error, undef, unresolved}. */
 function renderVal(value, ctx) {
-  if (value === undefined) return { raw: '⟨undefined⟩', rendered: null, undef: true }
+  if (value === undefined) return { raw: 'no value yet', rendered: null, undef: true }
   if (value === null) return { raw: 'null', rendered: null }
   if (typeof value !== 'string') return { raw: JSON.stringify(value), rendered: null }
   if (!/\{\{|\{%/.test(value)) return { raw: value, rendered: null }
@@ -40,10 +35,10 @@ function renderVal(value, ctx) {
 function LevelChip({ level }) {
   return (
     <span
-      title={`${LEVEL_LABEL[level]} (precedence ${level})`}
-      className="shrink-0 text-[9px] font-mono px-1 py-px rounded bg-slate-800 border border-slate-700 text-slate-400"
+      title={`Priority ${level} of 22: ${LEVEL_LABEL[level]}. Higher numbers win.`}
+      className="shrink-0 text-[10px] px-1 rounded bg-slate-800 border border-slate-700 text-slate-400 tabular-nums"
     >
-      L{level}
+      {level}
     </span>
   )
 }
@@ -60,9 +55,6 @@ export default function ResolveView({
   picked, setPicked, pairs, setPairs, mocks, setMocks, extraVarsLayers,
 }) {
   const persisted = useMemo(() => loadResolverState(), [])
-  // The Resolve and Flow tabs share the same content: the main editor buffer
-  // (mainPlaybook) plus any dropped project files. Extra files take precedence
-  // on a name clash (a dropped playbook.yml overrides the sample buffer).
   const allFiles = useMemo(() => {
     const arr = []
     if (mainPlaybook && mainPlaybook.trim()) arr.push({ id: '__main__', name: mainPath, content: mainPlaybook })
@@ -86,9 +78,7 @@ export default function ResolveView({
     return () => mq.removeEventListener('change', handler)
   }, [])
 
-  // Persist selections (not the transient selected-var) on any change.
-  // invPath/host/picked/pairs/mocks are owned by App.jsx now (shared with
-  // Human Logic) and persisted separately there.
+  // Inventory, host, -e and mocks live in App.jsx (the sidebar uses them too).
   useEffect(() => {
     try {
       globalThis.localStorage.setItem(LS_RESOLVER, JSON.stringify({
@@ -97,8 +87,6 @@ export default function ResolveView({
     } catch { /* storage blocked */ }
   }, [filter, referencedOnly, showFacts])
 
-  // Which playbook we resolve against is the single, shared active playbook
-  // (switched via the toolbar) — not an independent local choice.
   const activePlaybook = useMemo(() => pbCandidates.find((p) => p.path === mainPath) ?? null, [pbCandidates, mainPath])
 
   const varsFileCandidates = useMemo(
@@ -139,27 +127,20 @@ export default function ResolveView({
     return names
   }, [resolution, filter, referencedOnly, showFacts, referenced])
 
-  const onMockChange = useCallback((name, value) => setMocks((m) => ({ ...m, [name]: value })), [])
-  const togglePick = useCallback((f) => setPicked((p) => (p.includes(f) ? p.filter((x) => x !== f) : [...p, f])), [])
+  const onMockChange = useCallback((name, value) => setMocks((m) => ({ ...m, [name]: value })), [setMocks])
+  const togglePick = useCallback((f) => setPicked((p) => (p.includes(f) ? p.filter((x) => x !== f) : [...p, f])), [setPicked])
 
-  // Click-driven import (ImportControls) reports its own busy/error state,
-  // merged with the drag-and-drop ones for a single display below.
   const [clickBusy, setClickBusy] = useState(false)
   const [clickError, setClickError] = useState(null)
   const busy = isProcessing || clickBusy
   const importError = dropError || clickError
 
   const handoffContext = useCallback(() => {
-    // raw winner values keyed by name — feeds Flow / Jinja2 mock context
     const out = {}
     if (resolution) for (const [k, info] of Object.entries(resolution.vars)) out[k] = info.winner.value
     return out
   }, [resolution])
 
-  // ── empty state ──────────────────────────────────────────────────────────
-  // Show the resolver whenever there's at least a playbook to resolve against
-  // (the shared main editor buffer counts); only show the drop zone when there's
-  // genuinely nothing.
   if (!projectModel.isProject && pbCandidates.length === 0) {
     return (
       <div
@@ -172,12 +153,12 @@ export default function ResolveView({
           <FolderInput size={40} className="text-slate-600" />
         )}
         <div>
-          <p className="text-slate-300 font-mono text-sm">
-            {busy ? 'Reading project files…' : 'Drop an Ansible project folder'}
+          <p className="text-slate-200 text-sm">
+            {busy ? 'Reading project files…' : 'Drop your Ansible project folder or .zip here'}
           </p>
-          <p className="text-slate-500 font-mono text-[11px] mt-1 max-w-md">
-            inventory · group_vars/ · host_vars/ · roles/ · vendored collections — structure is preserved
-            so every variable resolves through Ansible precedence.
+          <p className="text-slate-400 text-xs mt-1.5 max-w-md leading-relaxed">
+            Include the inventory, group_vars, host_vars and roles. Folder paths are kept, so each
+            variable resolves the way ansible-playbook would resolve it.
           </p>
           {importError && (
             <p className="text-red-400 font-mono text-[11px] mt-2 flex items-center justify-center gap-1.5">
@@ -191,12 +172,10 @@ export default function ResolveView({
           onError={setClickError}
           onBusyChange={setClickBusy}
         />
-        <p className="text-slate-600 font-mono text-[10px]">…or drop a folder / .zip anywhere here</p>
       </div>
     )
   }
 
-  // ── main ─────────────────────────────────────────────────────────────────
   const selInfo = selectedVar && resolution ? resolution.vars[selectedVar] : null
 
   return (
@@ -204,20 +183,16 @@ export default function ResolveView({
       {/* Toolbar */}
       <div className="shrink-0 border-b border-slate-800 bg-slate-950 px-3 py-2 flex flex-col gap-2">
         {inventoryData.synthetic && (
-          <div className="flex items-start gap-1.5 rounded border border-amber-900/50 bg-amber-950/10 px-2.5 py-1.5 text-[10px] font-mono text-amber-300/90">
-            <AlertTriangle size={11} className="mt-px shrink-0" />
+          <div className="flex items-start gap-1.5 rounded border border-amber-900/60 bg-amber-950/20 px-2.5 py-1.5 text-[11px] text-amber-200/90 leading-relaxed">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
             <span className="flex-1">
-              No inventory in this project — resolving against a synthetic <span className="text-amber-200">example-host</span> derived
-              from the playbook&apos;s <code className="text-amber-200">hosts:</code>. Add an inventory (drop a folder, or add an
-              <code className="text-amber-200"> inventory</code> file) to resolve real group_vars / host_vars.
+              No inventory found, so this uses a stand-in host called <b>example-host</b> that belongs to every group
+              in the playbook&apos;s <code>hosts:</code>. Add an inventory file to see real group_vars and host_vars.
               {onOpenLimits && (
                 <>
-                  {' '}Just want to test a single inventory file?{' '}
-                  <button
-                    onClick={onOpenLimits}
-                    className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 underline underline-offset-2"
-                  >
-                    <FlaskConical size={10} /> Open Limits Lab
+                  {' '}
+                  <button onClick={onOpenLimits} className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 underline underline-offset-2">
+                    <FlaskConical size={11} /> Build one in the --limit tester
                   </button>
                 </>
               )}
@@ -261,20 +236,17 @@ export default function ResolveView({
         {/* host group membership */}
         {resolution && (
           <div data-tour="resolver-groups" className="flex flex-wrap items-center gap-1.5">
-            <Users size={11} className="text-emerald-500" />
-            <span className="text-[10px] font-mono text-slate-500">groups:</span>
-            {resolution.hostGroups.length === 0 && <span className="text-[10px] font-mono text-slate-600 italic">all only</span>}
+            <Users size={12} className="text-emerald-500" />
+            <span className="text-[11px] text-slate-400">In groups:</span>
+            {resolution.hostGroups.length === 0 && <span className="text-[11px] text-slate-500 italic">only all</span>}
             {resolution.hostGroups.map((g) => (
-              <span key={g} className="text-[10px] font-mono px-1.5 py-px rounded-full bg-slate-900 border border-slate-800 text-emerald-300">{g}</span>
+              <span key={g} className="text-[11px] px-1.5 rounded-full bg-slate-900 border border-slate-800 text-emerald-300">{g}</span>
             ))}
-            {resolution.plays.length > 0 && (
-              <>
-                <span className="ml-2 text-[10px] font-mono text-slate-500">plays:</span>
-                {resolution.plays.map((p, i) => (
-                  <span key={i} className="text-[10px] font-mono px-1.5 py-px rounded-full bg-slate-900 border border-slate-800 text-cyan-300">{p}</span>
-                ))}
-              </>
-            )}
+            <span className="ml-2 text-[11px] text-slate-400">Targeted by:</span>
+            {resolution.plays.length === 0 && <span className="text-[11px] text-orange-300 italic">no play</span>}
+            {resolution.plays.map((p, i) => (
+              <span key={i} className="text-[11px] px-1.5 rounded-full bg-slate-900 border border-slate-800 text-cyan-300">{p}</span>
+            ))}
           </div>
         )}
 
@@ -299,31 +271,26 @@ export default function ResolveView({
         </div>
       </div>
 
-      {/* Filters — sits directly above the variable list it controls, so the
-          connection between "search box" and "list below" is unambiguous. */}
-      <div data-tour="resolver-filters" className="shrink-0 flex flex-wrap items-center gap-2 border-b border-slate-800 bg-slate-950 px-3 py-1.5">
-        <label className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2 py-1 flex-1 min-w-[160px]">
+      <div data-tour="resolver-filters" className="shrink-0 flex flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-950 px-3 py-1.5">
+        <label className="flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2 py-1 flex-1 min-w-[160px] focus-within:border-slate-500">
           <Filter size={12} className="text-slate-500 shrink-0" />
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="search variable names…"
-            className="bg-transparent text-[11px] font-mono text-slate-200 outline-none w-full placeholder:text-slate-600"
+            placeholder="Find a variable"
+            aria-label="Find a variable"
+            className="bg-transparent text-xs text-slate-200 outline-none w-full placeholder:text-slate-500"
           />
         </label>
-        <label className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400 cursor-pointer">
+        <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" title="Hide variables the playbook and its roles never mention">
           <input type="checkbox" checked={referencedOnly} onChange={(e) => setReferencedOnly(e.target.checked)} />
-          referenced only
+          Used by the playbook
         </label>
-        <label className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400 cursor-pointer">
+        <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
           <input type="checkbox" checked={showFacts} onChange={(e) => setShowFacts(e.target.checked)} />
-          show facts
+          Show ansible_* facts
         </label>
-        {host && (
-          <span className="text-[10px] font-mono text-slate-500 shrink-0">
-            {rows.length} variable{rows.length === 1 ? '' : 's'}
-          </span>
-        )}
+        {host && <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">{rows.length} shown</span>}
       </div>
 
       {/* Body: table (+ desktop stack panel; mobile uses a bottom drawer) */}
@@ -331,20 +298,20 @@ export default function ResolveView({
         {/* Var table */}
         <div className="flex-1 min-w-0 overflow-auto" data-tour="resolver-table">
           {!host ? (
-            <div className="h-full flex items-center justify-center text-slate-600 text-xs font-mono px-6 text-center">
-              No hosts in this inventory.
+            <div className="h-full flex items-center justify-center text-slate-500 text-xs px-6 text-center">
+              This inventory has no hosts.
             </div>
           ) : rows.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-slate-600 text-xs font-mono px-6 text-center">
-              No variables match. {referencedOnly && 'Try turning off "referenced only".'}
+            <div className="h-full flex items-center justify-center text-slate-500 text-xs px-6 text-center">
+              Nothing matches. {referencedOnly && 'Try unticking "Used by the playbook".'}
             </div>
           ) : (
             <table className="w-full border-collapse">
               <thead className="sticky top-0 bg-slate-950 z-10">
-                <tr className="text-[9px] font-mono uppercase tracking-widest text-slate-600 text-left">
+                <tr className="text-[11px] text-slate-500 text-left">
                   <th className="px-3 py-2 font-medium">Variable</th>
-                  <th className="px-3 py-2 font-medium">Value</th>
-                  <th className="px-3 py-2 font-medium">Winning source</th>
+                  <th className="px-3 py-2 font-medium">Final value</th>
+                  <th className="px-3 py-2 font-medium">Set by</th>
                 </tr>
               </thead>
               <tbody>
@@ -357,31 +324,33 @@ export default function ResolveView({
                     <tr
                       key={name}
                       onClick={() => setSelectedVar(name)}
-                      className={`border-t border-slate-900 cursor-pointer transition-colors ${active ? 'bg-slate-800/60' : 'hover:bg-slate-900/60'}`}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVar(name) } }}
+                      tabIndex={0}
+                      className={`border-t border-slate-900 cursor-pointer outline-none focus-visible:bg-slate-800/60 ${active ? 'bg-slate-800/60' : 'hover:bg-slate-900/60'}`}
                     >
                       <td className="px-3 py-1.5 align-top">
                         <span className={`text-[11px] font-mono ${referenced.has(name) ? 'text-cyan-300' : 'text-slate-300'}`}>{name}</span>
                         {shadowed > 0 && (
-                          <span className="ml-1.5 text-[9px] font-mono text-amber-600" title={`${shadowed} shadowed value(s)`}>+{shadowed}</span>
+                          <span className="ml-1.5 text-[10px] text-amber-500" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'} that lost`}>+{shadowed}</span>
                         )}
                       </td>
                       <td className="px-3 py-1.5 align-top max-w-[280px]">
                         {v.rendered != null
                           ? (
                             <div className="flex flex-col">
-                              <span className={`text-[11px] font-mono break-all ${v.unresolved ? 'text-amber-300' : 'text-emerald-300'}`}>{v.rendered || '⟨empty⟩'}</span>
-                              <span className="text-[9px] font-mono text-slate-600 break-all">{v.raw}</span>
+                              <span className={`text-[11px] font-mono break-all ${v.unresolved ? 'text-amber-300' : 'text-emerald-300'}`}>{v.rendered || '(empty)'}</span>
+                              <span className="text-[10px] font-mono text-slate-500 break-all">{v.raw}</span>
                             </div>
                           )
                           : (
                             <span className={`text-[11px] font-mono break-all ${v.undef ? 'text-rose-400' : v.error ? 'text-amber-400' : 'text-slate-200'}`}>{v.raw}</span>
                           )}
-                        {v.error && <span className="block text-[9px] font-mono text-amber-500">{v.error}</span>}
+                        {v.error && <span className="block text-[10px] text-amber-400">{v.error}</span>}
                       </td>
                       <td className="px-3 py-1.5 align-top">
                         <div className="flex items-center gap-1.5">
                           <LevelChip level={info.winner.level} />
-                          <span className="text-[10px] font-mono text-slate-400 truncate max-w-[180px]" title={info.winner.source?.path || info.winner.source?.label}>
+                          <span className="text-[11px] text-slate-400 truncate max-w-[200px]" title={info.winner.source?.path || info.winner.source?.label}>
                             {info.winner.source?.label}
                           </span>
                         </div>
@@ -398,9 +367,9 @@ export default function ResolveView({
         {!isMobile && (
           <div data-tour="resolver-stack" className="w-[40%] min-w-[280px] shrink-0 border-l border-slate-800 overflow-y-auto bg-slate-950">
             {!selInfo ? (
-              <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-700 px-6 text-center">
-                <Variable size={26} />
-                <p className="text-[11px] font-mono">Select a variable to see its precedence stack.</p>
+              <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-500 px-6 text-center">
+                <Variable size={24} />
+                <p className="text-xs leading-relaxed">Click a variable to see every place it&apos;s set and which one wins.</p>
               </div>
             ) : (
               <StackBody selectedVar={selectedVar} selInfo={selInfo} renderCtx={renderCtx} />
@@ -446,16 +415,18 @@ function StackBody({ selectedVar, selInfo, renderCtx, hideHeader = false }) {
           <span className="text-[12px] font-mono font-semibold text-cyan-300 break-all">{selectedVar}</span>
         </div>
       )}
-      <p className="text-[9px] font-mono uppercase tracking-widest text-slate-600 mb-2 flex items-center gap-1.5">
-        <span>precedence stack — {selInfo.stack.length} candidate{selInfo.stack.length !== 1 ? 's' : ''} (winner on top)</span>
+      <p className="text-[11px] text-slate-400 mb-2 flex items-center gap-1.5">
+        <span>
+          Set in {selInfo.stack.length} place{selInfo.stack.length !== 1 ? 's' : ''}, highest priority first
+        </span>
         <a
           href="https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_variables.html#variable-precedence-where-should-i-put-a-variable"
           target="_blank"
           rel="noopener noreferrer"
-          title="Official Ansible docs: variable precedence order"
-          className="text-slate-600 hover:text-cyan-400 shrink-0"
+          title="Ansible docs: variable precedence"
+          className="text-slate-500 hover:text-cyan-300 shrink-0 inline-flex items-center gap-0.5"
         >
-          <ExternalLink size={10} />
+          docs <ExternalLink size={10} />
         </a>
       </p>
       <div className="flex flex-col gap-1.5">
@@ -470,16 +441,16 @@ function StackBody({ selectedVar, selInfo, renderCtx, hideHeader = false }) {
               <div className="flex items-center gap-1.5 mb-1">
                 {isWinner ? <ChevronRight size={11} className="text-emerald-400" /> : <span className="w-[11px]" />}
                 <LevelChip level={s.level} />
-                <span className="text-[10px] font-mono text-slate-300 truncate flex-1" title={s.source?.label}>{s.source?.label}</span>
-                {isWinner && <span className="text-[9px] font-mono text-emerald-400 uppercase tracking-wider">wins</span>}
+                <span className="text-[11px] text-slate-300 truncate flex-1" title={s.source?.label}>{s.source?.label}</span>
+                {isWinner && <span className="text-[10px] text-emerald-400">wins</span>}
               </div>
               <div className="pl-[20px] flex flex-col gap-0.5">
                 <span className={`text-[11px] font-mono break-all ${v.undef ? 'text-rose-400' : 'text-slate-200'}`}>{v.raw}</span>
                 {v.rendered != null && (
-                  <span className={`text-[10px] font-mono break-all ${v.unresolved ? 'text-amber-300' : 'text-emerald-300'}`}>→ {v.rendered || '⟨empty⟩'}</span>
+                  <span className={`text-[11px] font-mono break-all ${v.unresolved ? 'text-amber-300' : 'text-emerald-300'}`}>= {v.rendered || '(empty)'}</span>
                 )}
-                {v.error && <span className="text-[9px] font-mono text-amber-500 flex items-center gap-1"><AlertTriangle size={9} />{v.error}</span>}
-                {s.source?.path && <span className="text-[9px] font-mono text-slate-600 break-all">{s.source.path}</span>}
+                {v.error && <span className="text-[10px] text-amber-400 flex items-center gap-1"><AlertTriangle size={10} />{v.error}</span>}
+                {s.source?.path && <span className="text-[10px] font-mono text-slate-500 break-all">{s.source.path}</span>}
               </div>
             </div>
           )

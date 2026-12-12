@@ -15,19 +15,20 @@
  * INI format:
  *   [group]
  *   host1
- *   host2 ansible_host=1.2.3.4 http_port=80   ← inline host vars (now captured)
+ *   host2 ansible_host=1.2.3.4 http_port=80   ← inline host vars
+ *   web[01:03]                                ← host range
  *
  *   [group:children]
  *   other_group
  *
- *   [group:vars]                              ← group vars (now captured)
+ *   [group:vars]                              ← group vars
  *   ansible_user=deploy
  *
  * YAML format (ansible.builtin.yaml inventory plugin):
  *   all:
- *     vars: { ntp: pool.ntp.org }            ← group vars (now captured)
+ *     vars: { ntp: pool.ntp.org }            ← group vars
  *     hosts:
- *       web-01: { ansible_host: 10.0.0.1 }   ← host vars (now captured)
+ *       web-01: { ansible_host: 10.0.0.1 }   ← host vars
  *     children:
  *       web:
  *         hosts: { web-01: , web-02: }
@@ -54,6 +55,27 @@ function coerceIniValue(raw) {
   if (/^-?\d+$/.test(raw)) return Number(raw)
   if (/^-?\d*\.\d+$/.test(raw)) return Number(raw)
   return raw
+}
+
+/**
+ * Expand Ansible host ranges: `web[01:03]` → web01, web02, web03;
+ * `db-[a:c]` → db-a, db-b, db-c. `[start:end:step]` is supported too.
+ */
+export function expandHostRange(name) {
+  const m = name.match(/^(.*?)\[([0-9a-z]+):([0-9a-z]+)(?::(\d+))?\](.*)$/i)
+  if (!m) return [name]
+  const [, pre, start, end, stepRaw, post] = m
+  const step = Number(stepRaw) || 1
+  const values = []
+  if (/^\d+$/.test(start) && /^\d+$/.test(end)) {
+    const width = start.length > 1 && start.startsWith('0') ? start.length : 0
+    for (let i = Number(start); i <= Number(end) && values.length < 10000; i += step) values.push(String(i).padStart(width, '0'))
+  } else if (start.length === 1 && end.length === 1) {
+    for (let c = start.charCodeAt(0); c <= end.charCodeAt(0); c += step) values.push(String.fromCharCode(c))
+  } else {
+    return [name]
+  }
+  return values.flatMap((v) => expandHostRange(`${pre}${v}${post}`))
 }
 
 /** Parse `key=value key2=value2` tokens (after the leading host/section name). */
@@ -171,11 +193,10 @@ function parseIni(text) {
 
     const token = tokens[0]
     if (currentMode === 'hosts') {
-      groups[currentGroup].add(token)
-      // Inline host vars: host key=val key2=val2
-      if (tokens.length > 1) {
-        const vars = parseKvTokens(tokens.slice(1))
-        if (Object.keys(vars).length) hostvars[token] = { ...(hostvars[token] ?? {}), ...vars }
+      const vars = tokens.length > 1 ? parseKvTokens(tokens.slice(1)) : {}
+      for (const host of expandHostRange(token)) {
+        groups[currentGroup].add(host)
+        if (Object.keys(vars).length) hostvars[host] = { ...(hostvars[host] ?? {}), ...vars }
       }
     } else if (currentMode === 'children') {
       if (!children[currentGroup]) children[currentGroup] = []
@@ -218,10 +239,10 @@ function extractYamlGroup(node, groupName, out, gv, hv) {
   const hosts = node.hosts
   if (hosts && typeof hosts === 'object') {
     if (!out[groupName]) out[groupName] = new Set()
-    for (const [host, hvars] of Object.entries(hosts)) {
-      out[groupName].add(host)
-      if (hvars && typeof hvars === 'object') {
-        hv[host] = { ...(hv[host] ?? {}), ...hvars }
+    for (const [pattern, hvars] of Object.entries(hosts)) {
+      for (const host of expandHostRange(pattern)) {
+        out[groupName].add(host)
+        if (hvars && typeof hvars === 'object') hv[host] = { ...(hv[host] ?? {}), ...hvars }
       }
     }
   }

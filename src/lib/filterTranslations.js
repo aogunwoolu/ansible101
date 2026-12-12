@@ -1,8 +1,4 @@
-/**
- * filterTranslations.js
- * Plain-English lookup dictionary for Ansible/Jinja2 filters.
- * Used by the Pipeline View to annotate each transformation step.
- */
+/** Plain-English labels for Jinja2 filters, shown on each pipeline step. */
 
 export const FILTER_TRANSLATIONS = {
   // String
@@ -40,7 +36,19 @@ export const FILTER_TRANSLATIONS = {
   min:           { label: 'Minimum',         desc: 'Returns the smallest value in the list.' },
   max:           { label: 'Maximum',         desc: 'Returns the largest value in the list.' },
   sum:           { label: 'Sum',             desc: 'Adds up all numeric values in the list.' },
-  map:           { label: 'Map / Extract',   desc: 'Extracts a specific attribute from every object in the list.' },
+  map:           { label: 'Map',             desc: 'Runs a filter on every item, or pulls one attribute out of each item.' },
+  union:         { label: 'Union',           desc: 'Items from either list, without duplicates.' },
+  intersect:     { label: 'Intersect',       desc: 'Items that appear in both lists.' },
+  difference:    { label: 'Difference',      desc: 'Items in the first list that are not in the second.' },
+  regex_findall: { label: 'Regex find all',  desc: 'Returns every match of the pattern.' },
+  regex_escape:  { label: 'Regex escape',    desc: 'Escapes characters that mean something in a regex.' },
+  extract:       { label: 'Extract',         desc: 'Looks each item up as a key in another dict or list.' },
+  batch:         { label: 'Batch',           desc: 'Splits the list into chunks of a given size.' },
+  to_nice_json:  { label: 'To JSON (pretty)', desc: 'Serialises the value as indented JSON.' },
+  to_nice_yaml:  { label: 'To YAML (pretty)', desc: 'Serialises the value as indented YAML.' },
+  from_yaml:     { label: 'From YAML',       desc: 'Parses a YAML string into a structured value.' },
+  d:             { label: 'Default value',   desc: 'Short for default: uses a fallback if the value is undefined.' },
+  splitext:      { label: 'Split extension', desc: 'Splits a path into [name, extension].' },
   select:        { label: 'Filter (select)', desc: 'Keeps only items that pass a test.' },
   reject:        { label: 'Filter (reject)', desc: 'Removes items that pass a test.' },
   selectattr:    { label: 'Select by attr',  desc: 'Keeps objects where a named attribute meets a condition.' },
@@ -67,7 +75,7 @@ export const FILTER_TRANSLATIONS = {
   realpath:      { label: 'Real path',       desc: 'Resolves the absolute real filesystem path.' },
 
   // Logic
-  default:       { label: 'Default value',   desc: 'Returns a fallback value if the variable is undefined or empty.' },
+  default:       { label: 'Default value',   desc: 'Uses a fallback if the value is undefined. Pass true as the second argument to also replace empty or false values.' },
   mandatory:     { label: 'Mandatory',       desc: 'Raises an error if the variable is undefined.' },
   ternary:       { label: 'Ternary (if/else)', desc: 'Returns one of two values depending on the condition.' },
 }
@@ -78,11 +86,6 @@ export const FILTER_TRANSLATIONS = {
  */
 export function describeFilter(filterName, args = []) {
   const entry = FILTER_TRANSLATIONS[filterName]
-  if (!entry) return { label: filterName, desc: `Apply filter: ${filterName}` }
-  return {
-    label: entry.label,
-    desc: args.length > 0
-      ? `${entry.desc} Args: ${args.join(', ')}.`
-      : entry.desc,
-  }
+  if (!entry) return { label: filterName, desc: `Applies the ${filterName} filter.` }
+  return { label: entry.label, desc: entry.desc }
 }

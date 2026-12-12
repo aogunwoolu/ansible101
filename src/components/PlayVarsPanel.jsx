@@ -1,8 +1,7 @@
+/* eslint-disable react/prop-types */
 /**
- * PlayVarsPanel.jsx
- * Detects Jinja2 variables referenced in the YAML that are NOT
- * ansible built-in facts, then lets the user set values to simulate
- * the rendered output.
+ * Lists the variables a playbook uses (minus Ansible's own) and lets you
+ * give them test values for `when:` checks and rendered templates.
  */
 import React, { useMemo, useCallback, useState } from 'react'
 import { Variable, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react'
@@ -88,20 +87,20 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
       <div className="flex flex-col gap-2 border-b border-slate-800 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
         <button
           onClick={() => setCollapsed((c) => !c)}
-          className="flex w-full items-center gap-2 min-h-[40px] text-left text-xs font-mono font-semibold uppercase tracking-widest text-violet-400 hover:text-violet-300 transition-colors sm:w-auto sm:min-h-0"
+          className="flex w-full items-center gap-2 min-h-[40px] text-left text-xs font-semibold text-violet-300 hover:text-violet-200 sm:w-auto sm:min-h-0"
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
           <Variable size={13} />
-          Playbook Vars
-          <span className="ml-1 text-slate-500 normal-case font-normal tracking-normal">
-            ({detectedVars.length} detected)
+          Test values
+          <span className="font-normal text-slate-500">
+            {detectedVars.length} variable{detectedVars.length === 1 ? '' : 's'} used in this playbook
           </span>
         </button>
 
         {!collapsed && (
           <button
             onClick={handleReset}
-            title="Reset to playbook defaults"
+            title="Go back to the values in the playbook's vars:"
             className="inline-flex items-center justify-center gap-1 rounded border border-slate-700 px-2 py-2 min-h-[40px] text-[10px] font-mono text-slate-500 transition-all hover:border-slate-500 hover:text-slate-300 sm:ml-auto sm:min-h-0 sm:py-1"
           >
             <RefreshCw size={10} />

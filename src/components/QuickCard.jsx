@@ -1,58 +1,31 @@
-/**
- * QuickCard.jsx
- * Focused detail card for a single task snippet (Type B paste).
- * Shows module, args, human explanation, warnings, and Jinja2 values.
- */
+/* eslint-disable react/prop-types */
 import React, { useMemo } from 'react'
-import {
-  Package, Terminal, FileCog, Activity, RefreshCw,
-  Bell, AlertTriangle, CheckCircle, HelpCircle, Info,
-  Clipboard, Zap,
-} from 'lucide-react'
-import { getModuleName, getTaskLabel } from '../lib/parseYamlToFlow'
+import { RefreshCw, Bell, AlertTriangle, Info, ExternalLink } from 'lucide-react'
+import { getModuleArgs, getTaskLabel, getLoopSource } from '../lib/parseYamlToFlow'
 import { generateExplanation } from '../lib/humanSpeak'
-import { renderJinja2 } from '../lib/jinja2Engine'
+import { renderJinja2, displayValue } from '../lib/jinja2Engine'
 
-const MODULE_COLORS = {
-  apt:          'text-green-400 border-green-700 bg-green-950',
-  yum:          'text-green-400 border-green-700 bg-green-950',
-  dnf:          'text-green-400 border-green-700 bg-green-950',
-  pip:          'text-green-400 border-green-700 bg-green-950',
-  copy:         'text-blue-400 border-blue-700 bg-blue-950',
-  template:     'text-blue-400 border-blue-700 bg-blue-950',
-  file:         'text-blue-400 border-blue-700 bg-blue-950',
-  fetch:        'text-blue-400 border-blue-700 bg-blue-950',
-  service:      'text-cyan-400 border-cyan-700 bg-cyan-950',
-  systemd:      'text-cyan-400 border-cyan-700 bg-cyan-950',
-  shell:        'text-purple-400 border-purple-700 bg-purple-950',
-  command:      'text-purple-400 border-purple-700 bg-purple-950',
-  debug:        'text-slate-400 border-slate-700 bg-slate-900',
-  set_fact:     'text-amber-400 border-amber-700 bg-amber-950',
-  lineinfile:   'text-teal-400 border-teal-700 bg-teal-950',
-}
-
-function getModuleColor(module) {
-  return MODULE_COLORS[module] || 'text-slate-300 border-slate-700 bg-slate-900'
-}
-
-function ArgRow({ label, value, facts }) {
-  // Check if value contains Jinja2
-  const hasJinja = typeof value === 'string' && /\{\{.*?\}\}/.test(value)
-  const rendered = hasJinja ? renderJinja2(value, facts) : null
-
+function Field({ label, children }) {
   return (
-    <div className="flex items-start gap-2 py-1 border-b border-slate-800 last:border-0">
-      <span className="text-slate-500 text-[11px] font-mono min-w-[100px] shrink-0">{label}:</span>
-      <div className="flex-1 min-w-0">
-        <span className="text-slate-200 text-[11px] font-mono break-all">
-          {typeof value === 'object' ? JSON.stringify(value) : String(value)}
-        </span>
-        {hasJinja && rendered && (
-          <div className="mt-0.5 flex items-center gap-1">
-            <Zap size={10} className={rendered.error ? 'text-red-400' : 'text-cyan-400'} />
-            <span className={`text-[10px] font-mono ${rendered.error ? 'text-red-400' : 'text-cyan-300'}`}>
-              → {rendered.error ? rendered.error : rendered.result}
-            </span>
+    <div>
+      <div className="text-slate-500 text-[11px] mb-1">{label}</div>
+      {children}
+    </div>
+  )
+}
+
+function ArgRow({ name, value, facts }) {
+  const shown = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)
+  const templated = typeof value === 'string' && /\{\{|\{%/.test(value)
+  const rendered = templated ? renderJinja2(value, facts) : null
+  return (
+    <div className="grid grid-cols-[minmax(90px,auto)_1fr] gap-3 py-1.5 border-b border-slate-800 last:border-0 text-xs">
+      <span className="text-slate-400">{name}</span>
+      <div className="min-w-0">
+        <span className="text-slate-100 break-all">{shown}</span>
+        {rendered && (
+          <div className={`mt-0.5 break-all ${rendered.error ? 'text-red-300' : 'text-emerald-300'}`}>
+            = {rendered.error ? rendered.error : rendered.result || '(empty)'}
           </div>
         )}
       </div>
@@ -61,122 +34,80 @@ function ArgRow({ label, value, facts }) {
 }
 
 export default function QuickCard({ task, facts }) {
-  const module = useMemo(() => getModuleName(task), [task])
-  const label = useMemo(() => getTaskLabel(task), [task])
-  const { text, warning, icon } = useMemo(() => generateExplanation(task), [task])
-  const colorClass = getModuleColor(module)
-  const moduleArgs = task[module]
+  const { module, args } = useMemo(() => getModuleArgs(task), [task])
+  const { text, warning, docUrl } = useMemo(() => generateExplanation(task), [task])
+  const loop = getLoopSource(task)
 
-  // Flatten module args for display
   const argEntries = useMemo(() => {
-    if (!moduleArgs) return []
-    if (typeof moduleArgs === 'string') return [['cmd / value', moduleArgs]]
-    if (typeof moduleArgs === 'object' && !Array.isArray(moduleArgs)) {
-      return Object.entries(moduleArgs)
-    }
-    return [['value', moduleArgs]]
-  }, [moduleArgs])
+    if (args === undefined || args === null) return []
+    if (typeof args === 'object' && !Array.isArray(args)) return Object.entries(args)
+    return [[typeof args === 'string' ? 'free-form' : 'value', args]]
+  }, [args])
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-slate-950">
-      {/* Header */}
-      <div className="px-4 py-3 border-b border-slate-700 shrink-0 flex items-center gap-2">
-        <Clipboard size={14} className="text-cyan-400" />
-        <span className="text-cyan-400 text-xs font-mono font-semibold uppercase tracking-widest">
-          Quick Card
-        </span>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* Task name */}
-        {task.name && (
-          <div>
-            <div className="text-slate-500 text-[10px] font-mono uppercase tracking-wider mb-1">Task Name</div>
-            <div className="text-white font-mono text-sm font-semibold">{task.name}</div>
-          </div>
-        )}
-
-        {/* Module badge */}
-        {module && (
-          <div>
-            <div className="text-slate-500 text-[10px] font-mono uppercase tracking-wider mb-1">Module</div>
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-mono font-semibold ${colorClass}`}>
-              {module}
-            </span>
-          </div>
-        )}
-
-        {/* Human explanation */}
-        <div className="rounded border border-slate-700 bg-slate-900 p-3">
-          <div className="flex items-start gap-2">
-            <CheckCircle size={14} className="text-cyan-400 mt-0.5 shrink-0" />
-            <p className="text-slate-200 text-xs leading-relaxed">{text}</p>
-          </div>
+    <div className="h-full overflow-y-auto bg-slate-950">
+      <div className="max-w-2xl p-4 space-y-4">
+        <div>
+          <div className="text-white text-sm font-semibold break-words">{getTaskLabel(task)}</div>
+          {module && (
+            <div className="mt-1.5 flex items-center gap-2 text-xs">
+              <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-cyan-300">{module}</span>
+              {docUrl && (
+                <a href={docUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-slate-500 hover:text-cyan-300">
+                  <ExternalLink size={11} /> docs
+                </a>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Warning */}
+        <p className="text-slate-200 text-sm leading-relaxed">{text}</p>
+
         {warning && (
-          <div className="rounded border border-amber-700 bg-amber-950 p-3 flex items-start gap-2">
+          <div className="rounded-md border border-amber-700 bg-amber-950 p-3 flex items-start gap-2">
             <AlertTriangle size={14} className="text-amber-400 mt-0.5 shrink-0" />
-            <p className="text-amber-300 text-xs leading-relaxed">{warning}</p>
+            <p className="text-amber-200 text-xs leading-relaxed">{warning}</p>
           </div>
         )}
 
-        {/* Module args */}
         {argEntries.length > 0 && (
-          <div>
-            <div className="text-slate-500 text-[10px] font-mono uppercase tracking-wider mb-2">Arguments</div>
-            <div className="rounded border border-slate-700 bg-slate-900 px-3 divide-y divide-slate-800">
-              {argEntries.map(([k, v]) => (
-                <ArgRow key={k} label={k} value={v} facts={facts} />
-              ))}
+          <Field label="Arguments (with templates rendered against your mock facts)">
+            <div className="rounded-md border border-slate-700 bg-slate-900 px-3">
+              {argEntries.map(([k, v]) => <ArgRow key={k} name={k} value={v} facts={facts} />)}
             </div>
-          </div>
+          </Field>
         )}
 
-        {/* Conditionals */}
-        {task.when && (
-          <div>
-            <div className="text-slate-500 text-[10px] font-mono uppercase tracking-wider mb-1">Condition</div>
-            <div className="rounded border border-amber-800 bg-amber-950 p-2">
-              <code className="text-amber-300 text-xs font-mono">
-                {Array.isArray(task.when) ? task.when.join(' AND ') : task.when}
-              </code>
-            </div>
-          </div>
+        {task.when !== undefined && (
+          <Field label="Runs only if">
+            <code className="block rounded-md border border-amber-800 bg-amber-950/60 p-2 text-amber-200 text-xs break-all">
+              {[].concat(task.when).join(' and ')}
+            </code>
+          </Field>
         )}
 
-        {/* Loop */}
-        {(task.loop || task.with_items) && (
-          <div>
-            <div className="text-slate-500 text-[10px] font-mono uppercase tracking-wider mb-1">Loop Items</div>
-            <div className="rounded border border-violet-800 bg-violet-950 p-2 flex items-start gap-2">
+        {loop && (
+          <Field label={`Repeats for each item (${loop.key})`}>
+            <div className="rounded-md border border-violet-800 bg-violet-950/60 p-2 flex items-start gap-2">
               <RefreshCw size={12} className="text-violet-400 mt-0.5 shrink-0" />
-              <code className="text-violet-300 text-xs font-mono">
-                {JSON.stringify(task.loop || task.with_items)}
-              </code>
+              <code className="text-violet-200 text-xs break-all">{typeof loop.value === 'string' ? loop.value : displayValue(loop.value)}</code>
             </div>
-          </div>
+          </Field>
         )}
 
-        {/* Notify */}
         {task.notify && (
-          <div>
-            <div className="text-slate-500 text-[10px] font-mono uppercase tracking-wider mb-1">Notifies Handler</div>
-            <div className="rounded border border-amber-700 bg-amber-950 p-2 flex items-center gap-2">
+          <Field label="Notifies these handlers when it changes something">
+            <div className="rounded-md border border-amber-700 bg-amber-950/60 p-2 flex items-center gap-2">
               <Bell size={12} className="text-amber-400" />
-              <code className="text-amber-300 text-xs font-mono">
-                {Array.isArray(task.notify) ? task.notify.join(', ') : task.notify}
-              </code>
+              <code className="text-amber-200 text-xs">{[].concat(task.notify).join(', ')}</code>
             </div>
-          </div>
+          </Field>
         )}
 
-        {/* Register */}
         {task.register && (
-          <div className="flex items-center gap-2 text-slate-400 text-xs font-mono">
-            <Info size={11} />
-            Result stored in variable: <code className="text-cyan-300">{task.register}</code>
+          <div className="flex items-center gap-2 text-slate-400 text-xs">
+            <Info size={12} />
+            Saves its result as <code className="text-cyan-300">{task.register}</code>
           </div>
         )}
       </div>

@@ -5,8 +5,19 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      // Use the browser-safe UMD build of nunjucks (no Node.js fs/path deps)
+      // The browser build of nunjucks has no Node fs/path dependencies.
       nunjucks: 'nunjucks/browser/nunjucks.js',
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          nunjucks: ['nunjucks'],
+          yaml: ['js-yaml'],
+        },
+      },
     },
   },
 })

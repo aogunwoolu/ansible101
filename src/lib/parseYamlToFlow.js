@@ -1,11 +1,13 @@
 /**
- * parseYamlToFlow.js
- * Converts a js-yaml parsed Ansible playbook object into
- * ReactFlow nodes and edges using the Cyber-Blueprint theme.
+ * Turns parsed Ansible plays into ReactFlow nodes and edges.
  *
- * Supports multi-file resolution: pass a fileRegistry object
- * ({ [filename]: Task[] }) to expand include_tasks, import_tasks,
- * and roles inline in the flow.
+ * `fileRegistry` ({ path: parsedYaml }) lets include_tasks, import_tasks,
+ * include_role, import_role, roles: and import_playbook expand inline.
+ *
+ * Every top-level task gets a `stage` number; anything nested inside it
+ * (blocks, includes, roles) shares that number. precedence.js walks the
+ * playbook in the same order, so the sidebar can show which variables are
+ * set by the time a given task runs.
  */
 import { evaluateWhen } from './jinja2Engine'
 
@@ -15,93 +17,92 @@ const nextId = () => `n${++nodeId}`
 const X_BASE = 300
 const TASK_WIDTH = 260
 const TASK_HEIGHT = 60
-const DIAMOND_SIZE = 80
-const COL_GAP = 180   // horizontal spacing for True/False branches
-const ROW_GAP = 40    // vertical gap between nodes
+const DIAMOND_HEIGHT = 80
+const COL_GAP = 180
+const ROW_GAP = 40
+const GROUP_PAD = 14
 const GROUP_HEADER_HEIGHT = 52
 const GROUP_JOIN_OVERLAP = 3
+const DIM = 0.35
+// Only a backstop: real cycles are caught by the `visited` set.
+const MAX_INCLUDE_DEPTH = 24
 
-/**
- * Normalise a task object so Fully-Qualified Collection Name (FQCN) keys
- * like `ansible.builtin.include_tasks` are aliased to their short form.
- * Returns a shallow copy — the original is never mutated.
- */
+const KNOWN_MODULES = [
+  'apt', 'yum', 'dnf', 'package', 'pip', 'copy', 'template', 'file',
+  'service', 'systemd', 'shell', 'command', 'raw', 'script', 'debug',
+  'lineinfile', 'blockinfile', 'replace', 'fetch', 'get_url', 'uri',
+  'user', 'group', 'cron', 'git', 'unarchive', 'stat', 'wait_for',
+  'include_tasks', 'import_tasks', 'include_role', 'import_role',
+  'include_vars', 'set_fact', 'fail', 'assert', 'pause', 'meta',
+]
+
+// Keys that configure a task rather than name its module.
+const TASK_KEYWORDS = new Set([
+  'name', 'when', 'tags', 'register', 'notify', 'listen', 'loop', 'loop_control',
+  'vars', 'args', 'become', 'become_user', 'become_method', 'become_flags', 'become_exe',
+  'delegate_to', 'delegate_facts', 'local_action', 'run_once', 'ignore_errors',
+  'ignore_unreachable', 'failed_when', 'changed_when', 'until', 'retries', 'delay',
+  'environment', 'no_log', 'check_mode', 'diff', 'async', 'poll', 'throttle',
+  'timeout', 'any_errors_fatal', 'module_defaults', 'collections', 'connection',
+  'remote_user', 'port', 'debugger', 'rescue', 'always', 'block',
+])
+
+/** Alias `ns.collection.module` keys to their short name (copy, never mutates). */
 function normaliseFqcn(task) {
-  // An FQCN looks like namespace.collection.module_name (at least 2 dots).
-  // Strip everything up to and including the last dot to get the short name.
-  // e.g. ansible.builtin.include_tasks → include_tasks
-  //      community.general.apt_rpm     → apt_rpm
-  //      amazon.aws.ec2_instance       → ec2_instance
   const aliases = {}
   for (const key of Object.keys(task)) {
-    const dots = key.split('.').length - 1
-    if (dots >= 2) {
-      const shortKey = key.slice(key.lastIndexOf('.') + 1)
-      if (shortKey && !(shortKey in task) && !(shortKey in aliases)) {
-        aliases[shortKey] = task[key]
-      }
-    }
+    if (key.split('.').length < 3) continue
+    const short = key.slice(key.lastIndexOf('.') + 1)
+    if (short && !(short in task) && !(short in aliases)) aliases[short] = task[key]
   }
-  return Object.keys(aliases).length > 0 ? { ...task, ...aliases } : task
+  return Object.keys(aliases).length ? { ...task, ...aliases } : task
 }
 
-/**
- * Derive a display label from a task object.
- * Uses task.name, otherwise the first recognised module key.
- */
-export function getTaskLabel(task) {
-  const t = normaliseFqcn(task)
-  if (t.name) return t.name
-  const moduleKeys = [
-    'apt', 'yum', 'dnf', 'pip', 'copy', 'template', 'file',
-    'service', 'systemd', 'shell', 'command', 'debug',
-    'lineinfile', 'replace', 'fetch', 'get_url', 'uri',
-    'user', 'group', 'cron', 'include_tasks', 'import_tasks',
-    'block', 'set_fact', 'fail', 'assert', 'wait_for',
-  ]
-  for (const k of moduleKeys) {
-    if (t[k] !== undefined) return `[${k}]`
-  }
-  return 'Task'
-}
-
-/**
- * Detect the primary module used by a task.
- */
+/** The module a task calls, as its short name (null for blocks and bare tasks). */
 export function getModuleName(task) {
+  if (!task || typeof task !== 'object') return null
   const t = normaliseFqcn(task)
-  const moduleKeys = [
-    'apt', 'yum', 'dnf', 'pip', 'copy', 'template', 'file',
-    'service', 'systemd', 'shell', 'command', 'debug',
-    'lineinfile', 'replace', 'fetch', 'get_url', 'uri',
-    'user', 'group', 'cron', 'include_tasks', 'import_tasks',
-    'block', 'set_fact', 'fail', 'assert', 'wait_for',
-  ]
-  for (const k of moduleKeys) {
-    if (t[k] !== undefined) return k
-  }
-  return null
+  const known = KNOWN_MODULES.find((k) => t[k] !== undefined)
+  if (known) return known
+  if (t.action) return String(typeof t.action === 'string' ? t.action.split(/\s+/)[0] : t.action.module ?? 'action').split('.').pop()
+  const key = Object.keys(task).find((k) => !TASK_KEYWORDS.has(k) && !k.startsWith('with_'))
+  return key ? key.split('.').pop() : null
 }
 
-// A Jinja2-templated include/role target (e.g. `{{ ansible_os_family }}.yml`)
-// can't be resolved statically — it depends on runtime facts. Flagging it as
-// a regular "missing file" told users to create a file literally named
-// "{{ ansible_os_family }}.yml", which is never the right move.
-function isTemplated(value) {
-  return typeof value === 'string' && /\{[{%]/.test(value)
+/** { module, args } with FQCN keys handled. */
+export function getModuleArgs(task) {
+  const module = getModuleName(task)
+  if (!module) return { module: null, args: undefined }
+  const t = normaliseFqcn(task)
+  if (t[module] !== undefined) return { module, args: t[module] }
+  const fullKey = Object.keys(task).find((k) => k.split('.').pop() === module)
+  return { module, args: fullKey ? task[fullKey] : t.action }
 }
+
+export function getTaskLabel(task) {
+  if (task?.name) return String(task.name)
+  if (Array.isArray(task?.block)) return 'block'
+  const module = getModuleName(task)
+  return module ? `[${module}]` : 'Task'
+}
+
+export function getLoopSource(task) {
+  if (task.loop !== undefined) return { key: 'loop', value: task.loop }
+  const key = Object.keys(task).find((k) => k.startsWith('with_'))
+  return key ? { key, value: task[key] } : null
+}
+
+const isTemplated = (v) => typeof v === 'string' && /\{[{%]/.test(v)
 
 function dirnameOf(path) {
   if (!path) return ''
-  const idx = path.lastIndexOf('/')
-  return idx === -1 ? '' : path.slice(0, idx)
+  const i = path.lastIndexOf('/')
+  return i === -1 ? '' : path.slice(0, i)
 }
 
-/** Join a base directory with a relative path, resolving `./` and `../`. */
 function joinRelative(dir, rel) {
-  const combined = dir ? `${dir}/${rel}` : rel
   const out = []
-  for (const seg of combined.split('/')) {
+  for (const seg of (dir ? `${dir}/${rel}` : rel).split('/')) {
     if (seg === '' || seg === '.') continue
     if (seg === '..') out.pop()
     else out.push(seg)
@@ -110,568 +111,397 @@ function joinRelative(dir, rel) {
 }
 
 /**
- * Resolve an include/role target the way Ansible actually does: relative to
- * the directory of the file that *contains* the reference first (e.g.
- * `adhoc/rolling_restart.yml` doing `include_tasks: handlers/x.yml` resolves
- * to `adhoc/handlers/x.yml`), then falling back to the path taken literally
- * from the project root (how it'd resolve if `sourceFile` were at the root).
- * Returns the matching fileRegistry key, or null if neither resolves.
+ * Ansible looks next to the file that holds the reference first, then from
+ * the project root.
  */
-function resolveFileRef(ref, sourceFile, fileRegistry) {
+function resolveFileRef(ref, sourceFile, registry) {
   if (!ref || isTemplated(ref)) return null
   const dir = dirnameOf(sourceFile)
   if (dir) {
     const nested = joinRelative(dir, ref)
-    if (fileRegistry[nested]) return nested
+    if (registry[nested]) return nested
   }
-  if (fileRegistry[ref]) return ref
+  return registry[ref] ? ref : null
+}
+
+/** Find roles/<name>/tasks/<file> next to the playbook, at the root, or anywhere in the tree. */
+function resolveRoleTasks(roleName, tasksFrom, ctx) {
+  const short = String(roleName).split('.').pop()
+  const file = tasksFrom ? String(tasksFrom).replace(/\.ya?ml$/, '') : 'main'
+  const reg = ctx.fileRegistry
+  const candidates = [
+    `${ctx.playbookDir ? `${ctx.playbookDir}/` : ''}roles/${short}/tasks/${file}`,
+    `roles/${short}/tasks/${file}`,
+  ]
+  for (const base of candidates) {
+    for (const ext of ['.yml', '.yaml']) if (reg[base + ext]) return base + ext
+  }
+  const suffix = new RegExp(`(^|/)roles/${short.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/tasks/${file}\\.ya?ml$`)
+  return Object.keys(reg).find((p) => suffix.test(p)) ?? null
+}
+
+function roleHandlersPath(roleTasksPath, registry) {
+  const base = roleTasksPath.replace(/\/tasks\/[^/]+$/, '')
+  for (const p of [`${base}/handlers/main.yml`, `${base}/handlers/main.yaml`]) if (registry[p]) return p
   return null
 }
 
-const GROUP_PAD = 14  // padding around grouped child tasks
+const asTaskList = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : [])
 
-function getVisualNodeWidth(node) {
+function nodeWidth(node) {
   if (typeof node?.style?.width === 'number') return node.style.width
-
   switch (node?.type) {
-    case 'taskNode':
-    case 'loopNode':
-      return 260
-    case 'conditionalNode':
-      return 160
-    case 'skipNode':
-      return 120
+    case 'conditionalNode': return 160
+    case 'skipNode': return 120
+    case 'mergeNode': return 12
+    case 'endNode': return 70
     case 'handlerNode':
-      return 220
-    case 'missingFileNode':
-      return 220
-    case 'includeNode':
-      return TASK_WIDTH + GROUP_PAD * 2
-    case 'sectionNode':
-      return 220
-    case 'mergeNode':
-      return 12
-    case 'endNode':
-      return 70
-    default:
-      return TASK_WIDTH
+    case 'sectionNode': return 220
+    default: return TASK_WIDTH
   }
 }
 
-// Real include chains (handlers including handlers including tasks, etc.)
-// can legitimately run many levels deep — only an actual cycle (A includes
-// B includes A) needs to be stopped. This is just a generous backstop for
-// pathological/runaway cases that slip past the visited-file cycle check.
-const MAX_INCLUDE_DEPTH = 24
+function conditionOf(task, facts) {
+  if (task.when === undefined) return null
+  const list = Array.isArray(task.when) ? task.when : [task.when]
+  return {
+    label: list.map(String).join(' and '),
+    value: list.every((c) => evaluateWhen(c, facts).value),
+  }
+}
 
-/**
- * Process a list of tasks, appending nodes/edges.
- * Returns { prevId, globalY } for chaining.
- *
- * ctx: { facts, fileRegistry, visited } — evaluation context. `visited` is
- * the set of resolved filenames already expanded along this include chain —
- * used to detect real cycles (A includes B includes A) without capping
- * legitimately deep, non-cyclic include/role nesting.
- * depth: backstop against runaway recursion — see MAX_INCLUDE_DEPTH.
- * xOffset: horizontal shift from X_BASE (used for nested indentation).
- */
-function processTaskList(tasks, nodes, edges, prevId, globalY, ctx, depth = 0) {
-  const { facts, fileRegistry, xOffset = 0, stageRef, stage: inheritedStage, sourceFile, visited } = ctx
-  const X = X_BASE + xOffset
-
-  tasks.forEach((rawTask) => {
-    const task = normaliseFqcn(rawTask)
-    // One stage per top-level item (pre_tasks/tasks/post_tasks); anything
-    // nested inside an include/role/block (depth > 0) inherits its
-    // container's single stage instead of incrementing further — see
-    // parseYamlToFlow.js's module comment on incremental var resolution.
-    const myStage = depth === 0 ? stageRef.value++ : inheritedStage
-
-    // ── include_tasks / import_tasks ──────────────────────────────
-    const includeKey = task.include_tasks !== undefined ? 'include_tasks'
-      : task.import_tasks !== undefined ? 'import_tasks' : null
-
-    if (includeKey) {
-      const rawVal = task[includeKey]
-      // Support string shorthand and {file:} / {name:} dict forms
-      const filename = typeof rawVal === 'string' ? rawVal
-        : (rawVal?.file ?? rawVal?.name ?? String(rawVal))
-      // Ansible resolves include_tasks/import_tasks relative to the directory
-      // of the file containing the reference before trying it as a literal
-      // project-root path — see resolveFileRef.
-      const resolvedFilename = filename ? resolveFileRef(filename, sourceFile, fileRegistry) : null
-      const resolvedTasks = resolvedFilename ? fileRegistry[resolvedFilename] : null
-      const isCycle = resolvedFilename != null && visited?.has(resolvedFilename)
-
-      if (resolvedTasks && !isCycle && depth < MAX_INCLUDE_DEPTH) {
-        // --- Resolved include: group header + background container ---
-        globalY += ROW_GAP  // extra spacing before group
-        const groupWidth = TASK_WIDTH + GROUP_PAD * 2
-        const incId = nextId()
-        const headerY = globalY
-        const childStartY = headerY + 56 + ROW_GAP
-        // Centre children within the box (left/right padding = GROUP_PAD)
-        const childXOffset = xOffset + GROUP_PAD
-
-        // Collect children in temp buffers so we know the height before inserting
-        const tempNodes = []
-        const tempEdges = []
-        const res = processTaskList(
-          resolvedTasks, tempNodes, tempEdges, incId, childStartY,
-          {
-            ...ctx,
-            xOffset: childXOffset,
-            stage: myStage,
-            sourceFile: resolvedFilename,
-            visited: new Set(visited).add(resolvedFilename),
-          },
-          depth + 1
-        )
-        const childEndY = res.globalY
-
-        const childMinX = tempNodes.length > 0
-          ? Math.min(...tempNodes.map((n) => n.position.x))
-          : X
-        const childMaxX = tempNodes.length > 0
-          ? Math.max(...tempNodes.map((n) => n.position.x + getVisualNodeWidth(n)))
-          : X + groupWidth
-        const bgX = Math.min(X, childMinX - GROUP_PAD)
-        const bgRight = Math.max(X + groupWidth, childMaxX + GROUP_PAD)
-        const bgWidth = Math.max(bgRight - bgX, groupWidth)
-
-        // 1. Include header — aligned with regular task nodes
-        nodes.push({
-          id: incId,
-          type: 'includeNode',
-          position: { x: bgX, y: headerY },
-          style: { width: bgWidth },
-          data: { label: resolvedFilename, taskCount: resolvedTasks.length, stage: myStage },
-        })
-        edges.push({ id: `e${prevId}-${incId}`, source: prevId, target: incId })
-
-        // 2. Background group container (inserted before children → renders behind)
-        const bgId = nextId()
-        nodes.push({
-          id: bgId,
-          type: 'groupBgNode',
-          position: { x: bgX, y: headerY + GROUP_HEADER_HEIGHT - GROUP_JOIN_OVERLAP },
-          style: {
-            width: bgWidth,
-            height: Math.max(childEndY - childStartY + GROUP_PAD * 2 + GROUP_JOIN_OVERLAP, 40),
-            zIndex: -1,
-            pointerEvents: 'none',
-          },
-          data: {},
-          selectable: false,
-          draggable: false,
-        })
-
-        // 3. Push children after background
-        nodes.push(...tempNodes)
-        edges.push(...tempEdges)
-
-        prevId = res.prevId
-        globalY = res.globalY + ROW_GAP  // extra spacing after group
-      } else if (resolvedTasks) {
-        // File exists and resolved fine, but expanding it here would either
-        // recurse forever (isCycle: A includes B includes A) or run past the
-        // runaway-recursion backstop — show that distinctly from "missing"
-        // so users don't think their upload is incomplete.
-        const missId = nextId()
-        nodes.push({
-          id: missId,
-          type: 'missingFileNode',
-          position: { x: X, y: globalY },
-          data: {
-            label: resolvedFilename,
-            kind: includeKey,
-            taskName: task.name || null,
-            sourceFile: sourceFile || null,
-            cycle: isCycle,
-            depthLimited: !isCycle,
-            stage: myStage,
-          },
-        })
-        edges.push({ id: `e${prevId}-${missId}`, source: prevId, target: missId })
-        globalY += TASK_HEIGHT + ROW_GAP
-        prevId = missId
-      } else {
-        // Genuinely unresolved — placeholder prompting user to add the file.
-        // Suggest the directory-relative path (what Ansible would actually
-        // look for first) rather than the literal text from the YAML, so
-        // "add file" points at the right place when the reference itself
-        // is relative.
-        const missId = nextId()
-        const dir = dirnameOf(sourceFile)
-        const suggested = (dir && filename && !isTemplated(filename)) ? joinRelative(dir, filename) : filename
-        nodes.push({
-          id: missId,
-          type: 'missingFileNode',
-          position: { x: X, y: globalY },
-          data: {
-            label: suggested || '(unknown)',
-            kind: includeKey,
-            taskName: task.name || null,
-            sourceFile: sourceFile || null,
-            dynamic: isTemplated(filename),
-            stage: myStage,
-          },
-        })
-        edges.push({ id: `e${prevId}-${missId}`, source: prevId, target: missId })
-        globalY += TASK_HEIGHT + ROW_GAP
-        prevId = missId
-      }
-      return
-    }
-
-    // ── Normal task ──────────────────────────────────────────────
-    const hasWhen = task.when !== undefined
-    const hasLoop = task.loop !== undefined || task.with_items !== undefined
-    const hasNotify = task.notify !== undefined
-
-    let taskEntryId
-    let taskExitId
-
-    if (hasWhen) {
-      // Evaluate when condition against mock facts for dry-run
-      const whenConditions = Array.isArray(task.when) ? task.when : [task.when]
-      const whenVal = whenConditions.join(' AND ')
-      const condResult = whenConditions.every((cond) => evaluateWhen(cond, facts).value)
-      const DIM = condResult ? 1 : 0.35
-
-      // Diamond decision node
-      const diamondId = nextId()
-      nodes.push({
-        id: diamondId,
-        type: 'conditionalNode',
-        position: { x: X, y: globalY },
-        data: { label: `when: ${whenVal}`, condResult, stage: myStage },
-        style: { opacity: DIM },
-      })
-      edges.push({ id: `e${prevId}-${diamondId}`, source: prevId, target: diamondId, type: 'default' })
-      globalY += DIAMOND_SIZE + ROW_GAP
-
-      // Task node (True branch — offset right)
-      const trueId = nextId()
-      const module = getModuleName(task)
-      nodes.push({
-        id: trueId,
-        type: hasLoop ? 'loopNode' : 'taskNode',
-        position: { x: X + COL_GAP, y: globalY },
-        data: { label: getTaskLabel(task), module, task, dimmed: !condResult, stage: myStage },
-        style: { opacity: condResult ? 1 : 0.35 },
-      })
-      edges.push({
-        id: `e${diamondId}-true-${trueId}`,
-        source: diamondId,
-        sourceHandle: 'true',
-        target: trueId,
-        label: 'True',
-        type: 'smoothstep',
-        style: { stroke: condResult ? '#4ade80' : '#4ade8066' },
-        labelStyle: { fill: condResult ? '#4ade80' : '#4ade8066', fontFamily: 'monospace', fontSize: 11 },
-      })
-
-      // Skip node (False branch — offset left)
-      const skipId = nextId()
-      nodes.push({
-        id: skipId,
-        type: 'skipNode',
-        position: { x: X - COL_GAP, y: globalY },
-        data: { label: 'Skip', active: !condResult, stage: myStage },
-        style: { opacity: condResult ? 0.35 : 1 },
-      })
-      edges.push({
-        id: `e${diamondId}-false-${skipId}`,
-        source: diamondId,
-        sourceHandle: 'false',
-        target: skipId,
-        label: 'False',
-        type: 'smoothstep',
-        style: { stroke: condResult ? '#f8717166' : '#f87171' },
-        labelStyle: { fill: condResult ? '#f8717166' : '#f87171', fontFamily: 'monospace', fontSize: 11 },
-      })
-
-      globalY += TASK_HEIGHT + ROW_GAP
-
-      // Merge node
-      const mergeId = nextId()
-      nodes.push({
-        id: mergeId,
-        type: 'mergeNode',
-        position: { x: X, y: globalY },
-        data: {},
-      })
-      edges.push({ id: `e${trueId}-${mergeId}`, source: trueId, target: mergeId })
-      edges.push({ id: `e${skipId}-${mergeId}`, source: skipId, target: mergeId })
-      globalY += 30 + ROW_GAP
-
-      taskEntryId = diamondId
-      taskExitId = mergeId
-    } else {
-      // Plain task node
-      const tId = nextId()
-      const module = getModuleName(task)
-      nodes.push({
-        id: tId,
-        type: hasLoop ? 'loopNode' : 'taskNode',
-        position: { x: X, y: globalY },
-        data: { label: getTaskLabel(task), module, task, stage: myStage },
-      })
-      edges.push({ id: `e${prevId}-${tId}`, source: prevId, target: tId })
-      globalY += TASK_HEIGHT + ROW_GAP
-
-      taskEntryId = tId
-      taskExitId = tId
-    }
-
-    // ── Notify / Handler dashed edge ────────────────────────────
-    if (hasNotify) {
-      const notifyList = Array.isArray(task.notify) ? task.notify : [task.notify]
-      const notifySourceHandle = hasWhen ? null : 'notify'
-      notifyList.forEach((handlerName) => {
-        const hId = nextId()
-        nodes.push({
-          id: hId,
-          type: 'handlerNode',
-          position: { x: X + 420, y: globalY - TASK_HEIGHT - ROW_GAP },
-          data: { label: handlerName },
-        })
-        edges.push({
-          id: `e${taskExitId}-handler-${hId}`,
-          source: taskExitId,
-          sourceHandle: notifySourceHandle,
-          target: hId,
-          targetHandle: 'notifyIn',
-          type: 'smoothstep',
-          animated: false,
-          style: { strokeDasharray: '6,3', stroke: '#fbbf24cc', strokeWidth: 1.2 },
-        })
-      })
-    }
-
-    prevId = taskExitId
-  })
-
-  return { prevId, globalY }
+function dimNodes(nodes) {
+  for (const n of nodes) n.style = { ...(n.style ?? {}), opacity: DIM }
 }
 
 /**
- * Core function: parse a full Ansible playbook (array of plays)
- * into { nodes, edges, lineMap }.
- *
- * fileRegistry: { [filename]: Task[] } — pre-parsed extra files.
- *   Keys should match what appears in include_tasks / import_tasks values,
- *   or follow the roles/<name>/tasks/main.yml convention.
- *
- * lineMap: Map<nodeId, lineNumber> used for sync-highlight.
+ * Draw a group (include, role, block): a header node, a tinted background,
+ * and whatever `fill` puts inside. Children are drawn into scratch arrays
+ * first so the background can be sized to fit them.
  */
-export function parsePlaybook(plays, rawYaml, facts = {}, fileRegistry = {}, mainPath = null) {
+function renderGroup(out, { x, y, prevId, edgeExtra, data, dim }, fill) {
+  const groupWidth = TASK_WIDTH + GROUP_PAD * 2
+  const headerId = nextId()
+  const childStartY = y + 56 + ROW_GAP
+  const inner = { nodes: [], edges: [], notifies: out.notifies }
+  const res = fill(inner, headerId, childStartY, x + GROUP_PAD)
+
+  const xs = inner.nodes.map((n) => n.position.x)
+  const minX = xs.length ? Math.min(...xs) : x
+  const maxX = inner.nodes.length ? Math.max(...inner.nodes.map((n) => n.position.x + nodeWidth(n))) : x + groupWidth
+  const bgX = Math.min(x, minX - GROUP_PAD)
+  const bgWidth = Math.max(Math.max(x + groupWidth, maxX + GROUP_PAD) - bgX, groupWidth)
+
+  const header = { id: headerId, type: 'includeNode', position: { x: bgX, y }, style: { width: bgWidth }, data }
+  const bg = {
+    id: nextId(),
+    type: 'groupBgNode',
+    position: { x: bgX, y: y + GROUP_HEADER_HEIGHT - GROUP_JOIN_OVERLAP },
+    style: { width: bgWidth, height: Math.max(res.y - childStartY + GROUP_PAD * 2 + GROUP_JOIN_OVERLAP, 40), zIndex: -1, pointerEvents: 'none' },
+    data: { kind: data.kind },
+    selectable: false,
+    draggable: false,
+  }
+  if (dim) dimNodes([header, bg, ...inner.nodes])
+  out.nodes.push(header, bg, ...inner.nodes)
+  out.edges.push({ id: `e${prevId}-${headerId}`, source: prevId, target: headerId, ...edgeExtra }, ...inner.edges)
+  return { entryId: headerId, exitId: res.prevId, y: res.y + ROW_GAP }
+}
+
+function missingNode(out, { x, y, prevId, edgeExtra, data, dim }) {
+  const id = nextId()
+  out.nodes.push({ id, type: 'missingFileNode', position: { x, y }, data, style: dim ? { opacity: DIM } : undefined })
+  out.edges.push({ id: `e${prevId}-${id}`, source: prevId, target: id, ...edgeExtra })
+  return { entryId: id, exitId: id, y: y + TASK_HEIGHT + ROW_GAP }
+}
+
+/**
+ * Draw what a single task does, starting at (x, y), connected from prevId.
+ * Returns { entryId, exitId, y, taskNodeId? }.
+ */
+function renderTaskBody(task, out, ctx, depth, { x, y, prevId, edgeExtra, dim, stage }) {
+  const { fileRegistry, sourceFile, visited } = ctx
+  const childCtx = (extra) => ({ ...ctx, stage, ...extra })
+  const place = { x, y: y + ROW_GAP, prevId, edgeExtra, dim }
+
+  // block / rescue / always
+  if (Array.isArray(task.block)) {
+    const label = task.name ? `block: ${task.name}` : 'block'
+    const count = task.block.length + asTaskList(task.rescue).length + asTaskList(task.always).length
+    return renderGroup(out, { ...place, data: { label, kind: 'block', taskCount: count, task, stage } }, (inner, headerId, startY, cx) => {
+      let r = processTaskList(task.block, inner, headerId, startY, childCtx({ xOffset: cx - X_BASE }), depth + 1)
+      for (const [key, title] of [['rescue', 'rescue · runs if the block fails'], ['always', 'always · runs either way']]) {
+        const list = asTaskList(task[key])
+        if (!list.length) continue
+        const secId = nextId()
+        inner.nodes.push({ id: secId, type: 'sectionNode', position: { x: cx, y: r.globalY }, data: { label: title } })
+        inner.edges.push({ id: `e${r.prevId}-${secId}`, source: r.prevId, target: secId, style: key === 'rescue' ? { strokeDasharray: '4,4' } : undefined })
+        r = processTaskList(list, inner, secId, r.globalY + 50 + ROW_GAP, childCtx({ xOffset: cx - X_BASE }), depth + 1)
+      }
+      return { prevId: r.prevId, y: r.globalY }
+    })
+  }
+
+  // include_tasks / import_tasks
+  const includeKey = task.include_tasks !== undefined ? 'include_tasks' : task.import_tasks !== undefined ? 'import_tasks' : null
+  if (includeKey) {
+    const raw = task[includeKey]
+    const ref = typeof raw === 'string' ? raw : raw?.file ?? raw?.name ?? ''
+    const resolved = ref ? resolveFileRef(ref, sourceFile, fileRegistry) : null
+    const tasks = resolved ? asTaskList(fileRegistry[resolved]) : null
+    const cycle = resolved != null && visited.has(resolved)
+    const base = { kind: includeKey, taskName: task.name || null, sourceFile: sourceFile || null, stage, task }
+    if (tasks && !cycle && depth < MAX_INCLUDE_DEPTH) {
+      return renderGroup(out, { ...place, data: { label: resolved, path: resolved, kind: 'include', taskCount: tasks.length, stage, task } }, (inner, headerId, startY, cx) => {
+        const r = processTaskList(tasks, inner, headerId, startY, childCtx({ xOffset: cx - X_BASE, sourceFile: resolved, visited: new Set(visited).add(resolved) }), depth + 1)
+        return { prevId: r.prevId, y: r.globalY }
+      })
+    }
+    if (tasks) return missingNode(out, { ...place, data: { ...base, label: resolved, cycle, depthLimited: !cycle } })
+    const dir = dirnameOf(sourceFile)
+    const suggested = dir && ref && !isTemplated(ref) ? joinRelative(dir, ref) : ref
+    return missingNode(out, { ...place, data: { ...base, label: suggested || '(no file given)', suggestedPath: isTemplated(ref) ? null : suggested, dynamic: isTemplated(ref) } })
+  }
+
+  // include_role / import_role
+  const roleKey = task.include_role !== undefined ? 'include_role' : task.import_role !== undefined ? 'import_role' : null
+  if (roleKey) {
+    const raw = task[roleKey]
+    const roleName = typeof raw === 'string' ? raw : raw?.name ?? ''
+    const tasksFrom = typeof raw === 'object' ? raw?.tasks_from : null
+    return renderRole(out, ctx, depth, { ...place, roleName, tasksFrom, stage, task })
+  }
+
+  // ordinary task
+  const id = nextId()
+  out.nodes.push({
+    id,
+    type: getLoopSource(task) ? 'loopNode' : 'taskNode',
+    position: { x, y },
+    data: { label: getTaskLabel(task), module: getModuleName(task), task, stage, dimmed: dim, sourceFile },
+    style: dim ? { opacity: DIM } : undefined,
+  })
+  out.edges.push({ id: `e${prevId}-${id}`, source: prevId, target: id, ...edgeExtra })
+  return { entryId: id, exitId: id, y: y + TASK_HEIGHT + ROW_GAP, taskNodeId: id }
+}
+
+function renderRole(out, ctx, depth, { x, y, prevId, edgeExtra, dim, roleName, tasksFrom, stage, task, playLabel }) {
+  const label = `role: ${roleName}`
+  if (!roleName || isTemplated(roleName)) {
+    return missingNode(out, { x, y, prevId, edgeExtra, dim, data: { label, kind: 'role', roleName, playLabel, dynamic: true, sourceFile: ctx.sourceFile, stage } })
+  }
+  const path = resolveRoleTasks(roleName, tasksFrom, ctx)
+  if (!path || ctx.visited.has(path) || depth >= MAX_INCLUDE_DEPTH) {
+    const short = String(roleName).split('.').pop()
+    const suggestedPath = `${ctx.playbookDir ? `${ctx.playbookDir}/` : ''}roles/${short}/tasks/${tasksFrom ? String(tasksFrom).replace(/\.ya?ml$/, '') : 'main'}.yml`
+    return missingNode(out, {
+      x, y, prevId, edgeExtra, dim,
+      data: { label, kind: 'role', roleName, playLabel, sourceFile: ctx.sourceFile, stage, suggestedPath: path ? null : suggestedPath, cycle: Boolean(path), task },
+    })
+  }
+  const handlers = roleHandlersPath(path, ctx.fileRegistry)
+  if (handlers && !ctx.roleHandlers.some((r) => r.path === handlers)) {
+    ctx.roleHandlers.push({ role: roleName, path: handlers, tasks: asTaskList(ctx.fileRegistry[handlers]) })
+  }
+  const tasks = asTaskList(ctx.fileRegistry[path])
+  return renderGroup(out, { x, y, prevId, edgeExtra, dim, data: { label, path, kind: 'role', taskCount: tasks.length, stage, task } }, (inner, headerId, startY, cx) => {
+    const r = processTaskList(tasks, inner, headerId, startY, { ...ctx, stage, xOffset: cx - X_BASE, sourceFile: path, visited: new Set(ctx.visited).add(path) }, depth + 1)
+    return { prevId: r.prevId, y: r.globalY }
+  })
+}
+
+/**
+ * Lay out a list of tasks top to bottom. Returns { prevId, globalY }.
+ * depth 0 = a play's own pre_tasks/tasks/post_tasks list.
+ */
+function processTaskList(tasks, out, prevId, globalY, ctx, depth = 0) {
+  const X = X_BASE + (ctx.xOffset ?? 0)
+
+  for (const rawTask of asTaskList(tasks)) {
+    if (!rawTask || typeof rawTask !== 'object') continue
+    const task = normaliseFqcn(rawTask)
+    const stage = depth === 0 ? ctx.stageRef.value++ : ctx.stage
+    const cond = conditionOf(task, ctx.facts)
+    const parentDim = Boolean(ctx.dim)
+    let result
+
+    if (cond) {
+      const dim = parentDim || !cond.value
+      const diamondId = nextId()
+      out.nodes.push({
+        id: diamondId,
+        type: 'conditionalNode',
+        position: { x: X, y: globalY },
+        data: { label: `when: ${cond.label}`, condResult: cond.value, stage },
+        style: parentDim || !cond.value ? { opacity: DIM } : undefined,
+      })
+      out.edges.push({ id: `e${prevId}-${diamondId}`, source: prevId, target: diamondId })
+      const bodyY = globalY + DIAMOND_HEIGHT + ROW_GAP
+      const green = cond.value ? '#4ade80' : '#4ade8066'
+      const red = cond.value ? '#f8717166' : '#f87171'
+      const trueEdge = { sourceHandle: 'true', label: 'true', type: 'smoothstep', style: { stroke: green }, labelStyle: { fill: green, fontSize: 11 }, labelBgStyle: { fill: '#020617' } }
+
+      const simple = !Array.isArray(task.block) && !['include_tasks', 'import_tasks', 'include_role', 'import_role'].some((k) => task[k] !== undefined)
+      const body = renderTaskBody(task, out, { ...ctx, dim }, depth, {
+        x: simple ? X + COL_GAP : X, y: bodyY, prevId: diamondId, edgeExtra: trueEdge, dim, stage,
+      })
+      const skipId = nextId()
+      out.nodes.push({
+        id: skipId,
+        type: 'skipNode',
+        position: { x: X - COL_GAP - (simple ? 0 : 60), y: bodyY },
+        data: { label: 'skip', stage },
+        style: cond.value ? { opacity: DIM } : undefined,
+      })
+      out.edges.push({ id: `e${diamondId}-f-${skipId}`, source: diamondId, sourceHandle: 'false', target: skipId, label: 'false', type: 'smoothstep', style: { stroke: red }, labelStyle: { fill: red, fontSize: 11 }, labelBgStyle: { fill: '#020617' } })
+
+      const mergeY = Math.max(body.y, bodyY + TASK_HEIGHT + ROW_GAP)
+      const mergeId = nextId()
+      out.nodes.push({ id: mergeId, type: 'mergeNode', position: { x: X + TASK_WIDTH / 2 - 6, y: mergeY }, data: {} })
+      out.edges.push({ id: `e${body.exitId}-${mergeId}`, source: body.exitId, target: mergeId })
+      out.edges.push({ id: `e${skipId}-${mergeId}`, source: skipId, target: mergeId, type: 'smoothstep' })
+      result = { exitId: mergeId, y: mergeY + 30 + ROW_GAP, taskNodeId: body.taskNodeId }
+    } else {
+      result = renderTaskBody(task, out, ctx, depth, { x: X, y: globalY, prevId, dim: parentDim, stage })
+    }
+
+    if (task.notify !== undefined && result.taskNodeId) {
+      for (const name of (Array.isArray(task.notify) ? task.notify : [task.notify])) {
+        out.notifies.push({ source: result.taskNodeId, name: String(name), y: globalY, x: X })
+      }
+    }
+    prevId = result.exitId
+    globalY = result.y
+  }
+  return { prevId, globalY }
+}
+
+/** Inline `- import_playbook: x.yml` entries so a site.yml shows every play. */
+function expandPlaybookImports(plays, sourceFile, registry, visited = new Set(), depth = 0) {
+  const out = []
+  for (const play of plays) {
+    const imp = play?.import_playbook ?? play?.['ansible.builtin.import_playbook']
+    if (!imp) { out.push({ play, from: depth ? sourceFile : null }); continue }
+    const resolved = resolveFileRef(imp, sourceFile, registry)
+    if (!resolved || visited.has(resolved) || depth > 6) { out.push({ missingImport: imp, from: sourceFile }); continue }
+    out.push(...expandPlaybookImports(asTaskList(registry[resolved]), resolved, registry, new Set(visited).add(resolved), depth + 1))
+  }
+  return out
+}
+
+/**
+ * plays: parsed playbook (array). facts: values for `when:` evaluation.
+ * Returns { nodes, edges }.
+ */
+export function parsePlaybook(plays, facts = {}, fileRegistry = {}, mainPath = null) {
   nodeId = 0
-  const nodes = []
-  const edges = []
-  const lineMap = new Map()
-  // One incrementing counter for the whole playbook — see the module comment
-  // above processTaskList on incremental var-resolution staging.
+  const out = { nodes: [], edges: [], notifies: [] }
+  if (!Array.isArray(plays)) return { nodes: [], edges: [] }
+
   const stageRef = { value: 0 }
-  const ctx = { facts, fileRegistry, stageRef, sourceFile: mainPath, visited: new Set() }
-
-  if (!Array.isArray(plays)) return { nodes, edges, lineMap }
-
+  const playbookDir = dirnameOf(mainPath)
   let globalY = 20
 
-  plays.forEach((play, playIndex) => {
-    // ── Play header node ─────────────────────────────────────────
-    const playId = nextId()
-    const playLabel = play.name || play.hosts || `Play ${playIndex + 1}`
-    nodes.push({
-      id: playId,
-      type: 'playNode',
-      position: { x: X_BASE, y: globalY },
-      data: { label: playLabel, hosts: play.hosts },
-    })
-    globalY += 70 + ROW_GAP
+  expandPlaybookImports(plays, mainPath, fileRegistry).forEach((entry, playIndex) => {
+    if (entry.missingImport) {
+      const id = nextId()
+      out.nodes.push({ id, type: 'missingFileNode', position: { x: X_BASE, y: globalY }, data: { label: String(entry.missingImport), kind: 'import_playbook', sourceFile: entry.from, suggestedPath: isTemplated(entry.missingImport) ? null : String(entry.missingImport), dynamic: isTemplated(entry.missingImport) } })
+      globalY += TASK_HEIGHT + ROW_GAP * 2
+      return
+    }
+    const { play, from } = entry
+    if (!play || typeof play !== 'object') return
+    out.notifies = []
+    const ctx = {
+      facts, fileRegistry, stageRef, playbookDir,
+      sourceFile: from ?? mainPath, visited: new Set(), roleHandlers: [],
+    }
 
+    const playId = nextId()
+    const playLabel = play.name || (Array.isArray(play.hosts) ? play.hosts.join(', ') : play.hosts) || `Play ${playIndex + 1}`
+    out.nodes.push({ id: playId, type: 'playNode', position: { x: X_BASE, y: globalY }, data: { label: playLabel, hosts: play.hosts, from, play } })
+    globalY += 70 + ROW_GAP
     let prevId = playId
 
-    // ── Roles ────────────────────────────────────────────────────
-    const roles = Array.isArray(play.roles) ? play.roles : []
-    roles.forEach((roleEntry) => {
-      const roleName = typeof roleEntry === 'string' ? roleEntry
-        : (roleEntry?.role ?? roleEntry?.name ?? String(roleEntry))
-      // Ansible looks for a role's tasks relative to the playbook's own
-      // directory first (e.g. a playbook at adhoc/site.yml checks
-      // adhoc/roles/<name>/tasks/main.yml) before the project-root roles/.
-      const roleFile = isTemplated(roleName) ? null
-        : resolveFileRef(`roles/${roleName}/tasks/main.yml`, ctx.sourceFile, fileRegistry)
-          ?? `roles/${roleName}/tasks/main.yml`
-      const roleTasks = roleFile ? fileRegistry[roleFile] : null
-      const myStage = stageRef.value++
-
-      if (roleTasks) {
-        globalY += ROW_GAP  // extra spacing before role group
-        const groupWidth = TASK_WIDTH + GROUP_PAD * 2
-        const roleId = nextId()
-        const headerY = globalY
-        const childStartY = headerY + 56 + ROW_GAP
-        // Centre children within the box (left/right padding = GROUP_PAD)
-        const childXOffset = GROUP_PAD
-
-        // Collect children into temp buffers first (so we can size the background)
-        const tempNodes = []
-        const tempEdges = []
-        const res = processTaskList(
-          roleTasks, tempNodes, tempEdges, roleId, childStartY,
-          { ...ctx, xOffset: childXOffset, stage: myStage, sourceFile: roleFile, visited: new Set(ctx.visited).add(roleFile) }, 1
-        )
-        const childEndY = res.globalY
-
-        const childMinX = tempNodes.length > 0
-          ? Math.min(...tempNodes.map((n) => n.position.x))
-          : X_BASE
-        const childMaxX = tempNodes.length > 0
-          ? Math.max(...tempNodes.map((n) => n.position.x + getVisualNodeWidth(n)))
-          : X_BASE + groupWidth
-        const bgX = Math.min(X_BASE, childMinX - GROUP_PAD)
-        const bgRight = Math.max(X_BASE + groupWidth, childMaxX + GROUP_PAD)
-        const bgWidth = Math.max(bgRight - bgX, groupWidth)
-
-        nodes.push({
-          id: roleId,
-          type: 'includeNode',
-          position: { x: bgX, y: headerY },
-          style: { width: bgWidth },
-          data: { label: `role: ${roleName}`, taskCount: roleTasks.length, stage: myStage },
-        })
-        edges.push({ id: `e${prevId}-${roleId}`, source: prevId, target: roleId })
-
-        const bgId = nextId()
-        nodes.push({
-          id: bgId,
-          type: 'groupBgNode',
-          position: { x: bgX, y: headerY + GROUP_HEADER_HEIGHT - GROUP_JOIN_OVERLAP },
-          style: {
-            width: bgWidth,
-            height: Math.max(childEndY - childStartY + GROUP_PAD * 2 + GROUP_JOIN_OVERLAP, 40),
-            zIndex: -1,
-            pointerEvents: 'none',
-          },
-          data: {},
-          selectable: false,
-          draggable: false,
-        })
-
-        nodes.push(...tempNodes)
-        edges.push(...tempEdges)
-        prevId = res.prevId
-        globalY = res.globalY + ROW_GAP  // extra spacing after role group
-      } else {
-        const missId = nextId()
-        nodes.push({
-          id: missId,
-          type: 'missingFileNode',
-          position: { x: X_BASE, y: globalY },
-          data: {
-            label: `role: ${roleName}`,
-            kind: 'role',
-            roleName,
-            playLabel,
-            sourceFile: ctx.sourceFile || null,
-            dynamic: isTemplated(roleName),
-            stage: myStage,
-          },
-        })
-        edges.push({ id: `e${prevId}-${missId}`, source: prevId, target: missId })
-        globalY += TASK_HEIGHT + ROW_GAP
-        prevId = missId
-      }
-    })
-
-    // ── Pre-tasks ────────────────────────────────────────────────
-    const preTasks = play.pre_tasks || []
-    if (preTasks.length > 0) {
-      const preSectionId = nextId()
-      nodes.push({
-        id: preSectionId,
-        type: 'sectionNode',
-        position: { x: X_BASE, y: globalY },
-        data: { label: 'Pre-Tasks' },
-      })
-      edges.push({ id: `e${prevId}-${preSectionId}`, source: prevId, target: preSectionId })
-      globalY += 50 + ROW_GAP
-      const res = processTaskList(preTasks, nodes, edges, preSectionId, globalY, ctx, 0)
-      prevId = res.prevId
-      globalY = res.globalY
+    const section = (label, tasks) => {
+      const list = asTaskList(tasks)
+      if (!list.length) return
+      const id = nextId()
+      out.nodes.push({ id, type: 'sectionNode', position: { x: X_BASE, y: globalY }, data: { label } })
+      out.edges.push({ id: `e${prevId}-${id}`, source: prevId, target: id })
+      const r = processTaskList(list, out, id, globalY + 50 + ROW_GAP, ctx, 0)
+      prevId = r.prevId
+      globalY = r.globalY
     }
 
-    // ── Tasks ────────────────────────────────────────────────────
-    const tasks = play.tasks || []
-    const res = processTaskList(tasks, nodes, edges, prevId, globalY, ctx, 0)
-    prevId = res.prevId
-    globalY = res.globalY
+    // Ansible's order: pre_tasks, roles, tasks, post_tasks.
+    section('pre_tasks', play.pre_tasks)
 
-    // ── Post-tasks ───────────────────────────────────────────────
-    const postTasks = play.post_tasks || []
-    if (postTasks.length > 0) {
-      const postSectionId = nextId()
-      nodes.push({
-        id: postSectionId,
-        type: 'sectionNode',
-        position: { x: X_BASE, y: globalY },
-        data: { label: 'Post-Tasks' },
+    for (const entryRole of asTaskList(play.roles)) {
+      const roleName = typeof entryRole === 'string' ? entryRole : entryRole?.role ?? entryRole?.name ?? ''
+      const stage = stageRef.value++
+      const cond = typeof entryRole === 'object' ? conditionOf(entryRole, facts) : null
+      const r = renderRole(out, { ...ctx, stage }, 1, {
+        x: X_BASE, y: globalY, prevId, dim: cond ? !cond.value : false, roleName, stage, playLabel,
+        task: typeof entryRole === 'object' ? entryRole : null,
       })
-      edges.push({ id: `e${prevId}-${postSectionId}`, source: prevId, target: postSectionId })
-      globalY += 50 + ROW_GAP
-      const res2 = processTaskList(postTasks, nodes, edges, postSectionId, globalY, ctx, 0)
-      prevId = res2.prevId
-      globalY = res2.globalY
+      prevId = r.exitId
+      globalY = r.y
     }
 
-    // ── End-of-play marker ────────────────────────────────────────
+    if (asTaskList(play.tasks).length) {
+      const r = processTaskList(play.tasks, out, prevId, globalY, ctx, 0)
+      prevId = r.prevId
+      globalY = r.globalY
+    }
+    section('post_tasks', play.post_tasks)
+
     const endId = nextId()
-    nodes.push({
-      id: endId,
-      type: 'endNode',
-      position: { x: X_BASE, y: globalY },
-      data: { label: 'End' },
-    })
-    edges.push({ id: `e${prevId}-${endId}`, source: prevId, target: endId })
+    out.nodes.push({ id: endId, type: 'endNode', position: { x: X_BASE + TASK_WIDTH / 2 - 35, y: globalY }, data: { label: 'end of play' } })
+    out.edges.push({ id: `e${prevId}-${endId}`, source: prevId, target: endId })
     globalY += 36 + ROW_GAP
-    prevId = endId
 
-    // ── Handlers section ─────────────────────────────────────────
-    const handlers = play.handlers || []
-    if (handlers.length > 0) {
-      const hSectionId = nextId()
-      nodes.push({
-        id: hSectionId,
-        type: 'sectionNode',
-        position: { x: X_BASE, y: globalY },
-        data: { label: 'Handlers' },
-      })
+    // Handlers: the play's own, then any from roles it ran.
+    const handlerList = [
+      ...asTaskList(play.handlers).map((h) => ({ h, from: null })),
+      ...ctx.roleHandlers.flatMap(({ role, tasks }) => tasks.map((h) => ({ h, from: role }))),
+    ].filter(({ h }) => h && typeof h === 'object')
+    const byName = new Map()
+    if (handlerList.length) {
+      const secId = nextId()
+      out.nodes.push({ id: secId, type: 'sectionNode', position: { x: X_BASE, y: globalY }, data: { label: 'handlers' } })
       globalY += 50 + ROW_GAP
-
-      handlers.forEach((handler) => {
-        const hId = nextId()
-        nodes.push({
-          id: hId,
-          type: 'handlerNode',
-          position: { x: X_BASE, y: globalY },
-          data: { label: handler.name || handler.listen || 'Handler', task: handler },
-        })
-        edges.push({
-          id: `e${hSectionId}-${hId}`,
-          source: hSectionId,
-          target: hId,
-          type: 'default',
-          style: { strokeDasharray: '6,3', stroke: '#fbbf24', strokeWidth: 1.5 },
-        })
+      let prevHandler = secId
+      for (const { h, from: role } of handlerList) {
+        const id = nextId()
+        const label = h.name || h.listen || 'handler'
+        out.nodes.push({ id, type: 'handlerNode', position: { x: X_BASE, y: globalY }, data: { label, role, task: h, listen: h.listen } })
+        out.edges.push({ id: `e${prevHandler}-${id}`, source: prevHandler, target: id, style: { stroke: '#fbbf2455' } })
+        prevHandler = id
+        const listens = Array.isArray(h.listen) ? h.listen : h.listen ? [h.listen] : []
+        for (const key of [h.name, ...listens]) {
+          if (!key) continue
+          if (!byName.has(key)) byName.set(key, [])
+          byName.get(key).push(id)
+        }
         globalY += TASK_HEIGHT + ROW_GAP
-      })
+      }
     }
 
-    globalY += 60  // gap between plays
+    for (const n of out.notifies) {
+      const targets = byName.get(n.name)
+      if (targets?.length) {
+        for (const target of targets) {
+          out.edges.push({ id: `e${n.source}-notify-${target}`, source: n.source, sourceHandle: 'notify', target, targetHandle: 'notifyIn', type: 'smoothstep', style: { strokeDasharray: '6,3', stroke: '#fbbf24aa', strokeWidth: 1.2 } })
+        }
+      } else {
+        const id = nextId()
+        out.nodes.push({ id, type: 'handlerNode', position: { x: n.x + 340, y: n.y }, data: { label: n.name, missing: true } })
+        out.edges.push({ id: `e${n.source}-notify-${id}`, source: n.source, sourceHandle: 'notify', target: id, targetHandle: 'notifyIn', type: 'smoothstep', style: { strokeDasharray: '6,3', stroke: '#f87171aa', strokeWidth: 1.2 } })
+      }
+    }
+    globalY += 60
   })
 
-  return { nodes, edges, lineMap }
+  return { nodes: out.nodes, edges: out.edges }
 }

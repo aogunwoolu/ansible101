@@ -84,18 +84,15 @@ function resolveVarsFile(files, baseDir, ref) {
 }
 
 /**
- * Walk a task list, emitting var declarations for block/task vars, include_vars,
- * set_fact, register, dynamically-included role defaults/vars, and include/role
- * params. `emit` receives:
- *   { name, level, label, path, value?, hasValue, kind?, note?, stage }
- * `pm` (projectModel) is used to resolve include_role/import_role defaults+vars.
+ * Walk a task list and emit every variable it declares (block/task vars,
+ * include_vars, set_fact, register, include_role defaults/vars/params,
+ * include params). `emit` gets { name, level, label, path, value?, hasValue,
+ * kind?, stage }.
  *
- * `stageState` (optional) — { stageRef: {value}, stage } — mirrors
- * parseYamlToFlow.js's processTaskList: one stage per top-level task (depth
- * 0), everything nested (blocks/includes, depth > 0) inherits its
- * container's single stage. Pass undefined/null for unstaged scans (e.g.
- * handlers), which emit with `stage: null` (always visible regardless of
- * `stopAtStage` — see resolveHostVars).
+ * With `stageState` ({ stageRef, stage }), each top-level task takes the next
+ * stage number and nested tasks reuse their parent's, the same as
+ * parseYamlToFlow.js. Without it, everything emits with stage null, which
+ * is never filtered out.
  */
 function scanTasks(tasks, emit, path, files, pm, stageState = null, depth = 0) {
   if (!Array.isArray(tasks)) return
@@ -186,12 +183,8 @@ function playFlatRoles(play, pm) {
 }
 
 /**
- * Like playFlatRoles, but grouped by top-level `play.roles` entry with a
- * stage number per entry — Flow only ever shows one node per play.roles
- * entry (meta `dependencies:` aren't rendered separately), so a dependency
- * role's vars share its pulling entry's stage rather than getting their own.
- * `stageRef` is shared/advanced across the whole playbook (see
- * parseYamlToFlow.js's identically-ordered counter).
+ * Like playFlatRoles, grouped by `play.roles` entry with one stage number
+ * each. Flow draws one node per entry, so dependency roles share it.
  */
 function playRoleStages(play, pm, stageRef) {
   const entries = Array.isArray(play.roles) ? play.roles : []
@@ -272,10 +265,8 @@ export function collectReferencedVars(projectModel, activePlaybook) {
  *   projectModel, inventoryData:{groups,groupvars,hostvars}, inventoryPath,
  *   activePlaybook:{path,plays}, facts, runtimeMocks:{name:value},
  *   extraVarsLayers:[{label,path,vars}],  // applied in order, all win
- *   stopAtStage:number   // optional — only include role/task-derived vars up
- *                        // to this stage (see selectedNode.data.stage in
- *                        // parseYamlToFlow.js). Omit for full resolution
- *                        // (today's behavior, used by the Resolve tab).
+ *   stopAtStage:number   // optional: ignore task-set vars from later stages
+ *                        // (node.data.stage in parseYamlToFlow.js)
  * }
  * Returns { host, hostGroups, plays, vars:{ name:{ winner, stack:[{value,level,source}] } } }
  */
@@ -296,10 +287,8 @@ export function resolveHostVars(host, opts = {}) {
     .map(([g]) => g)
     .sort()
 
-  // allPlays (unfiltered, document order) drives the stage counter so it
-  // stays aligned with parseYamlToFlow.js's identical global counter, which
-  // has no notion of host filtering. `plays` (host-matching only) is what
-  // actually gets resolved/returned.
+  // Stage numbers come from every play (Flow draws them all); only the
+  // plays that target this host contribute variables.
   const allPlays = activePlaybook?.plays ?? []
   const plays = allPlays.filter((p) => playTargetsHost(p, host, groups))
   const pbDir = activePlaybook?.path ? dirname(activePlaybook.path) : ''
@@ -355,11 +344,9 @@ export function resolveHostVars(host, opts = {}) {
   // L22 extra vars (applied in order; later wins; all beat every other level)
   extraVarsLayers.forEach((layer, i) => pushObj(layer?.vars, 22, { label: layer?.label || `-e (${i + 1})`, path: layer?.path }))
 
-  // ── per-play, stage-ordered: roles → pre_tasks → tasks → post_tasks ──────
-  // Mirrors parseYamlToFlow.js's rendering order exactly so stage numbers
-  // line up with selectedNode.data.stage. The counter advances for every
-  // play in document order regardless of host match (matching Flow, which
-  // has no host filter); only matching plays actually push declarations.
+  // Per play, in Ansible's order: pre_tasks, roles, tasks, post_tasks. This
+  // must match parseYamlToFlow.js so stage numbers line up. The counter
+  // advances for every play, matching or not, because Flow draws them all.
   const stageRef = { value: 0 }
   const makeTaskEmit = (targets) => (d) => {
     if (!targets) return
@@ -367,30 +354,27 @@ export function resolveHostVars(host, opts = {}) {
     push(d.name, value, d.level, { label: d.label, path: d.path, runtime: !d.hasValue, note: d.note }, d.stage)
   }
 
-  // Play/role/task-level vars are static playbook content, not per-host
-  // inventory data — if not a single play in the playbook actually targets
-  // this host (e.g. the loaded inventory has no group matching any play's
-  // `hosts:` pattern), showing nothing is more confusing than useful. Fall
-  // back to treating every play as applicable in that case. But if at least
-  // one play DOES target this host, keep strict per-play matching — a
-  // multi-play playbook's unrelated plays shouldn't bleed vars into a host
-  // they don't apply to. `plays` (returned to the caller) stays accurate
-  // either way, for UI that needs to know the real match status.
+  // If no play targets this host at all, treat every play as applying:
+  // an empty table helps nobody. If at least one play does, only those
+  // plays contribute. `plays` in the result reports the real match either way.
   const anyPlayTargetsHost = plays.length > 0
   allPlays.forEach((play) => {
     const targets = anyPlayTargetsHost ? playTargetsHost(play, host, groups) : true
     const emit = makeTaskEmit(targets)
 
-    // L2 role defaults + L15 role vars + L20 role params (incl. dependency
-    // roles, attributed to the pulling entry's stage — Flow never renders
-    // meta dependencies as separate nodes).
+    scanTasks(play.pre_tasks, emit, activePlaybook?.path, files, projectModel, { stageRef })
+
+    // L2 role defaults, L15 role vars, L20 role params. Dependency roles
+    // share the stage of the entry that pulled them in.
     const roleStages = playRoleStages(play, projectModel, stageRef)
     roleStages.forEach(({ stage, items }) => {
       if (!targets) return
       for (const { name: nm, role, params } of items) {
+        // Roles listed under `roles:` are loaded when the play starts, so
+        // their defaults and vars are visible from the first pre_task on.
         if (role) {
-          pushObj(role.defaults, 2, { label: `role defaults: ${nm}`, path: `${role.base}/defaults/main.yml` }, stage)
-          pushObj(role.vars, 15, { label: `role vars: ${nm}`, path: `${role.base}/vars/main.yml` }, stage)
+          pushObj(role.defaults, 2, { label: `role defaults: ${nm}`, path: `${role.base}/defaults/main.yml` })
+          pushObj(role.vars, 15, { label: `role vars: ${nm}`, path: `${role.base}/vars/main.yml` })
         }
         if (params && Object.keys(params).length) pushObj(params, 20, { label: `role params: ${nm}`, path: activePlaybook?.path }, stage)
       }
@@ -403,8 +387,8 @@ export function resolveHostVars(host, opts = {}) {
     })
 
     if (targets) {
-      // L12 play vars, L13 vars_prompt, L14 vars_files — resolved before any
-      // task runs, so always available regardless of stage.
+      // L12 play vars, L13 vars_prompt, L14 vars_files exist before any task
+      // runs, so they are never stage-gated.
       pushObj(play.vars, 12, { label: 'play vars', path: activePlaybook?.path })
       const vp = play.vars_prompt
       if (Array.isArray(vp)) {
@@ -426,13 +410,10 @@ export function resolveHostVars(host, opts = {}) {
       }
     }
 
-    // L16-21 task-derived — pre_tasks, then tasks, then post_tasks (one
-    // stage per top-level entry, advancing the same counter as above).
-    for (const section of ['pre_tasks', 'tasks', 'post_tasks']) {
+    for (const section of ['tasks', 'post_tasks']) {
       scanTasks(play[section], emit, activePlaybook?.path, files, projectModel, { stageRef })
     }
-    // Handlers are notify-triggered side paths, not part of the main
-    // sequence — always fully included, never stage-gated.
+    // Handlers only run when notified, so they are never stage-gated.
     scanTasks(play.handlers, emit, activePlaybook?.path, files, projectModel, null)
   })
 

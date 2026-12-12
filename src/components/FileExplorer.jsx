@@ -1,12 +1,7 @@
 /**
- * FileExplorer.jsx — resizable, collapsible file sidebar with a nested folder tree.
- *
- * Folders are derived from file paths (and from `folders`, explicit empty
- * placeholders — see buildTree). Renaming a file or folder edits its full
- * relative path, so it can move between folders; renaming a folder rewrites
- * the shared path prefix of everything under it. Right-click (or the "+"
- * buttons) on a file, folder, the main row, or empty space opens the
- * relevant actions via the shared ContextMenu.
+ * Project file tree. Folders come from file paths plus `folders` (empty
+ * ones you created). Renaming edits the full path, so a file can move
+ * between folders. Right-click anything for its actions.
  */
 /* eslint-disable react/prop-types */
 /* eslint-disable jsx-a11y/no-static-element-interactions */
@@ -14,16 +9,14 @@
 import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ChevronDown, ChevronRight, Plus, Pencil, X, AlertTriangle,
+  ChevronLeft, ChevronRight, Plus, Pencil, X, AlertTriangle,
   Trash2, FilePlus, FolderPlus, Folder, FolderOpen, EyeOff,
 } from 'lucide-react'
 import { isValidRelativePath } from '../lib/filePaths'
 
 /* ─── helpers ──────────────────────────────────────────────── */
 
-// Folders that are rarely useful to browse in an Ansible project — dimmed
-// and (like everything else) collapsed by default rather than hidden, so
-// they don't visually compete with roles/group_vars/etc.
+// Dimmed so they don't compete with roles/, group_vars/ and so on.
 const LOW_VALUE_FOLDER_NAMES = new Set([
   'node_modules', '__pycache__', 'dist', 'build', 'venv', 'env',
 ])
@@ -35,41 +28,26 @@ function isLowValueFolder(name) {
 function describeMissingRef(item) {
   const from = item.sourceFile ? ` (in ${item.sourceFile})` : ''
   if (item.kind === 'role') {
-    return `Role used in play "${item.playLabel}"${from}. Ansible would look for it at roles/${item.roleName}/tasks/main.yml.`
+    return `Role ${item.roleName}${item.playLabel ? `, used in play "${item.playLabel}"` : ''}${from}. Ansible would look for its tasks here.`
   }
   if (item.kind === 'include_tasks' || item.kind === 'import_tasks') {
     return item.taskName
-      ? `Referenced via ${item.kind} in task "${item.taskName}"${from}.`
-      : `Referenced via ${item.kind}${from}.`
+      ? `Loaded by ${item.kind} in "${item.taskName}"${from}.`
+      : `Loaded by ${item.kind}${from}.`
   }
-  return 'Referenced by the playbook but not found in this project.'
+  if (item.kind === 'import_playbook') return `Imported by import_playbook${from}.`
+  return 'The playbook refers to this, but it isn\'t in the project.'
 }
 
+/** 'resolved' = drawn in the flow, 'unused' = YAML nothing includes, 'other' = not YAML. */
 function buildStatusMap(extraFiles, nodes) {
-  const resolvedLabels = new Set(
-    nodes.filter((n) => n.type === 'includeNode').map((n) => n.data?.label).filter(Boolean)
-  )
+  const drawn = new Set(nodes.filter((n) => n.type === 'includeNode' && n.data?.path).map((n) => n.data.path))
   const result = {}
   extraFiles.forEach((f) => {
-    // Non-YAML files have no Ansible relationship — mark as 'other' (neutral display)
-    if (!/\.(ya?ml)$/i.test(f.name)) { result[f.id] = 'other'; return }
-    if (resolvedLabels.has(f.name)) { result[f.id] = 'resolved'; return }
-    // Role tasks files can live under any directory's roles/ — not just the
-    // project root — since Ansible looks for roles/ next to the playbook
-    // that declares them (see parseYamlToFlow's role resolution).
-    const m = f.name.match(/(?:^|\/)roles\/(.+?)\/tasks\/main\.yml$/)
-    if (m && resolvedLabels.has(`role: ${m[1]}`)) { result[f.id] = 'resolved'; return }
-    result[f.id] = 'unused'
+    if (!/\.(ya?ml)$/i.test(f.name)) result[f.id] = 'other'
+    else result[f.id] = drawn.has(f.name) ? 'resolved' : 'unused'
   })
   return result
-}
-
-/** Same convention as parseYamlToFlow's role lookup: a role declared in a
- *  playbook under a subdirectory is expected at <that dir>/roles/<name>/…,
- *  not necessarily at the project root. */
-function roleFilePath(roleName, sourceFile) {
-  const dir = sourceFile?.includes('/') ? sourceFile.slice(0, sourceFile.lastIndexOf('/')) : ''
-  return dir ? `${dir}/roles/${roleName}/tasks/main.yml` : `roles/${roleName}/tasks/main.yml`
 }
 
 function buildMissingRefs(extraFiles, nodes) {
@@ -78,19 +56,9 @@ function buildMissingRefs(extraFiles, nodes) {
   const out = []
   nodes.forEach((n) => {
     if (n.type !== 'missingFileNode') return
-    // Jinja2-templated targets (e.g. `{{ ansible_os_family }}.yml`) depend on
-    // runtime facts and have no literal file to create — listing them as an
-    // actionable "missing file" just told users to make a file named
-    // "{{ ansible_os_family }}.yml", which is never correct.
-    if (n.data?.dynamic) return
-    // Cycle/depth-limited nodes mark a file that's already in the workspace
-    // (just not re-expanded inline here) — not actually missing.
-    if (n.data?.cycle || n.data?.depthLimited) return
-    const label = n.data?.label
-    if (!label) return
-    const filename = label.startsWith('role: ')
-      ? roleFilePath(label.slice(6), n.data?.sourceFile)
-      : label
+    const filename = n.data?.suggestedPath
+    if (!filename || n.data?.dynamic || n.data?.cycle || n.data?.depthLimited) return
+    const label = n.data.label
     if (seen.has(filename)) return
     seen.add(filename)
     if (!known.has(filename)) {
@@ -143,7 +111,7 @@ function subtreeHasMissing(node) {
   return false
 }
 
-const padFor = (depth) => ({ paddingLeft: depth * 11 + 8 })
+const padFor = (depth) => ({ paddingLeft: depth * 12 + 8 })
 
 const LS_OPEN_DIRS = 'ansible101:fileTreeOpenDirs'
 
@@ -184,7 +152,7 @@ function ContextMenu({ x, y, items, onClose }) {
         item.divider ? (
           <div key={`d${i}`} className="my-1 h-px bg-slate-800" />
         ) : item.header ? (
-          <div key={`h${i}`} className="px-3 py-1.5 text-[10px] font-mono text-slate-500 whitespace-normal leading-snug">
+          <div key={`h${i}`} className="px-3 py-1.5 text-[11px] font-mono text-slate-500 whitespace-normal leading-snug">
             {item.text}
           </div>
         ) : (
@@ -246,18 +214,18 @@ function MainRow({ name, active, onSwitch, onContextMenu, renaming, onRename, on
             if (e.key === 'Enter') commitRename()
             if (e.key === 'Escape') onCancelRename()
           }}
-          className={`flex-1 bg-slate-700 text-[10px] font-mono text-white px-1.5 py-px rounded outline-none ring-1 min-w-0
+          className={`flex-1 bg-slate-700 text-[11px] font-mono text-white px-1.5 py-px rounded outline-none ring-1 min-w-0
             ${renameError ? 'ring-red-500' : 'ring-cyan-500/40'}`}
         />
       ) : (
-        <span className={`text-[10px] font-mono flex-1 truncate font-medium ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
+        <span className={`text-[11px] font-mono flex-1 truncate font-medium ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
           {name}
         </span>
       )}
       {renaming && renameError ? (
-        <span className="text-red-400 text-[8px] font-mono shrink-0" title={renameError}>!</span>
+        <span className="text-red-400 text-[10px] font-mono shrink-0" title={renameError}>!</span>
       ) : (
-        <span className="text-[8px] font-mono text-slate-700 shrink-0">main</span>
+        <span className="text-[10px] text-slate-500 shrink-0" title="The file shown in the flow">main</span>
       )}
     </div>
   )
@@ -303,7 +271,7 @@ function FileRow({
       onDragEnd={() => onDrop?.(null, true)}
       onContextMenu={onContextMenu}
       style={padFor(depth)}
-      className={`group flex items-center gap-1 pr-1 h-[24px] border-l-[2px] cursor-pointer transition-colors
+      className={`group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] cursor-pointer transition-colors
         ${isDragOver ? 'border-l-cyan-400 bg-cyan-950/30' : borderColor}
         ${active && !isDragOver ? 'bg-slate-800/70' : !isDragOver ? 'hover:bg-slate-800/30' : ''}`}
       onClick={renaming ? undefined : onSwitch}
@@ -312,7 +280,7 @@ function FileRow({
         <input
           ref={inputRef}
           defaultValue={file.name}
-          className={`flex-1 bg-slate-700 text-[10px] font-mono text-white px-1.5 py-px rounded outline-none ring-1 min-w-0
+          className={`flex-1 bg-slate-700 text-[11px] font-mono text-white px-1.5 py-px rounded outline-none ring-1 min-w-0
             ${renameError ? 'ring-red-500' : 'ring-cyan-500/40'}`}
           onBlur={commitRename}
           onKeyDown={(e) => {
@@ -322,12 +290,12 @@ function FileRow({
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <span className={`flex-1 min-w-0 font-mono text-[10px] truncate ${textColor}`} title={file.name}>
+        <span className={`flex-1 min-w-0 font-mono text-[11px] truncate ${textColor}`} title={file.name}>
           {rel}
         </span>
       )}
       {renaming && renameError && (
-        <span className="text-red-400 text-[8px] font-mono shrink-0 px-1" title={renameError}>!</span>
+        <span className="text-red-400 text-[10px] font-mono shrink-0 px-1" title={renameError}>!</span>
       )}
       {!renaming && hasError && (
         <span className="w-1 h-1 rounded-full bg-red-500 shrink-0 mr-px" title="YAML error" />
@@ -335,10 +303,10 @@ function FileRow({
       {!renaming && (
         <span className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
           <button onClick={(e) => { e.stopPropagation(); onStartRename() }} className="p-px text-slate-600 hover:text-slate-300" title="Rename">
-            <Pencil size={8} />
+            <Pencil size={11} />
           </button>
           <button onClick={(e) => { e.stopPropagation(); onRemove() }} className="p-px text-slate-600 hover:text-red-400" title="Remove">
-            <X size={8} />
+            <X size={11} />
           </button>
         </span>
       )}
@@ -352,11 +320,11 @@ function MissingRow({ item, rel, depth = 0, onOpenMenu }) {
       onClick={onOpenMenu}
       onContextMenu={(e) => { e.preventDefault(); onOpenMenu(e) }}
       style={padFor(depth)}
-      className="group flex items-center gap-1 pr-1 h-[24px] border-l-[2px] border-l-orange-700/40 hover:bg-orange-950/10 transition-colors cursor-pointer"
+      className="group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] border-l-orange-700/40 hover:bg-orange-950/10 transition-colors cursor-pointer"
       title="Click for details and options"
     >
-      <AlertTriangle size={9} className="text-orange-700/60 shrink-0" />
-      <span className="flex-1 min-w-0 font-mono text-[10px] truncate text-orange-700/60">
+      <AlertTriangle size={11} className="text-orange-400/80 shrink-0" />
+      <span className="flex-1 min-w-0 font-mono text-[11px] truncate text-orange-400/80">
         {rel}
       </span>
     </div>
@@ -387,18 +355,18 @@ function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, d
       onClick={renaming ? undefined : onToggle}
       onContextMenu={onContextMenu}
       style={padFor(depth)}
-      className="w-full flex items-center gap-1 pr-1 h-[22px] group hover:bg-slate-800/30 transition-colors cursor-pointer"
+      className="w-full flex items-center gap-1 pr-1 h-[26px] group hover:bg-slate-800/30 transition-colors cursor-pointer"
     >
       <span
-        className="text-[8px] font-mono text-slate-600 transition-transform duration-100 shrink-0 leading-none select-none"
+        className="text-[10px] font-mono text-slate-600 transition-transform duration-100 shrink-0 leading-none select-none"
         style={{ display: 'inline-block', transform: open ? 'rotate(0deg)' : 'rotate(-90deg)' }}
       >
         ▾
       </span>
       {open ? (
-        <FolderOpen size={10} className={`shrink-0 ${lowValue ? 'text-slate-700' : 'text-blue-500/70'}`} />
+        <FolderOpen size={10} className={`shrink-0 ${lowValue ? 'text-slate-600' : 'text-blue-400/80'}`} />
       ) : (
-        <Folder size={10} className={`shrink-0 ${lowValue ? 'text-slate-700' : 'text-blue-500/70'}`} />
+        <Folder size={10} className={`shrink-0 ${lowValue ? 'text-slate-600' : 'text-blue-400/80'}`} />
       )}
       {renaming ? (
         <input
@@ -410,18 +378,18 @@ function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, d
             if (e.key === 'Enter') commitRename()
             if (e.key === 'Escape') onCancelRename()
           }}
-          className={`flex-1 bg-slate-700 text-[9px] font-mono text-white px-1 py-px rounded outline-none ring-1 min-w-0
+          className={`flex-1 bg-slate-700 text-[11px] font-mono text-white px-1 py-px rounded outline-none ring-1 min-w-0
             ${renameError ? 'ring-red-500' : 'ring-cyan-500/40'}`}
         />
       ) : (
-        <span className={`text-[9px] font-mono truncate transition-colors flex-1 text-left
-          ${lowValue ? 'text-slate-700 group-hover:text-slate-600' : 'text-slate-300 font-medium group-hover:text-slate-200'}`}
+        <span className={`text-[11px] font-mono truncate transition-colors flex-1 text-left
+          ${lowValue ? 'text-slate-500 group-hover:text-slate-400' : 'text-slate-300 font-medium group-hover:text-slate-200'}`}
         >
           {name}/
         </span>
       )}
       {!renaming && hasMissing && <span className="shrink-0 w-1 h-1 rounded-full bg-orange-600/70" />}
-      {renaming && renameError && <span className="text-red-400 text-[8px] font-mono shrink-0 px-1" title={renameError}>!</span>}
+      {renaming && renameError && <span className="text-red-400 text-[10px] font-mono shrink-0 px-1" title={renameError}>!</span>}
     </div>
   )
 }
@@ -544,7 +512,7 @@ export default function FileExplorer({
   isMobile = false,
 }) {
   const [collapsed, setCollapsed] = useState(false)
-  const [width, setWidth] = useState(140)
+  const [width, setWidth] = useState(200)
   // Which folders are expanded — persisted so it survives reloads/tab
   // switches instead of resetting every time the explorer remounts.
   const [openDirs, setOpenDirs] = useState(() => {
@@ -665,13 +633,13 @@ export default function FileExplorer({
     return (
       <div className="border-b border-slate-800 bg-slate-950 shrink-0">
         <div className="flex items-center gap-2 px-3 py-2">
-          <span className="text-[9px] font-mono uppercase tracking-[0.14em] text-slate-600 flex-1">files</span>
+          <span className="text-[11px] text-slate-400 flex-1">Files</span>
           {missingRefs.length > 0 && (
-            <span className="flex items-center gap-1 text-[9px] font-mono text-orange-700/80">
-              <AlertTriangle size={9} />{missingRefs.length}
+            <span className="flex items-center gap-1 text-[11px] text-orange-400" title="Missing files">
+              <AlertTriangle size={11} />{missingRefs.length}
             </span>
           )}
-          <button onClick={onAdd} title="New file" className="p-1 text-slate-600 hover:text-cyan-400 transition-colors shrink-0">
+          <button onClick={() => onAdd()} title="New file" className="p-1 text-slate-500 hover:text-cyan-400 shrink-0">
             <Plus size={12} />
           </button>
         </div>
@@ -686,7 +654,7 @@ export default function FileExplorer({
                 <button
                   key={file.id}
                   onClick={() => onSwitch(file.id)}
-                  className={`rounded-full border px-3 py-1.5 text-[10px] font-mono transition-all ${
+                  className={`rounded-full border px-3 py-1.5 text-[11px] font-mono transition-all ${
                     activeId === file.id
                       ? 'border-cyan-500 bg-cyan-950/50 text-cyan-300'
                       : hasError
@@ -706,7 +674,7 @@ export default function FileExplorer({
               <button
                 key={item.filename}
                 onClick={() => onAddNamed(item.filename)}
-                className="rounded-full border border-orange-800/60 bg-orange-950/20 px-3 py-1.5 text-[10px] font-mono text-orange-400 transition-all"
+                className="rounded-full border border-orange-800/60 bg-orange-950/20 px-3 py-1.5 text-[11px] font-mono text-orange-400 transition-all"
               >
                 + {item.filename}
               </button>
@@ -723,7 +691,7 @@ export default function FileExplorer({
       <div className="flex flex-col items-center border-r border-slate-800 bg-slate-950 select-none shrink-0 w-5">
         <button
           onClick={() => setCollapsed(false)}
-          title="Expand"
+          title="Show file list"
           className="flex flex-col items-center w-full pt-2 gap-1.5 group flex-1"
         >
           <ChevronRight size={10} className="text-slate-600 group-hover:text-cyan-500 transition-colors" />
@@ -750,29 +718,29 @@ export default function FileExplorer({
 
       {/* Header */}
       <div className="flex items-center h-[26px] px-2 shrink-0 gap-0.5">
-        <span className="text-[8px] font-mono uppercase tracking-[0.14em] text-slate-600 flex-1">files</span>
+        <span className="text-[11px] text-slate-400 flex-1">Files</span>
         {missingRefs.length > 0 && (
-          <span className="flex items-center gap-px text-[8px] font-mono text-orange-700/80">
-            <AlertTriangle size={7} />{missingRefs.length}
+          <span className="flex items-center gap-0.5 text-[11px] text-orange-400 mr-1" title={`${missingRefs.length} missing file${missingRefs.length === 1 ? '' : 's'}`}>
+            <AlertTriangle size={11} />{missingRefs.length}
           </span>
         )}
         {ignoredMissing.length > 0 && (
           <button
             onClick={() => onUnignoreAllMissing?.()}
-            title="Show ignored missing references again"
-            className="flex items-center gap-px text-[8px] font-mono text-slate-600 hover:text-slate-400 transition-colors shrink-0"
+            title="Show ignored missing files again"
+            className="flex items-center gap-0.5 text-[11px] text-slate-500 hover:text-slate-300 shrink-0 mr-1"
           >
-            <EyeOff size={7} />{ignoredMissing.length}
+            <EyeOff size={11} />{ignoredMissing.length}
           </button>
         )}
-        <button onClick={() => onAddFolder()} title="New folder" className="p-0.5 text-slate-600 hover:text-cyan-400 transition-colors shrink-0">
-          <FolderPlus size={10} />
+        <button onClick={() => onAddFolder()} title="New folder" className="p-1 text-slate-500 hover:text-cyan-400 shrink-0">
+          <FolderPlus size={13} />
         </button>
-        <button onClick={() => onAdd()} title="New file" className="p-0.5 text-slate-600 hover:text-cyan-400 transition-colors shrink-0">
-          <Plus size={10} />
+        <button onClick={() => onAdd()} title="New file" className="p-1 text-slate-500 hover:text-cyan-400 shrink-0">
+          <Plus size={13} />
         </button>
-        <button onClick={() => setCollapsed(true)} title="Collapse" className="p-0.5 text-slate-700 hover:text-slate-400 transition-colors shrink-0">
-          <ChevronDown size={10} />
+        <button onClick={() => setCollapsed(true)} title="Hide file list" className="p-1 text-slate-500 hover:text-slate-300 shrink-0">
+          <ChevronLeft size={13} />
         </button>
       </div>
 
@@ -796,15 +764,15 @@ export default function FileExplorer({
         <div className="flex items-center gap-2 mt-1">
           <button
             onClick={() => onAdd()}
-            className="flex-1 flex items-center gap-1 px-2 h-[20px] text-[8px] font-mono text-slate-700 hover:text-slate-500 transition-colors"
+            className="flex-1 flex items-center gap-1 px-2 h-[24px] text-[10px] font-mono text-slate-500 hover:text-slate-300 transition-colors"
           >
-            <Plus size={7} /><span>new file</span>
+            <Plus size={10} /><span>new file</span>
           </button>
           <button
             onClick={() => onAddFolder()}
-            className="flex items-center gap-1 px-2 h-[20px] text-[8px] font-mono text-slate-700 hover:text-slate-500 transition-colors"
+            className="flex items-center gap-1 px-2 h-[24px] text-[10px] font-mono text-slate-500 hover:text-slate-300 transition-colors"
           >
-            <FolderPlus size={7} /><span>new folder</span>
+            <FolderPlus size={10} /><span>new folder</span>
           </button>
         </div>
       </div>

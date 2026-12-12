@@ -1,12 +1,5 @@
-/**
- * InventoryLab.jsx
- * Full-page sandbox for building an Ansible inventory and testing
- * --limit patterns against it.
- *
- * Layout:
- *   Left  — Inventory builder (groups + hosts, visual editor + import)
- *   Right — Limit tester (pattern input + per-group result breakdown)
- */
+/* eslint-disable react/prop-types */
+/** Build or import an inventory on the left, test --limit patterns on the right. */
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -39,7 +32,7 @@ function ImportModal({ parsed, format, onConfirm, onCancel }) {
         className="rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4 animate-scale-in">
         <div className="flex items-center gap-2">
           <FileInput size={16} className="text-emerald-400" />
-          <span className="text-emerald-400 font-mono font-semibold text-sm uppercase tracking-widest">Import Inventory</span>
+          <span className="text-emerald-400 font-mono font-semibold text-sm ">Import inventory</span>
         </div>
         <p className="text-slate-300 text-xs leading-relaxed">
           Detected <span className="text-amber-300 font-mono">{format.toUpperCase()}</span> inventory with{' '}
@@ -115,7 +108,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
         {!isAll && (
           <button
             onClick={() => onRemoveGroup(groupName)}
-            className="text-slate-700 hover:text-red-400 transition-colors ml-1 p-1"
+            className="text-slate-500 hover:text-red-400 transition-colors ml-1 p-1"
             title="Remove group"
           >
             <Trash2 size={11} />
@@ -128,7 +121,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
           {/* Host pills */}
           <div className="flex flex-wrap gap-1.5 mb-2">
             {hosts.length === 0 && (
-              <span className="text-slate-700 text-[10px] font-mono italic">no hosts</span>
+              <span className="text-slate-500 text-[10px] font-mono italic">no hosts</span>
             )}
             {hosts.map((h) => (
               <HostPill
@@ -150,7 +143,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
               list={`hosts-datalist-${groupName}`}
               className="flex-1 bg-slate-950 border border-slate-700 focus:border-emerald-600
                 rounded px-2 py-0.5 text-[10px] font-mono text-slate-200
-                outline-none transition-colors placeholder:text-slate-700 min-w-0"
+                outline-none transition-colors placeholder:text-slate-600 min-w-0"
             />
             <datalist id={`hosts-datalist-${groupName}`}>
               {allHosts.filter((h) => !hosts.includes(h)).map((h) => (
@@ -197,11 +190,11 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
     }))
   }, [onInventoryChange])
 
+  // Removing a host from `all` removes it from the inventory entirely.
   const handleRemoveHost = useCallback((group, host) => {
-    onInventoryChange((prev) => ({
-      ...prev,
-      [group]: prev[group].filter((h) => h !== host),
-    }))
+    onInventoryChange((prev) => (group === 'all'
+      ? Object.fromEntries(Object.entries(prev).map(([g, hosts]) => [g, hosts.filter((h) => h !== host)]))
+      : { ...prev, [group]: prev[group].filter((h) => h !== host) }))
   }, [onInventoryChange])
 
   const handleRemoveGroup = useCallback((group) => {
@@ -317,7 +310,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
         {/* Section header */}
         <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-2 shrink-0">
           <Server size={14} className="text-emerald-400" />
-          <span className="text-emerald-400 text-xs font-mono font-semibold uppercase tracking-widest flex-1">
+          <span className="text-emerald-400 text-xs font-mono font-semibold flex-1">
             Inventory
           </span>
           <span className="text-slate-600 text-[10px] font-mono">{allHosts.length} host{allHosts.length !== 1 ? 's' : ''}</span>
@@ -379,7 +372,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <span className="text-slate-600 text-[10px] font-mono flex flex-wrap items-center gap-1.5">
-              Then <ClipboardPaste size={10} /> paste · <Upload size={10} /> drag &amp; drop · or click Import — supports JSON, INI &amp; YAML
+              Then paste it here, drop the file on this panel, or click Import. JSON, INI and YAML all work.
             </span>
             {importError && (
               <span className="flex items-center gap-1 text-red-400 text-[10px] font-mono sm:ml-auto">
@@ -415,7 +408,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               placeholder="new group name…"
               className="flex-1 bg-slate-900 border border-slate-800 focus:border-emerald-700
                 rounded px-2 py-1 text-[10px] font-mono text-slate-300
-                outline-none transition-colors placeholder:text-slate-700"
+                outline-none transition-colors placeholder:text-slate-600"
             />
             <button
               onClick={handleAddGroup}
@@ -483,9 +476,9 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
       <div className="flex-1 overflow-y-auto">
         {/* Group membership */}
         <div className="px-4 py-3 border-b border-slate-800/60">
-          <p className="text-[9px] font-mono text-slate-500 uppercase tracking-widest mb-2">Member of</p>
+          <p className="text-[11px] text-slate-400 mb-2">Member of</p>
           {groups.length === 0 ? (
-            <span className="text-slate-700 text-[10px] font-mono italic">no groups</span>
+            <span className="text-slate-500 text-[10px] font-mono italic">no groups</span>
           ) : (
             <div className="flex flex-wrap gap-1">
               {groups.map((g) => (
@@ -508,16 +501,16 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
 
         {/* Host variables */}
         <div className="px-4 py-3">
-          <p className="text-[9px] font-mono text-slate-500 uppercase tracking-widest mb-3">Host Variables</p>
+          <p className="text-[11px] text-slate-400 mb-3">Host variables</p>
           {entries.length === 0 ? (
             <p className="text-slate-600 text-[11px] font-mono leading-relaxed">
-              No variables — import a JSON inventory to see <code className="text-slate-500">_meta.hostvars</code>.
+              No variables. Import an inventory that has host vars, such as the JSON from ansible-inventory --list, to see <code className="text-slate-500">_meta.hostvars</code>.
             </p>
           ) : (
             <div className="flex flex-col gap-2.5">
               {entries.map(([k, v]) => (
                 <div key={k}>
-                  <p className="text-[9px] font-mono text-slate-500 uppercase tracking-widest mb-0.5">{k}</p>
+                  <p className="text-[11px] font-mono text-slate-400 mb-0.5">{k}</p>
                   <div className="bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 flex items-center gap-2 group">
                     <span className="text-[11px] font-mono text-cyan-300 break-all flex-1">{String(v)}</span>
                     <button
@@ -574,7 +567,7 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
   const allGroups = useMemo(() => Object.keys(inventory).sort(), [inventory])
   const allHosts  = useMemo(() => [...new Set(Object.values(inventory).flat())].sort(), [inventory])
 
-  // Token currently being typed — text after the last operator char
+  // The part after the last operator is what the user is typing now.
   const currentToken = useMemo(() => {
     const m = value.match(/(?:^|[:|!&,])([^:|!&,]*)$/)
     return m ? m[1] : ''
@@ -620,7 +613,7 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
         placeholder="e.g. web:&production  or  web-0*  or  all:!staging"
         className="w-full bg-slate-900 border border-slate-700 focus:border-amber-600
           rounded px-3 py-1.5 text-[12px] font-mono text-slate-200
-          outline-none transition-colors placeholder:text-slate-700"
+          outline-none transition-colors placeholder:text-slate-600"
       />
       {showSugg && suggestions.length > 0 && (
         <div className="absolute top-full left-0 right-0 z-30 mt-1 rounded border border-slate-700 bg-slate-900 shadow-xl overflow-hidden animate-slide-down">
@@ -653,7 +646,7 @@ function MatchedHostBadge({ name, matched, hasHostvars, onClick, style }) {
       onClick={onClick}
       style={style}
       title={hasHostvars ? 'Click to view host attributes' : name}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border transition-all animate-pop-in
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono border transition-colors
         min-h-[34px] sm:min-h-0
         ${matched
           ? 'bg-emerald-950 border-emerald-700 text-emerald-300 hover:border-emerald-500 hover:bg-emerald-900'
@@ -714,16 +707,15 @@ function GroupResultCard({ groupName, groupHosts, matchedSet, limit, hostvars, o
       </div>
       <div className="flex flex-wrap gap-1.5">
         {groupHosts.length === 0 && (
-          <span className="text-slate-700 text-[10px] italic">empty</span>
+          <span className="text-slate-500 text-[10px] italic">empty</span>
         )}
-        {groupHosts.map((h, idx) => (
+        {groupHosts.map((h) => (
           <MatchedHostBadge
             key={h}
             name={h}
             matched={!hasLimit || matchedSet.has(h)}
             hasHostvars={!!(hostvars?.[h] && Object.keys(hostvars[h]).length > 0)}
             onClick={() => onHostClick?.(h)}
-            style={{ animationDelay: `${idx * 18}ms` }}
           />
         ))}
       </div>
@@ -753,8 +745,8 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
       {/* Section header */}
       <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-2 shrink-0">
         <Filter size={14} className="text-amber-400" />
-        <span className="text-amber-400 text-xs font-mono font-semibold uppercase tracking-widest flex-1">
-          --limit Tester
+        <span className="text-amber-400 text-xs font-mono font-semibold flex-1">
+          --limit tester
         </span>
         {matchedSet && (
           <span className={`text-[10px] font-mono ${totalMatched === 0 ? 'text-red-400' : 'text-emerald-400'}`}>
@@ -766,8 +758,8 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
       <div className="flex-1 overflow-y-auto p-4">
         {/* Pattern input */}
         <div className="mb-4">
-          <label className="block text-[10px] font-mono text-slate-500 uppercase tracking-wider mb-1.5">
-            Limit Pattern
+          <label className="block text-[11px] text-slate-400 mb-1.5">
+            Pattern
           </label>
           <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
             <code className="text-slate-600 text-[11px] font-mono shrink-0">--limit</code>
@@ -791,19 +783,19 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
           {matchedSet && totalMatched === 0 && (
             <div className="mt-2 flex items-center gap-1.5 text-red-400 text-[11px] font-mono">
               <AlertTriangle size={11} />
-              No hosts match this pattern — the play would be skipped entirely.
+              No hosts match. Ansible would skip the play with "no hosts matched".
             </div>
           )}
         </div>
 
-        {/* Examples + Syntax reference — collapsible */}
+        
         <div className="mb-4 rounded border border-slate-800 overflow-hidden">
           <button
             onClick={() => setShowRef((v) => !v)}
             className="w-full flex items-center gap-2 px-3 py-2 bg-slate-900 hover:bg-slate-800 transition-colors text-left"
           >
             <ChevronRight size={12} className={`text-slate-500 transition-transform ${showRef ? 'rotate-90' : ''}`} />
-            <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">Examples &amp; Pattern Syntax</span>
+            <span className="text-[11px] text-slate-300">Pattern examples</span>
           </button>
 
           {showRef && (
@@ -821,17 +813,17 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
                       }`}
                   >
                     <span>{pattern}</span>
-                    <span className="text-slate-600 text-[9px]">{desc}</span>
+                    <span className="text-slate-500 text-[10px]">{desc}</span>
                   </button>
                 ))}
               </div>
 
               {/* Syntax reference */}
               <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[10px] font-mono border-t border-slate-800 pt-2">
-                <code className="text-amber-300">group1:group2</code><span className="text-slate-400">union — hosts in either group</span>
-                <code className="text-amber-300">group1:&amp;group2</code><span className="text-slate-400">intersection — hosts in both groups</span>
-                <code className="text-amber-300">group1:!group2</code><span className="text-slate-400">difference — in group1 but not group2</span>
-                <code className="text-amber-300">web-0*</code><span className="text-slate-400">wildcard — fnmatch-style glob</span>
+                <code className="text-amber-300">group1:group2</code><span className="text-slate-400">in either group</span>
+                <code className="text-amber-300">group1:&amp;group2</code><span className="text-slate-400">in both groups</span>
+                <code className="text-amber-300">group1:!group2</code><span className="text-slate-400">in group1 but not group2</span>
+                <code className="text-amber-300">web-0*</code><span className="text-slate-400">wildcard match on host names</span>
                 <code className="text-amber-300">all</code><span className="text-slate-400">every host in the inventory</span>
                 <code className="text-amber-300">host1,host2</code><span className="text-slate-400">comma-separated explicit hosts</span>
               </div>
@@ -841,7 +833,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
 
         {/* Per-group breakdown */}
         <div data-tour="limit-results">
-        <div className="text-[10px] font-mono text-slate-600 uppercase tracking-wider mb-2">
+        <div className="text-[11px] text-slate-400 mb-2">
           Groups
         </div>
         {groupOrder.map((group) => (
@@ -889,9 +881,12 @@ export default function InventoryLab({ initialShareState = null, onShareStateCha
   const [hostvars, setHostvarsRaw]   = useState(() => initialShareState?.hostvars ?? loadHostvars())
   const [selectedHost, setSelectedHost] = useState(null)
   const [limit, setLimit] = useState(() => initialShareState?.limit ?? '')
+  const lastEmitted = useRef(null)
 
+  // Only reload when the state comes from outside (a shared link or a
+  // dropped inventory), not when it's our own update echoing back.
   useEffect(() => {
-    if (!initialShareState) return
+    if (!initialShareState || initialShareState === lastEmitted.current) return
     setInventoryRaw(initialShareState.inventory ?? DEFAULT_INVENTORY)
     setHostvarsRaw(initialShareState.hostvars ?? {})
     setLimit(initialShareState.limit ?? '')
@@ -925,12 +920,14 @@ export default function InventoryLab({ initialShareState = null, onShareStateCha
   }, [])
 
   useEffect(() => {
-    onShareStateChange?.({ inventory, hostvars, limit })
+    const next = { inventory, hostvars, limit }
+    lastEmitted.current = next
+    onShareStateChange?.(next)
   }, [inventory, hostvars, limit, onShareStateChange])
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden animate-fade-up">
-      {/* Left — inventory builder */}
+    <div className="flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+      
       <div data-tour="inventory-editor" className="w-full h-[50vh] shrink-0 border-b border-slate-800 overflow-hidden flex flex-col relative md:h-auto md:w-[40%] md:min-w-[280px] md:border-b-0 md:border-r">
         <InventoryEditor
           inventory={inventory}
@@ -941,7 +938,7 @@ export default function InventoryLab({ initialShareState = null, onShareStateCha
         />
       </div>
 
-      {/* Middle — limit tester */}
+      
       <div className="flex-1 h-[45vh] shrink-0 overflow-hidden flex flex-col min-w-0 md:h-auto md:min-h-0">
         <LimitTester
           inventory={inventory}
@@ -953,7 +950,7 @@ export default function InventoryLab({ initialShareState = null, onShareStateCha
         />
       </div>
 
-      {/* Right — host detail sidebar (slides in when a host is selected) */}
+      
       {selectedHost && (
         <HostDetailSidebar
           host={selectedHost}

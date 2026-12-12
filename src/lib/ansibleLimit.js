@@ -20,18 +20,18 @@
 function expandTerm(term, inventory, allHosts) {
   const t = term.trim()
   if (!t || t === 'all' || t === '*') return new Set(allHosts)
-  // Group match
   if (inventory[t]) return new Set(inventory[t])
-  // Wildcard
-  if (t.includes('*') || t.includes('?') || t.includes('[')) {
-    const re = new RegExp(
-      '^' +
-      t.replace(/[.+^${}()|\\]/g, '\\$&')
-       .replace(/\*/g, '.*')
-       .replace(/\?/g, '.') +
-      '$'
-    )
-    return new Set(allHosts.filter((h) => re.test(h)))
+  // `~regex` and wildcards match group names as well as host names.
+  let re = null
+  if (t.startsWith('~')) {
+    try { re = new RegExp(t.slice(1)) } catch { return new Set() }
+  } else if (/[*?]/.test(t)) {
+    re = new RegExp(`^${t.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`)
+  }
+  if (re) {
+    const out = new Set(allHosts.filter((h) => re.test(h)))
+    for (const [g, hosts] of Object.entries(inventory)) if (re.test(g)) hosts.forEach((h) => out.add(h))
+    return out
   }
   // Exact hostname
   if (allHosts.includes(t)) return new Set([t])

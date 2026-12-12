@@ -1,6 +1,6 @@
 /**
- * useFileDrop.js
- * Returns { isDragging, dropProps } — attach dropProps to any container div.
+ * useFileDrop returns { isDragging, isProcessing, error, dropProps }.
+ * Spread dropProps onto any element to make it a drop target.
  *
  * Preserves full relative paths so an entire Ansible project (group_vars/,
  * host_vars/, roles/<r>/defaults/main.yml, collections/…) can be dropped and
@@ -14,17 +14,12 @@
  * "myproject/group_vars/all.yml" becomes "group_vars/all.yml".
  */
 import { useState, useCallback } from 'react'
-import { ZipReader, BlobReader, TextWriter } from '@zip.js/zip.js'
 
-// Extensions we treat as binary and skip. Ansible repos commonly vendor
-// offline-install artifacts (rpm/deb/iso/sqlite/...) in roles/*/files/ —
-// those are exactly the multi-hundred-MB blobs that make "big repo" zips
-// look broken when decoded as UTF-8 text, so they need to be on this list too.
+// Skipped as binary. Includes the install media (rpm, deb, iso…) that
+// repos often keep under roles/*/files/.
 const BINARY_EXT = /\.(png|jpe?g|gif|bmp|ico|webp|svg|pdf|exe|bin|zip|tar|gz|tgz|bz2|xz|zst|lz4|rar|7z|mp[34]|wav|avi|mov|mkv|ttf|woff2?|eot|otf|so|dylib|dll|class|pyc|rpm|deb|jar|war|ear|whl|iso|img|vmdk|vdi|qcow2?|ova|sqlite3?|db|msi|pkg|dmg|appimage|snap)$/i
 
-// Anything bigger than this isn't realistic Ansible source (YAML/INI/Jinja2) —
-// treat it as an opaque artifact instead of decoding it as text, which is what
-// was hanging/crashing the tab on large vendored repos.
+// Bigger than any real YAML/INI/template; decoding these as text hangs the tab.
 const MAX_TEXT_FILE_BYTES = 5 * 1024 * 1024
 
 function isBinary(name) { return BINARY_EXT.test(name) }
@@ -85,26 +80,18 @@ function readEntry(entry, prefix = '') {
   })
 }
 
+// zip.js rather than JSZip: JSZip misreads zip64 archives over 4GB, which
+// repos that vendor install media can reach. Loaded only when a zip is opened.
 export async function readZip(file) {
+  const { ZipReader, BlobReader, TextWriter } = await import('@zip.js/zip.js')
   const out = []
-  // zip.js (not jszip) — jszip's zip64 offset parsing breaks once a zip's
-  // payload crosses 4GB (common for Ansible repos vendoring offline-install
-  // artifacts), silently landing reads in the wrong place and throwing
-  // "Corrupted zip" even on perfectly valid archives.
   const reader = new ZipReader(new BlobReader(file))
   try {
-    const entries = await reader.getEntries()
-    for (const entry of entries) {
-      if (entry.directory || isBinary(entry.filename) || isJunk(entry.filename)) continue
+    for (const entry of await reader.getEntries()) {
+      if (entry.directory || !entry.filename || isBinary(entry.filename) || isJunk(entry.filename)) continue
       if (isTooLarge(entry.uncompressedSize)) continue
-      const content = await entry.getData(new TextWriter())
-      if (entry.filename) out.push({ name: entry.filename, content }) // keep full path
+      out.push({ name: entry.filename, content: await entry.getData(new TextWriter()) })
     }
-  } catch (err) {
-    // Surface the failure so callers can tell "empty zip" apart from
-    // "extraction blew up" — large/corrupt archives were previously silent.
-    console.error('readZip failed:', err)
-    throw err
   } finally {
     await reader.close()
   }
@@ -187,7 +174,7 @@ export function useFileDrop(onFiles) {
     try {
       const results = await readDataTransferFiles(e.dataTransfer)
       if (results.length > 0) onFiles(results)
-      else setError('No readable files found — check the archive isn\'t corrupt or empty.')
+      else setError('No text files found in that drop.')
     } catch (err) {
       setError(`Couldn't read that drop: ${err.message || err}`)
     } finally {
@@ -201,6 +188,16 @@ export function useFileDrop(onFiles) {
     error,
     dropProps: { onDragOver, onDragLeave, onDrop },
   }
+}
+
+/** Read plain picked files (zips are unpacked). */
+export async function readFileList(fileList) {
+  const out = []
+  for (const f of Array.from(fileList || [])) {
+    if (f.name.toLowerCase().endsWith('.zip')) out.push(...await readZip(f))
+    else if (!isBinary(f.name) && !isJunk(f.name) && !isTooLarge(f.size)) out.push({ name: f.name, content: await f.text() })
+  }
+  return stripCommonRoot(out)
 }
 
 /**

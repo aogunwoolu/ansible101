@@ -31,7 +31,7 @@ export const SAMPLE_YAML = `---
 
     - name: Create app directories
       file:
-        path: /var/www/app
+        path: "{{ item }}"
         state: directory
         owner: "{{ app_user }}"
         mode: '0755'
@@ -53,11 +53,7 @@ export const SAMPLE_YAML = `---
         state: restarted
 `
 
-// A single task for the Snippet "Quick Card" decoder. Showcases a module with
-// arguments, a Jinja2-templated value, a condition, a handler notification, and
-// a registered result.
-export const SAMPLE_SNIPPET = `# Paste a single Ansible task here to decode it.
-- name: Ensure nginx is installed and running
+export const SAMPLE_SNIPPET = `- name: Ensure nginx is installed and running
   apt:
     name: "{{ web_package | default('nginx') }}"
     state: present
