@@ -32,10 +32,14 @@ const TASK_KEYWORDS = new Set([
   'remote_user', 'port', 'debugger', 'rescue', 'always', 'block',
 ])
 
+// Only ansible.builtin/ansible.legacy names mean the same as the short name;
+// acme.ops.copy is a different module from copy.
+const isBuiltinFqcn = (key) => /^ansible\.(builtin|legacy)\.[\w]+$/.test(key)
+
 function normaliseFqcn(task) {
   const aliases = {}
   for (const key of Object.keys(task)) {
-    if (key.split('.').length < 3) continue
+    if (!isBuiltinFqcn(key)) continue
     const short = key.slice(key.lastIndexOf('.') + 1)
     if (short && !(short in task) && !(short in aliases)) aliases[short] = task[key]
   }
@@ -48,9 +52,12 @@ export function getModuleName(task) {
   const t = normaliseFqcn(task)
   const known = KNOWN_MODULES.find((k) => t[k] !== undefined)
   if (known) return known
-  if (t.action) return String(typeof t.action === 'string' ? t.action.split(/\s+/)[0] : t.action.module ?? 'action').split('.').pop()
+  // Builtins are shown by their short name; collection and custom modules keep
+  // their full name, so community.general.timezone isn't mistaken for a builtin.
+  const shorten = (k) => (isBuiltinFqcn(k) ? k.split('.').pop() : k)
+  if (t.action) return shorten(String(typeof t.action === 'string' ? t.action.split(/\s+/)[0] : t.action.module ?? 'action'))
   const key = Object.keys(task).find((k) => !TASK_KEYWORDS.has(k) && !k.startsWith('with_'))
-  return key ? key.split('.').pop() : null
+  return key ? shorten(key) : null
 }
 
 /** The key the module is written under in the YAML (may be an FQCN). */

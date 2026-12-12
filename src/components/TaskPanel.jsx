@@ -5,7 +5,7 @@ import {
   Layers3, FileQuestion, CornerDownRight, MapPin,
 } from 'lucide-react'
 import jsyaml from 'js-yaml'
-import { generateExplanation, generatePlaySummary } from '../lib/humanSpeak'
+import { generateExplanation, generatePlaySummary, moduleOrigin } from '../lib/humanSpeak'
 import { resolveHostVars, LEVEL_LABEL } from '../lib/precedence'
 import { renderJinja2, displayValue } from '../lib/jinja2Engine'
 import { countTasks } from '../lib/runModel'
@@ -210,6 +210,7 @@ export default function TaskPanel({
           onToggleGroup={onToggleGroup}
           collapsed={collapsed}
           host={host}
+          files={projectModel?.files}
         />
       </div>
     </div>
@@ -269,7 +270,7 @@ function Outcome({ item, statusByKey, logHosts }) {
   )
 }
 
-function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host }) {
+function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host, files }) {
   if (item.kind === 'play') {
     const { stats, summary } = generatePlaySummary(item.play, item)
     return (
@@ -303,7 +304,7 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
 
   if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} />
 
-  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} />
+  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} />
 }
 
 function Condition({ item }) {
@@ -320,10 +321,10 @@ function Condition({ item }) {
   )
 }
 
-function TaskBody({ item, model, stageRes, full, onSelect, onJump }) {
+function TaskBody({ item, model, stageRes, full, onSelect, onJump, files }) {
   const [showYaml, setShowYaml] = useState(false)
   const task = item.task
-  const { text, warning, docUrl } = useMemo(() => generateExplanation(task), [task])
+  const { text, warning, docUrl, generic, moduleKey, collection } = useMemo(() => generateExplanation(task), [task])
   const names = useMemo(() => [...referencedVars(task)].sort(), [task])
   const stageCtx = useMemo(() => (stageRes ? contextOf(stageRes) : null), [stageRes])
   const fullCtx = useMemo(() => (full ? contextOf(full) : null), [full])
@@ -346,6 +347,7 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump }) {
           {item.module} module docs <ExternalLink size={11} />
         </a>
       )}
+      {generic && moduleKey && <ModuleOrigin task={task} moduleKey={moduleKey} collection={collection} files={files} onJump={onJump} />}
 
       {warning && (
         <div className="mt-3 flex items-start gap-2 rounded-sm border-2 border-changed bg-panel p-2.5 text-sm">
@@ -459,4 +461,47 @@ function HostMismatch({ host }) {
 
 function Empty({ children }) {
   return <div className="p-6 text-sm text-ink2">{children}</div>
+}
+
+// Where a module's code lives in this repo, if it is here at all.
+function findModuleFile(files, moduleKey, collection) {
+  if (!files) return null
+  const short = moduleKey.split('.').pop()
+  const paths = Object.keys(files)
+  const re = collection
+    ? new RegExp(`(^|/)ansible_collections/${collection.replace('.', '/')}/plugins/(modules|action)/${short}\\.(py|ps1)$`)
+    : new RegExp(`(^|/)(library|plugins/modules|roles/[^/]+/library)/${short}\\.(py|ps1|sh)$`)
+  return paths.find((p) => re.test(p)) ?? null
+}
+
+/** For modules the app has no description of: where it comes from and what it is given. */
+function ModuleOrigin({ task, moduleKey, collection, files, onJump }) {
+  const file = findModuleFile(files, moduleKey, collection)
+  const origin = moduleOrigin(moduleKey)
+  const raw = task.action && typeof task.action === 'object' ? task.action : task[moduleKey] ?? task.args
+  const args = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.entries(raw).filter(([k]) => k !== 'module') : []
+  let note
+  if (file) note = <>Its code is in this repo: <JumpLink file={file} line={1} onJump={onJump} /></>
+  else if (collection && origin?.docUrl) note = <>From the {collection} collection, installed with ansible-galaxy. Ansible101 doesn&apos;t describe this module in detail, so check its docs for what each argument does.</>
+  else if (collection) note = <>From the {collection} collection, which isn&apos;t in these files. It is probably installed from Galaxy or a private hub (see requirements.yml).</>
+  else note = <>Not a module Ansible101 knows, and its code isn&apos;t in these files. It may be in a library/ folder you didn&apos;t open, or come from a collection listed under the play&apos;s collections: keyword.</>
+
+  return (
+    <>
+      <p className="mt-3 text-sm text-ink2">{note}</p>
+      {args.length > 0 && (
+        <>
+          <Heading>Arguments</Heading>
+          <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+            {args.map(([k, v]) => (
+              <React.Fragment key={k}>
+                <dt className="font-mono font-bold">{k}</dt>
+                <dd className="min-w-0 break-all font-mono text-ink2">{fmt(v)}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        </>
+      )}
+    </>
+  )
 }

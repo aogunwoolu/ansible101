@@ -10,7 +10,7 @@ import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ChevronLeft, ChevronRight, Plus, Pencil, X, AlertTriangle,
-  Trash2, FilePlus, FolderPlus, Folder, FolderOpen, EyeOff,
+  Trash2, FilePlus, FolderPlus, Folder, FolderOpen, EyeOff, Search,
 } from 'lucide-react'
 import { isValidRelativePath } from '../lib/filePaths'
 
@@ -112,6 +112,12 @@ function subtreeHasMissing(node) {
   if (node.missing.length) return true
   for (const child of node.dirs.values()) if (subtreeHasMissing(child)) return true
   return false
+}
+
+function countFiles(node) {
+  let n = node.files.length
+  for (const child of node.dirs.values()) n += countFiles(child)
+  return n
 }
 
 const padFor = (depth) => ({ paddingLeft: depth * 12 + 8 })
@@ -228,7 +234,7 @@ function MainRow({ name, active, onSwitch, onContextMenu, renaming, onRename, on
       {renaming && renameError ? (
         <span className="text-failed text-xs font-mono shrink-0" title={renameError}>!</span>
       ) : (
-        <span className="text-xs text-ink3 shrink-0" title="The file shown in the flow">main</span>
+        <span className="text-xs text-ink3 shrink-0" title="The playbook being traced. Pick another from the playbook menu above the run order.">playbook</span>
       )}
     </div>
   )
@@ -262,7 +268,7 @@ function FileRow({
     : status === 'other' ? 'text-ink2'
     : 'text-ink3'
   const borderColor = active
-    ? hasError ? 'border-l-failed' : status === 'resolved' ? 'border-l-ink' : 'border-l-slate-500'
+    ? hasError ? 'border-l-failed' : status === 'resolved' ? 'border-l-ink' : 'border-l-line2'
     : 'border-l-transparent'
 
   return (
@@ -273,6 +279,7 @@ function FileRow({
       onDrop={onDrop}
       onDragEnd={() => onDrop?.(null, true)}
       onContextMenu={onContextMenu}
+      data-file-id={file.id}
       style={padFor(depth)}
       className={`group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] cursor-pointer transition-colors
         ${isDragOver ? 'border-l-signal bg-signalsoft' : borderColor}
@@ -293,7 +300,7 @@ function FileRow({
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <span className={`flex-1 min-w-0 font-mono text-xs truncate ${textColor}`} title={file.name}>
+        <span className={`flex-1 min-w-0 font-mono text-xs truncate ${textColor}`} title={status === 'unused' ? `${file.name} (not used by this playbook)` : file.name}>
           {rel}
         </span>
       )}
@@ -334,7 +341,7 @@ function MissingRow({ item, rel, depth = 0, onOpenMenu }) {
   )
 }
 
-function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, depth = 0, renaming, onRename, onCancelRename, onContextMenu, validate }) {
+function FolderRow({ path, name, open, onToggle, hasMissing, count = 0, lowValue = false, depth = 0, renaming, onRename, onCancelRename, onContextMenu, validate }) {
   const inputRef = useRef(null)
   const [renameError, setRenameError] = useState(null)
 
@@ -362,9 +369,9 @@ function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, d
     >
       <ChevronRight size={12} className={`shrink-0 text-ink3 transition-transform duration-100 ${open ? 'rotate-90' : ''}`} />
       {open ? (
-        <FolderOpen size={10} className={`shrink-0 ${lowValue ? 'text-ink3' : 'text-signalink'}`} />
+        <FolderOpen size={13} className={`shrink-0 ${lowValue ? 'text-ink3' : 'text-signalink'}`} />
       ) : (
-        <Folder size={10} className={`shrink-0 ${lowValue ? 'text-ink3' : 'text-signalink'}`} />
+        <Folder size={13} className={`shrink-0 ${lowValue ? 'text-ink3' : 'text-signalink'}`} />
       )}
       {renaming ? (
         <input
@@ -386,7 +393,8 @@ function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, d
           {name}/
         </span>
       )}
-      {!renaming && hasMissing && <span className="shrink-0 w-1 h-1 rounded-full bg-changed" />}
+      {!renaming && !open && count > 0 && <span className="shrink-0 text-[11px] text-ink3">{count}</span>}
+      {!renaming && hasMissing && <span className="shrink-0 h-1.5 w-1.5 rounded-full bg-changed" title="Something in here is missing" />}
       {renaming && renameError && <span className="text-failed text-xs font-mono shrink-0 px-1" title={renameError}>!</span>}
     </div>
   )
@@ -415,6 +423,7 @@ function TreeLevel({ node, path, depth, openDirs, toggleDir, ctx }) {
               open={open}
               onToggle={() => toggleDir(childPath)}
               hasMissing={subtreeHasMissing(child)}
+              count={countFiles(child)}
               lowValue={isLowValueFolder(name)}
               depth={depth}
               renaming={ctx.renamingFolderPath === childPath}
@@ -521,6 +530,8 @@ export default function FileExplorer({
   const [renamingFileId, setRenamingFileId] = useState(null)
   const [renamingFolderPath, setRenamingFolderPath] = useState(null)
   const [menu, setMenu] = useState(null) // { x, y, items }
+  const [query, setQuery] = useState('')
+  const listRef = useRef(null)
   const isResizing = useRef(false)
   const dragStartX = useRef(0)
   const dragStartW = useRef(0)
@@ -562,6 +573,38 @@ export default function FileExplorer({
       return changed ? next : prev
     })
   }, [missingRefs])
+
+  // Open the folders above the file in the editor and scroll it into view,
+  // so jumping to a task in roles/x/tasks/y.yml shows where that file is.
+  const activeName = files.find((f) => f.id === activeId)?.name
+  useEffect(() => {
+    if (!activeName || !activeName.includes('/')) return
+    const parts = activeName.split('/')
+    parts.pop()
+    setOpenDirs((prev) => {
+      const next = { ...prev }
+      let changed = false
+      let acc = ''
+      for (const p of parts) { acc = acc ? `${acc}/${p}` : p; if (next[acc] !== true) { next[acc] = true; changed = true } }
+      return changed ? next : prev
+    })
+    const t = setTimeout(() => {
+      const row = listRef.current?.querySelector(`[data-file-id="${CSS.escape(String(activeId))}"]`)
+      const box = listRef.current
+      if (!row || !box) return
+      const r = row.getBoundingClientRect()
+      const b = box.getBoundingClientRect()
+      if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 3
+    }, 30)
+    return () => clearTimeout(t)
+  }, [activeName, activeId])
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return null
+    const words = q.split(/\s+/)
+    return extraFiles.filter((f) => { const n = f.name.toLowerCase(); return words.every((w) => n.includes(w)) }).slice(0, 200)
+  }, [query, extraFiles])
 
   const commitDrop = useCallback((targetId) => {
     if (!dragId || !targetId || dragId === targetId) { setDragId(null); setOverId(null); return }
@@ -742,8 +785,39 @@ export default function FileExplorer({
         </button>
       </div>
 
+      {extraFiles.length > 12 && (
+        <label className="mx-2 mb-1 flex h-7 shrink-0 items-center gap-1.5 rounded-sm border border-line2 px-1.5 focus-within:border-signal">
+          <Search size={12} className="shrink-0 text-ink3" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); if (e.key === 'Enter' && matches?.[0]) onSwitch(matches[0].id) }}
+            placeholder={`Find among ${files.length} files`}
+            aria-label="Find a file"
+            className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-ink3"
+          />
+          {query && <button onClick={() => setQuery('')} aria-label="Clear" className="text-ink3 hover:text-ink"><X size={12} /></button>}
+        </label>
+      )}
+
       {/* File list */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden" onContextMenu={(e) => openMenu(e, backgroundMenuItems)}>
+      <div ref={listRef} className="flex-1 overflow-y-auto overflow-x-hidden" onContextMenu={(e) => openMenu(e, backgroundMenuItems)}>
+        {matches ? (
+          <>
+            {matches.length === 0 && <p className="px-2 py-2 text-xs text-ink3">No file matches.</p>}
+            {matches.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => onSwitch(f.id)}
+                title={f.name}
+                className={`block w-full truncate border-l-2 px-2 py-1 text-left font-mono text-xs [direction:rtl] ${activeId === f.id ? 'border-l-signal bg-panel2 text-ink' : 'border-l-transparent text-ink2 hover:bg-panel2'}`}
+              >
+                <bdi>{f.name}</bdi>
+              </button>
+            ))}
+          </>
+        ) : (
+        <>
         <MainRow
           name={mainFile.name}
           active={activeId === mainFile.id}
@@ -773,6 +847,8 @@ export default function FileExplorer({
             <FolderPlus size={10} /><span>new folder</span>
           </button>
         </div>
+        </>
+        )}
       </div>
 
       {/* Drag the right edge to resize */}

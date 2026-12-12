@@ -1826,12 +1826,67 @@ export function generateExplanation(task) {
     return { text: `Manages IIS website ${name ? `"${name}"` : ''} on Windows.`, warning: null, icon: 'globe', docUrl: cwDoc('win_iis_website') }
   }
 
-  // ── Fallback ──────────────────────────────────────────────────
+  // ── Any other module: collection or custom ────────────────────
+  return explainUnknownModule(task)
+}
+
+// Collections whose module docs are published on docs.ansible.com (the ones
+// shipped in the Ansible community package). Others get no guessed link.
+const PUBLISHED_NAMESPACES = new Set([
+  'ansible', 'community', 'amazon', 'azure', 'google', 'kubernetes', 'cisco', 'arista', 'junipernetworks',
+  'vyos', 'fortinet', 'paloaltonetworks', 'f5networks', 'netbox', 'containers', 'openstack', 'ovirt',
+  'vmware', 'microsoft', 'hetzner', 'cloudscale_ch', 'dellemc', 'infoblox', 'netapp', 'purestorage',
+  'hashicorp', 'grafana', 'awx', 'theforeman', 'check_point', 'chocolatey', 'cyberark', 'ibm',
+  'inspur', 'lowlydba', 'mellanox', 'ngine_io', 'openvswitch', 'sensu', 'splunk', 'telekom_mms', 'wti',
+])
+const EXTRA_TASK_KEYS = new Set(['loop_control', 'until', 'retries', 'delay', 'register', 'throttle', 'async', 'poll', 'become_flags', 'become_exe', 'ignore_unreachable', 'local_action', 'remote_user', 'connection', 'port'])
+
+/** The module key as written in the task (FQCN or short), or null. */
+export function moduleKeyOfTask(task) {
+  if (!task || typeof task !== 'object') return null
+  if (task.action) return String(typeof task.action === 'string' ? task.action.split(/\s+/)[0] : task.action.module ?? '') || null
+  return Object.keys(task).find((k) => !TASK_META_KEYS.has(k) && !EXTRA_TASK_KEYS.has(k) && !k.startsWith('with_')) ?? null
+}
+
+/** Where a module key comes from: builtin, a named collection, or unqualified. */
+export function moduleOrigin(key) {
+  if (!key) return null
+  const parts = key.split('.')
+  if (parts.length >= 3) {
+    const [ns, coll] = parts
+    const short = parts.slice(2).join('.')
+    const builtin = ns === 'ansible' && (coll === 'builtin' || coll === 'legacy')
+    return {
+      short, collection: `${ns}.${coll}`, builtin,
+      docUrl: PUBLISHED_NAMESPACES.has(ns) ? collectionDoc(ns, coll, short) : null,
+    }
+  }
+  return { short: key, collection: null, builtin: false, docUrl: null }
+}
+
+function explainUnknownModule(task) {
+  const key = moduleKeyOfTask(task)
+  if (!key) {
+    return { text: task.name ? `Runs "${task.name}".` : 'A task with no module.', warning: null, icon: 'zap', docUrl: null, generic: true }
+  }
+  const origin = moduleOrigin(key)
+  const raw = task.action && typeof task.action === 'object' ? task.action : task[key] ?? task.args
+  const args = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.keys(raw).filter((k) => k !== 'module') : []
+  const freeForm = typeof raw === 'string' && !task.action ? raw : null
+  const what = origin.collection
+    ? `Calls the ${origin.short} module from the ${origin.collection} collection`
+    : `Calls the ${key} module`
+  const detail = args.length
+    ? ` with ${args.slice(0, 5).join(', ')}${args.length > 5 ? ` and ${args.length - 5} more` : ''}`
+    : freeForm ? ` with "${freeForm.length > 60 ? `${freeForm.slice(0, 57)}…` : freeForm}"` : ''
   return {
-    text: task.name ? `Runs task: "${task.name}".` : 'Executes an Ansible task.',
+    text: `${what}${detail}.`,
     warning: null,
     icon: 'zap',
-    docUrl: null,
+    docUrl: origin.docUrl,
+    generic: true,
+    moduleKey: key,
+    collection: origin.collection,
   }
 }
 
@@ -1863,7 +1918,7 @@ function summarizePlayTasks(tasks) {
 
   // Match by exact name, FQCN prefix, or FQCN suffix
   const has = (...names) => modules.some(m =>
-    names.some(n => m === n || m.endsWith('.' + n))
+    names.some(n => m === n || (m.endsWith('.' + n) && PUBLISHED_NAMESPACES.has(m.split('.')[0])))
   )
   const hasPrefix = (...prefixes) => modules.some(m =>
     prefixes.some(p => m.startsWith(p))

@@ -21,8 +21,14 @@ const MODULE_ICONS = {
   docker_container: Container, docker_image: Container, k8s: Cloud, helm: Cloud,
 }
 
+// Collection modules from the public namespaces get their short name's icon;
+// a private acme.ops.copy is not the builtin copy, so it keeps the generic one.
+const PUBLIC_NS = /^(ansible|community|kubernetes|amazon|azure|google|containers)\./
+
 export function moduleIcon(module) {
-  return MODULE_ICONS[module] ?? Puzzle
+  if (!module) return Puzzle
+  if (MODULE_ICONS[module]) return MODULE_ICONS[module]
+  return PUBLIC_NS.test(module) ? MODULE_ICONS[module.split('.').pop()] ?? Puzzle : Puzzle
 }
 
 export const GROUP_ICONS = { role: Boxes, include: FolderOpen, block: Layers, handler: Bell, missing: FileQuestion }

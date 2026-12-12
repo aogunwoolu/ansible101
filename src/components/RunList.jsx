@@ -251,7 +251,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
         <span className={`min-w-0 truncate text-sm ${isGroup ? 'font-bold' : ''} ${muted && !selected ? 'line-through decoration-1' : ''}`} title={item.label}>{item.label}</span>
         {item.loop && <RefreshCw size={12} className="shrink-0 opacity-70" aria-label="loops" />}
       </span>
-      {!compact && <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>}
+      {!compact && <span title={isGroup ? undefined : item.module ?? undefined} className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>}
       <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={isGroup && item.path ? item.path : item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>
         {isGroup && item.path ? groupWhere(item) : item.sourceFile ? `${shortPath(item.sourceFile)}${item.line ? `:${item.line}` : ''}` : ''}
       </span>
