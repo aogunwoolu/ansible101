@@ -6,7 +6,7 @@ import yaml from 'js-yaml'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -32,6 +32,7 @@ import TaskPanel from './components/TaskPanel'
 import RunList from './components/RunList'
 import RunLogPanel from './components/RunLogPanel'
 import WhatsNew from './components/WhatsNew'
+import FeedbackDialog from './components/FeedbackDialog'
 import MockContextPanel from './components/MockContextPanel'
 import PlayVarsPanel from './components/PlayVarsPanel'
 import FileExplorer from './components/FileExplorer'
@@ -171,6 +172,7 @@ export default function App() {
   const [view, setView] = useState(() => readLS(LS.view, null))
   const [collapsed, setCollapsed] = useState(() => new Set())
   const [menuOpen, setMenuOpen] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -808,12 +810,14 @@ export default function App() {
                 <button className={`${menuItem} ${confirmReset ? 'font-bold text-failed' : ''}`} onClick={handleReset}>
                   <RotateCcw size={15} /> {confirmReset ? 'Click again to clear everything' : 'Start over'}
                 </button>
+                <button className={menuItem} onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}><MessageSquare size={15} /> Send feedback</button>
                 <button className={menuItem} onClick={() => goTo('about')}><Info size={15} /> About and privacy</button>
               </div>
             )}
           </div>
         </div>
       </header>
+      {feedbackOpen && <FeedbackDialog view={mode} onClose={() => setFeedbackOpen(false)} />}
 
       <WhatsNew />
       {mode === 'playbook' && (

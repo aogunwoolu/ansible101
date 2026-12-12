@@ -19,7 +19,9 @@ There are three smaller tools beside it:
 
 Everything runs in the browser. Nothing you paste, open or share is uploaded: the editor and fonts are bundled, and the app itself never sends your content anywhere. Work is saved in local storage.
 
-The hosted site at ansible101.com loads Cloudflare Web Analytics, a cookie-free counter of which pages are visited. It reports the page path and referrer only, with anything after `#` or `?` removed, so shared content in links is never included. Running it locally or self-hosting has no analytics at all. The Share button puts the content in the link itself, after the `#`, so anyone with the link can read it.
+The hosted site at ansible101.com loads Cloudflare Web Analytics, a cookie-free counter of which pages are visited. It reports the page path and referrer only, with anything after `#` or `?` removed, so shared content in links is never included. Running it locally or self-hosting has no analytics at all.
+
+**Send feedback** (in the ⋯ menu) posts what you type, an optional contact, and which view you were in to a Discord channel through `functions/api/feedback.js`, a Cloudflare Pages Function. Your playbook and files are never included. To enable it on your own deployment, set the Pages secret `DISCORD_WEBHOOK_URL` to a Discord channel webhook. The Share button puts the content in the link itself, after the `#`, so anyone with the link can read it.
 
 It can be installed as an app (the install button in the address bar on Chrome and Edge). A service worker keeps the files the app has already loaded so it opens offline; it never fetches anything itself. Installed, it shows up in "Open with" for `.yml`, `.yaml` and `.ini` files.
 

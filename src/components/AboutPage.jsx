@@ -21,6 +21,7 @@ export default function AboutPage({ onNavigateHome }) {
             It all happens in your browser. Nothing you paste, open or share is uploaded: the editor and fonts are bundled, and the app never sends your content anywhere. The site counts page visits with Cloudflare Web Analytics, which uses no cookies and records only the page path and referrer, with anything after # or ? removed. Your work is saved in this
             browser&apos;s local storage. The Share button puts the content in the link itself (after the #),
             so anyone with the link can read it. Don&apos;t share links to anything containing secrets.
+            Send feedback, in the ⋯ menu, sends only what you type in it and which view you&apos;re in.
           </p>
           <p>
             The results are a static reading of your YAML, not a real run. Facts, registered results and

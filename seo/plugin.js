@@ -206,7 +206,7 @@ ${items.map((i) => `<li><a href="#${i.id}">${i.text}</a></li>`).join('\n')}
 // works as plain links without it.
 const TOC_SCRIPT = `<script>(function(){var l=document.querySelectorAll('.toc a');if(!l.length||!('IntersectionObserver' in window))return;var m={};l.forEach(function(a){m[a.getAttribute('href').slice(1)]=a});var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){l.forEach(function(a){a.classList.remove('on')});var a=m[e.target.id];if(a)a.classList.add('on')}})},{rootMargin:'0px 0px -70% 0px'});document.querySelectorAll('main h2[id]').forEach(function(h){o.observe(h)})})()</script>`
 
-function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = '003.jpg', crumbs = null }) {
+function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = 'og.jpg', crumbs = null }) {
   const url = `${SITE}${p}`
   return `<!doctype html>
 <html lang="en">
