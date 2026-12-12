@@ -69,6 +69,46 @@ const pyType = (v) => {
   return 'dict'
 }
 
+// Semantic versions: numeric core, and a pre-release sorts before the release.
+function compareSemver(a, b) {
+  const parse = (s) => {
+    const [core, pre] = String(s).replace(/^v/, '').split('+')[0].split(/-(.*)/s)
+    return { core: core.split('.').map(Number), pre: pre ? pre.split('.') : null }
+  }
+  const x = parse(a)
+  const y = parse(b)
+  for (let i = 0; i < 3; i += 1) if ((x.core[i] ?? 0) !== (y.core[i] ?? 0)) return (x.core[i] ?? 0) < (y.core[i] ?? 0) ? -1 : 1
+  if (!x.pre || !y.pre) return x.pre ? -1 : y.pre ? 1 : 0
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i += 1) {
+    const p = x.pre[i]
+    const q = y.pre[i]
+    if (p === undefined) return -1
+    if (q === undefined) return 1
+    if (p === q) continue
+    const pn = /^\d+$/.test(p)
+    const qn = /^\d+$/.test(q)
+    if (pn && qn) return Number(p) < Number(q) ? -1 : 1
+    if (pn !== qn) return pn ? -1 : 1
+    return p < q ? -1 : 1
+  }
+  return 0
+}
+
+const reTest = (anchor) => (v, [re, ignorecase = false, multiline = false], kw) => {
+  const flags = `${kw.ignorecase ?? ignorecase ? 'i' : ''}${kw.multiline ?? multiline ? 'm' : ''}`
+  try { return new RegExp(anchor ? `^(?:${re})` : re, flags).test(String(v)) } catch { return false }
+}
+
+const versionTest = (v, [other, op = '==', strict], kw) => {
+  const type = kw.version_type ?? ((kw.strict ?? strict) ? 'strict' : 'loose')
+  const cmp = type === 'semver' || type === 'semantic' ? compareSemver(v, other) : compareVersions(v, other)
+  return (VERSION_OPS[kw.operator ?? op] ?? VERSION_OPS['=='])(cmp)
+}
+
+const truthyBool = (v) => (typeof v === 'string' ? ['yes', 'true', '1', 'on', 'y'].includes(v.trim().toLowerCase()) : Boolean(v))
+const inSeq = (v, seq) => (Array.isArray(seq) || typeof seq === 'string' ? seq.includes(v) : isObj(seq) && v in seq)
+
+// Every test gets (value, positional args, keyword args).
 const TESTS = {
   none: (v) => v === null,
   string: (v) => typeof v === 'string',
@@ -79,32 +119,138 @@ const TESTS = {
   mapping: (v) => isObj(v),
   sequence: (v) => Array.isArray(v) || typeof v === 'string',
   iterable: (v) => Array.isArray(v) || typeof v === 'string' || isObj(v),
-  truthy: (v) => Boolean(v),
-  falsy: (v) => !v,
-  version: (v, other, op = '==') => (VERSION_OPS[op] ?? VERSION_OPS['=='])(compareVersions(v, other)),
-  version_compare: (v, other, op = '==') => (VERSION_OPS[op] ?? VERSION_OPS['=='])(compareVersions(v, other)),
-  match: (v, re) => { try { return new RegExp(`^(?:${re})`).test(String(v)) } catch { return false } },
-  search: (v, re) => { try { return new RegExp(re).test(String(v)) } catch { return false } },
-  regex: (v, re) => { try { return new RegExp(re).test(String(v)) } catch { return false } },
-  in: (v, seq) => (Array.isArray(seq) || typeof seq === 'string' ? seq.includes(v) : isObj(seq) && v in seq),
-  contains: (seq, v) => (Array.isArray(seq) || typeof seq === 'string' ? seq.includes(v) : isObj(seq) && v in seq),
-  subset: (a, b) => toList(a).every((x) => toList(b).includes(x)),
-  superset: (a, b) => toList(b).every((x) => toList(a).includes(x)),
+  odd: (v) => Number.isInteger(v) && Math.abs(v % 2) === 1,
+  even: (v) => Number.isInteger(v) && v % 2 === 0,
+  divisibleby: (v, [n]) => Number(n) !== 0 && v % n === 0,
+  lower: (v) => typeof v === 'string' && v === v.toLowerCase(),
+  upper: (v) => typeof v === 'string' && v === v.toUpperCase(),
+  truthy: (v, [cb = false], kw) => ((kw.convert_bool ?? cb) ? truthyBool(v) : Boolean(v)),
+  falsy: (v, [cb = false], kw) => !((kw.convert_bool ?? cb) ? truthyBool(v) : Boolean(v)),
+  version: versionTest,
+  version_compare: versionTest,
+  match: reTest(true),
+  search: reTest(false),
+  regex: (v, [re, ignorecase = false, multiline = false, match_type = 'search'], kw) => reTest((kw.match_type ?? match_type) === 'match')(v, [re, ignorecase, multiline], kw),
+  in: (v, [seq]) => inSeq(v, seq),
+  contains: (seq, [v]) => inSeq(v, seq),
+  subset: (a, [b]) => toList(a).every((x) => toList(b).includes(x)),
+  superset: (a, [b]) => toList(b).every((x) => toList(a).includes(x)),
   success: (r) => isObj(r) && !r.failed,
   succeeded: (r) => isObj(r) && !r.failed,
   failed: (r) => isObj(r) && Boolean(r.failed),
   changed: (r) => isObj(r) && Boolean(r.changed),
   skipped: (r) => isObj(r) && Boolean(r.skipped),
-  equalto: (a, b) => a === b,
-  eq: (a, b) => a === b,
-  ne: (a, b) => a !== b,
+  equalto: (a, [b]) => a === b,
+  '==': (a, [b]) => a === b,
+  eq: (a, [b]) => a === b,
+  sameas: (a, [b]) => a === b,
+  '!=': (a, [b]) => a !== b,
+  ne: (a, [b]) => a !== b,
+  '>': (a, [b]) => a > b,
+  gt: (a, [b]) => a > b,
+  greaterthan: (a, [b]) => a > b,
+  '>=': (a, [b]) => a >= b,
+  ge: (a, [b]) => a >= b,
+  '<': (a, [b]) => a < b,
+  lt: (a, [b]) => a < b,
+  lessthan: (a, [b]) => a < b,
+  '<=': (a, [b]) => a <= b,
+  le: (a, [b]) => a <= b,
 }
 
 function runTest(name, value, args) {
   if (name === 'defined') return value !== undefined
   if (name === 'undefined') return value === undefined
   const fn = TESTS[name]
-  return fn ? Boolean(fn(value, ...args)) : Boolean(value)
+  if (!fn) return Boolean(value)
+  const { pos, kw } = splitArgs(args)
+  return Boolean(fn(value, pos, kw))
+}
+
+// Python's json.dumps: ', ' and ': ' separators, optional indent and key sort.
+function pyJson(v, { indent = null, sortKeys = false } = {}, depth = 0) {
+  if (v === undefined || v === null) return 'null'
+  if (typeof v !== 'object') return JSON.stringify(v)
+  const pad = indent == null ? '' : `\n${' '.repeat(indent * (depth + 1))}`
+  const end = indent == null ? '' : `\n${' '.repeat(indent * depth)}`
+  const sep = indent == null ? ', ' : ','
+  if (Array.isArray(v)) {
+    if (!v.length) return '[]'
+    return `[${v.map((x) => pad + pyJson(x, { indent, sortKeys }, depth + 1)).join(sep)}${end}]`
+  }
+  const keys = Object.keys(v)
+  if (!keys.length) return '{}'
+  if (sortKeys) keys.sort()
+  return `{${keys.map((k) => `${pad}${JSON.stringify(k)}: ${pyJson(v[k], { indent, sortKeys }, depth + 1)}`).join(sep)}${end}}`
+}
+
+// PyYAML's default style writes a collection inline when it holds only
+// scalars. js-yaml can only switch by depth, so use the depth of the
+// deepest collection.
+const nesting = (v) => (v && typeof v === 'object' ? 1 + Math.max(0, ...Object.values(v).map(nesting)) : 0)
+
+function mergeLists(a, b, mode) {
+  if (mode === 'keep') return a
+  if (mode === 'append') return [...a, ...b]
+  if (mode === 'prepend') return [...b, ...a]
+  if (mode === 'append_rp') return [...a.filter((x) => !b.includes(x)), ...b]
+  if (mode === 'prepend_rp') return [...b, ...a.filter((x) => !b.includes(x))]
+  return b
+}
+
+function combineTwo(a, b, recursive, listMerge) {
+  const out = { ...a }
+  for (const [k, v] of Object.entries(b ?? {})) {
+    if (recursive && isObj(v) && isObj(out[k])) out[k] = combineTwo(out[k], v, recursive, listMerge)
+    else if (Array.isArray(v) && Array.isArray(out[k])) out[k] = mergeLists(out[k], v, listMerge)
+    else out[k] = v
+  }
+  return out
+}
+
+// Python string methods people call in templates: out.splitlines(), x.strip().
+const PY_STR = {
+  splitlines: (s) => () => s.split(/\r?\n/).filter((l, i, a) => i < a.length - 1 || l !== ''),
+  strip: (s) => (chars) => (chars == null ? s.trim() : s.replace(new RegExp(`^[${regexClass(chars)}]+|[${regexClass(chars)}]+$`, 'g'), '')),
+  lstrip: (s) => (chars) => (chars == null ? s.trimStart() : s.replace(new RegExp(`^[${regexClass(chars)}]+`), '')),
+  rstrip: (s) => (chars) => (chars == null ? s.trimEnd() : s.replace(new RegExp(`[${regexClass(chars)}]+$`), '')),
+  startswith: (s) => (p) => (Array.isArray(p) ? p.some((x) => s.startsWith(x)) : s.startsWith(p)),
+  endswith: (s) => (p) => (Array.isArray(p) ? p.some((x) => s.endsWith(x)) : s.endsWith(p)),
+  lower: (s) => () => s.toLowerCase(),
+  upper: (s) => () => s.toUpperCase(),
+  title: (s) => () => s.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (_m, a, b) => a + b.toUpperCase()),
+  capitalize: (s) => () => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(),
+  isdigit: (s) => () => /^\d+$/.test(s),
+  find: (s) => (sub) => s.indexOf(sub),
+  count: (s) => (sub) => (sub ? s.split(sub).length - 1 : s.length + 1),
+  format: (s) => (...args) => { let i = 0; return s.replace(/\{(\d*)\}/g, (_m, n) => String(args[n === '' ? i++ : Number(n)] ?? '')) },
+}
+const regexClass = (chars) => String(chars).replace(/[\]\\^-]/g, '\\$&')
+
+// Nunjucks compiles + to JS +, which turns two lists into a string, and
+// looks up x[-1] literally. Python adds lists and counts negative indexes
+// from the end, and has string methods JS doesn't.
+function patchRuntime() {
+  const rt = nunjucks.runtime
+  if (!rt || rt.__a101Patched) return
+  const lookup = rt.memberLookup
+  rt.memberLookup = function memberLookup(obj, val) {
+    if (typeof val === 'number' && val < 0 && (Array.isArray(obj) || typeof obj === 'string')) return obj[obj.length + val]
+    if (typeof obj === 'string' && Object.prototype.hasOwnProperty.call(PY_STR, val)) return PY_STR[val](obj)
+    return lookup.call(this, obj, val)
+  }
+  rt.__a101add = (a, b) => (Array.isArray(a) && Array.isArray(b) ? [...a, ...b] : a + b)
+  const proto = nunjucks.compiler?.Compiler?.prototype
+  if (proto) {
+    proto.compileAdd = function compileAdd(node, frame) {
+      this._emit('runtime.__a101add(')
+      this.compile(node.left, frame)
+      this._emit(', ')
+      this.compile(node.right, frame)
+      this._emit(')')
+    }
+  }
+  rt.__a101Patched = true
 }
 
 function sortValues(arr, { reverse = false, attribute = null, case_sensitive = false } = {}) {
@@ -121,11 +267,6 @@ function sortValues(arr, { reverse = false, attribute = null, case_sensitive = f
   return reverse ? out.reverse() : out
 }
 
-function deepMerge(a, b) {
-  const out = { ...a }
-  for (const [k, v] of Object.entries(b ?? {})) out[k] = isObj(v) && isObj(out[k]) ? deepMerge(out[k], v) : v
-  return out
-}
 
 // Nunjucks compiles `x is version('1.0', '>=')` with no comma between the
 // test's arguments, which is a JS syntax error. Patch the compiler to join
@@ -150,7 +291,13 @@ function getEnv() {
   if (env) return env
   patchMultiArgTests()
   if (typeof nunjucks.installJinjaCompat === 'function') nunjucks.installJinjaCompat()
+  patchRuntime()
   env = new nunjucks.Environment(null, { autoescape: false, throwOnUndefined: false })
+  env.addGlobal('dict', (...args) => {
+    const { pos, kw } = splitArgs(args)
+    const base = pos[0] == null ? {} : Array.isArray(pos[0]) ? Object.fromEntries(pos[0]) : { ...pos[0] }
+    return { ...base, ...kw }
+  })
 
   const add = (name, fn) => env.addFilter(name, (val, ...rest) => {
     const { pos, kw } = splitArgs(rest)
@@ -197,20 +344,31 @@ function getEnv() {
     for (let i = 0; i < count; i += 1) s = s.replace(from, to)
     return s
   })
-  add('regex_replace', (v, [pattern, replacement = '', ignorecase = false], kw) => {
-    const flags = `g${kw.ignorecase ?? ignorecase ? 'i' : ''}${kw.multiline ? 'm' : ''}`
-    try { return String(v ?? '').replace(new RegExp(pattern, flags), pyReplacement(replacement)) } catch { return v }
+  add('regex_replace', (v, [pattern, replacement = '', ignorecase = false, multiline = false, count = 0], kw) => {
+    const flags = `g${kw.ignorecase ?? ignorecase ? 'i' : ''}${kw.multiline ?? multiline ? 'm' : ''}`
+    const limit = kw.count ?? count
+    try {
+      const re = new RegExp(pattern, flags)
+      const rep = pyReplacement(replacement)
+      if (!limit) return String(v ?? '').replace(re, rep)
+      let n = 0
+      return String(v ?? '').replace(re, (...m) => {
+        if (n >= limit) return m[0]
+        n += 1
+        return m[0].replace(new RegExp(pattern, flags.replace('g', '')), rep)
+      })
+    } catch { return v }
   })
   add('regex_search', (v, [pattern, ...groups], kw) => {
     try {
-      const m = String(v ?? '').match(new RegExp(pattern, kw.ignorecase ? 'i' : ''))
+      const m = String(v ?? '').match(new RegExp(pattern, `${kw.ignorecase ? 'i' : ''}${kw.multiline ? 'm' : ''}`))
       if (!m) return null
       if (!groups.length) return m[0]
       return groups.map((g) => m[Number(String(g).replace(/^\\/, ''))])
     } catch { return null }
   })
   add('regex_findall', (v, [pattern], kw) => {
-    try { return [...String(v ?? '').matchAll(new RegExp(pattern, `g${kw.ignorecase ? 'i' : ''}`))].map((m) => (m.length > 2 ? m.slice(1) : m[1] ?? m[0])) } catch { return [] }
+    try { return [...String(v ?? '').matchAll(new RegExp(pattern, `g${kw.ignorecase ? 'i' : ''}${kw.multiline ? 'm' : ''}`))].map((m) => (m.length > 2 ? m.slice(1) : m[1] ?? m[0])) } catch { return [] }
   })
   add('regex_escape', (v) => String(v ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   add('split', (v, [sep, max]) => {
@@ -311,27 +469,40 @@ function getEnv() {
   })
   add('extract', (key, [container, morekeys]) => {
     let out = container?.[key]
-    for (const k of toList(morekeys)) out = out?.[k]
+    for (const k of morekeys == null ? [] : Array.isArray(morekeys) ? morekeys : [morekeys]) out = out?.[k]
     return out
+  })
+  add('subelements', (v, [attr, skipMissing = false], kw) => {
+    const skip = kw.skip_missing ?? skipMissing
+    return toList(v).flatMap((item) => {
+      const sub = getAttr(item, attr)
+      if (sub === undefined) {
+        if (skip) return []
+        throw new Error(`could not find '${attr}' key in iterated item`)
+      }
+      return toList(sub).map((s) => [item, s])
+    })
   })
 
   // ── dicts
   add('combine', (v, others, kw) => [v, ...others.flatMap((o) => (Array.isArray(o) ? o : [o]))]
     .filter(isObj)
-    .reduce((acc, o) => (kw.recursive ? deepMerge(acc, o) : { ...acc, ...o }), {}))
+    .reduce((acc, o) => combineTwo(acc, o, Boolean(kw.recursive), kw.list_merge ?? 'replace'), {}))
   add('dict2items', (v, _pos, kw) => Object.entries(v ?? {}).map(([k, val]) => ({ [kw.key_name ?? 'key']: k, [kw.value_name ?? 'value']: val })))
   add('items2dict', (v, _pos, kw) => Object.fromEntries(toList(v).map((i) => [i?.[kw.key_name ?? 'key'], i?.[kw.value_name ?? 'value']])))
   add('dict', (v) => (Array.isArray(v) ? Object.fromEntries(v) : v))
 
   // ── serialisation
-  add('to_json', (v) => JSON.stringify(v))
-  add('to_nice_json', (v, [indent = 4], kw) => JSON.stringify(v, null, kw.indent ?? indent))
+  add('to_json', (v, _pos, kw) => pyJson(v, { indent: kw.indent ?? null, sortKeys: Boolean(kw.sort_keys) }))
+  add('to_nice_json', (v, [indent = 4], kw) => pyJson(v, { indent: kw.indent ?? indent, sortKeys: kw.sort_keys ?? true }))
   add('from_json', (v) => { try { return JSON.parse(v) } catch { return v } })
-  add('to_yaml', (v) => yaml.dump(v, { flowLevel: 0 }).trim())
-  add('to_nice_yaml', (v, [indent = 4], kw) => yaml.dump(v, { indent: kw.indent ?? indent }).trim())
+  add('to_yaml', (v, _pos, kw) => yaml.dump(v, { flowLevel: Math.max(0, nesting(v) - 1), sortKeys: kw.sort_keys ?? true, noArrayIndent: true, lineWidth: -1 }))
+  add('to_nice_yaml', (v, [indent = 4], kw) => yaml.dump(v, { indent: kw.indent ?? indent, sortKeys: kw.sort_keys ?? true, noArrayIndent: true, lineWidth: -1 }))
   add('from_yaml', (v) => { try { return yaml.load(String(v ?? '')) } catch { return v } })
 
-  for (const [name, fn] of Object.entries(TESTS)) env.addTest(name, fn)
+  for (const [name, fn] of Object.entries(TESTS)) {
+    env.addTest(name, (v, ...rest) => { const { pos, kw } = splitArgs(rest); return fn(v, pos, kw) })
+  }
 
   env.addFilter('__a101_capture', (v) => { captured.value = v; return '' })
   env.addFilter('__a101_display', (v) => displayValue(v))
