@@ -8,9 +8,20 @@ const ROW = 36
 const OVERSCAN = 12
 
 const shortPath = (p) => (p ? p.split('/').slice(-2).join('/') : '')
+const groupWhere = (g) => (g.groupKind === 'role' ? g.path.replace(/\/tasks\/[^/]+$/, '') : shortPath(g.path))
 
 function statusFor(item, statusByKey, host) {
   if (!statusByKey) return predictedStatus(item)
+  return observedStatus(item, statusByKey, host)
+}
+
+// In the table, only exceptions get a chip when there's no run log; "will run" everywhere is noise.
+function rowStatus(item, statusByKey, host) {
+  const s = statusFor(item, statusByKey, host)
+  return !statusByKey && s === 'willrun' ? null : s
+}
+
+function observedStatus(item, statusByKey, host) {
   if (item.kind === 'group' || item.kind === 'section' || item.kind === 'play') return null
   const s = statusByKey[item.key]?.[host]
   return s ?? (item.kind === 'missing' ? 'missing' : 'notrun')
@@ -34,11 +45,15 @@ export default function RunList({
   const [scrollTop, setScrollTop] = useState(0)
   const [height, setHeight] = useState(600)
   const [query, setQuery] = useState('')
+  const [outlinePref, setOutlinePref] = useState(() => { try { return localStorage.getItem('ansible101:outline') !== 'off' } catch { return true } })
+  const [narrow, setNarrow] = useState(false)
+  const showOutline = outlinePref && !narrow && model.plays.length > 0 && model.taskCount > 20
+  const toggleOutline = () => setOutlinePref((v) => { try { localStorage.setItem('ansible101:outline', v ? 'off' : 'on') } catch { /* blocked */ } return !v })
 
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return undefined
-    const ro = new ResizeObserver(() => setHeight(el.clientHeight))
+    const ro = new ResizeObserver(() => { setHeight(el.clientHeight); setNarrow((el.parentElement?.parentElement?.clientWidth ?? 900) < 640) })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -65,7 +80,9 @@ export default function RunList({
   }, [model])
 
   const showHosts = statusByKey && hosts.length > 1 && hosts.length <= 4 ? hosts : null
-  const cols = `40px minmax(160px,1fr) minmax(60px,100px) minmax(80px,150px) ${showHosts ? showHosts.map(() => '92px').join(' ') : '96px'}`
+  // With the outline open the table is narrow: drop the module column (the icon shows it).
+  const compact = showOutline
+  const cols = `36px minmax(140px,1fr) ${compact ? '' : 'minmax(60px,100px) '}${compact ? 'minmax(70px,120px)' : 'minmax(80px,150px)'} ${showHosts ? showHosts.map(() => '92px').join(' ') : '72px'}`
 
   // Keep the selected row in view.
   useEffect(() => {
@@ -73,7 +90,10 @@ export default function RunList({
     const el = scrollRef.current
     if (idx === -1 || !el) return
     const top = idx * ROW
-    if (top < el.scrollTop + ROW) el.scrollTop = Math.max(0, top - ROW * 2)
+    const far = top < el.scrollTop - ROW * 4 || top > el.scrollTop + el.clientHeight + ROW * 4
+    // A jump lands in the middle with context above; stepping keeps a small margin.
+    if (far) el.scrollTop = Math.max(0, top - el.clientHeight / 3)
+    else if (top < el.scrollTop + ROW) el.scrollTop = Math.max(0, top - ROW * 2)
     else if (top > el.scrollTop + el.clientHeight - ROW * 2) el.scrollTop = top - el.clientHeight + ROW * 3
   }, [selectedKey, rows])
 
@@ -116,23 +136,28 @@ export default function RunList({
           </select>
         )}
         <div className="flex items-center gap-1 text-xs">
+          {model.taskCount > 20 && !narrow && (
+            <button onClick={toggleOutline} aria-pressed={outlinePref} className={`rounded-sm px-2 py-1 font-bold ${outlinePref ? 'bg-sign text-signink' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}>Outline</button>
+          )}
           <button onClick={onExpandAll} className="rounded-sm px-2 py-1 font-bold text-ink2 hover:bg-panel2 hover:text-ink">Expand all</button>
           <button onClick={onCollapseAll} className="rounded-sm px-2 py-1 font-bold text-ink2 hover:bg-panel2 hover:text-ink">Collapse all</button>
         </div>
       </div>
 
-      <div className="grid shrink-0 items-center gap-3 border-b border-line bg-panel2 px-3 text-xs font-bold text-ink2" style={{ gridTemplateColumns: cols, height: 30 }}>
-        <span className="text-right">#</span>
-        <span>Task</span>
-        <span>Module</span>
-        <span>Source</span>
-        {showHosts ? showHosts.map((h) => <span key={h} className="truncate" title={h}>{h}</span>) : <span>{statusByKey ? host : 'Expected'}</span>}
-      </div>
 
       <div className="flex min-h-0 flex-1">
+        {showOutline && <Outline model={model} selectedKey={selectedKey} onSelect={onSelect} statusByKey={statusByKey} host={host} />}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="grid shrink-0 items-center gap-3 border-b border-line bg-panel2 px-3 text-xs font-bold text-ink2" style={{ gridTemplateColumns: cols, height: 30 }}>
+          <span className="text-right">#</span>
+          <span>Task</span>
+          {!compact && <span>Module</span>}
+          <span>Source</span>
+          {showHosts ? showHosts.map((h) => <span key={h} className="truncate" title={h}>{h}</span>) : <span>{statusByKey ? host : 'Notes'}</span>}
+        </div>        {!query && <ContextBar rows={rows} index={Math.floor(scrollTop / ROW)} onSelect={onSelect} />}
         <div
           ref={scrollRef}
-          className="relative min-h-0 flex-1 overflow-y-auto outline-none"
+          className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none"
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           tabIndex={0}
           onKeyDown={onKeyDown}
@@ -158,9 +183,11 @@ export default function RunList({
                 hosts={showHosts}
                 host={host}
                 flat={Boolean(query)}
+                compact={compact}
               />
             ))}
           </div>
+        </div>
         </div>
         {allTasks.length > 12 && (
           <OverviewStrip tasks={allTasks} statusByKey={statusByKey} host={host} selectedKey={selectedKey} onSelect={onSelect} />
@@ -170,7 +197,7 @@ export default function RunList({
   )
 }
 
-function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusByKey, hosts, host, flat }) {
+function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusByKey, hosts, host, flat, compact }) {
   const { item, depth } = row
   const style = { position: 'absolute', top, left: 0, right: 0, height: ROW, gridTemplateColumns: cols }
 
@@ -195,7 +222,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
   const isGroup = item.kind === 'group'
   const Icon = isGroup ? GROUP_ICONS[item.groupKind] : item.kind === 'handler' ? Bell : item.kind === 'missing' ? GROUP_ICONS.missing : moduleIcon(item.module)
   const muted = !statusByKey && item.skipped
-  const st = isGroup ? null : statusFor(item, statusByKey, host)
+  const st = isGroup ? null : rowStatus(item, statusByKey, host)
   const base = selected ? 'bg-signal text-onsignal' : isGroup ? 'bg-panel2 hover:bg-signalsoft/60' : 'hover:bg-signalsoft/60'
 
   return (
@@ -208,7 +235,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
       className={`grid cursor-pointer items-center gap-3 border-b border-line/70 px-3 ${base} ${muted && !selected ? 'text-ink3' : ''}`}
     >
       <span className={`text-right text-xs ${selected ? 'text-onsignal/80' : 'text-ink3'}`}>{item.n ?? ''}</span>
-      <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : Math.max(0, depth - 1) * 14 }}>
+      <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : Math.max(0, depth - 1) * 12 }}>
         {isGroup ? (
           <button
             onClick={(e) => { e.stopPropagation(); onToggle(item.key) }}
@@ -224,13 +251,13 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
         <span className={`min-w-0 truncate text-sm ${isGroup ? 'font-bold' : ''} ${muted && !selected ? 'line-through decoration-1' : ''}`} title={item.label}>{item.label}</span>
         {item.loop && <RefreshCw size={12} className="shrink-0 opacity-70" aria-label="loops" />}
       </span>
-      <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>
-      <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>
-        {item.sourceFile ? `${shortPath(item.sourceFile)}${item.line ? `:${item.line}` : ''}` : ''}
+      {!compact && <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>}
+      <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={isGroup && item.path ? item.path : item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>
+        {isGroup && item.path ? groupWhere(item) : item.sourceFile ? `${shortPath(item.sourceFile)}${item.line ? `:${item.line}` : ''}` : ''}
       </span>
       {hosts
-        ? hosts.map((h) => <span key={h}>{!isGroup && <StatusChip status={statusFor(item, statusByKey, h)} />}</span>)
-        : <span>{st && <StatusChip status={st} />}</span>}
+        ? hosts.map((h) => <span key={h}>{!isGroup && <StatusChip status={rowStatus(item, statusByKey, h)} />}</span>)
+        : <span>{isGroup ? <GroupCount item={item} selected={selected} /> : st && <StatusChip status={st} />}</span>}
     </div>
   )
 }
@@ -279,6 +306,118 @@ function OverviewStrip({ tasks, statusByKey, host, selectedKey, onSelect }) {
   return (
     <div ref={ref} className="relative w-[18px] shrink-0 cursor-pointer border-l border-line bg-panel2 py-0" onClick={pick} title="Every task in run order. Click to jump." role="presentation">
       <canvas ref={canvasRef} style={{ width: 14, height: h, marginLeft: 2 }} />
+    </div>
+  )
+}
+
+function GroupCount({ item, selected }) {
+  if (!item.count) return null
+  return (
+    <span className={`text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={item.skippedCount ? `${item.skippedCount} of them skipped with these facts` : undefined}>
+      {item.count} task{item.count === 1 ? '' : 's'}
+    </span>
+  )
+}
+
+const inPlay = (play, key) => Boolean(key) && (key === play.key || key.startsWith(`${play.key}.`))
+
+/** Plays, and the roles and blocks of the current play, with task counts. */
+function Outline({ model, selectedKey, onSelect, statusByKey, host }) {
+  const failedIn = useMemo(() => {
+    if (!statusByKey) return null
+    const out = new Set()
+    for (const p of model.plays) {
+      if (!p.children) continue
+      forEachTask(p.children, (t, g) => {
+        if (g) return
+        const s = statusByKey[t.key]?.[host]
+        if (s === 'failed' || s === 'unreachable') out.add(p.key)
+      })
+    }
+    return out
+  }, [model, statusByKey, host])
+
+  return (
+    <nav aria-label="Outline" className="w-[228px] shrink-0 overflow-y-auto border-r border-line bg-panel2 py-1 text-sm">
+      {model.plays.map((p, i) => {
+        const current = inPlay(p, selectedKey)
+        if (p.kind === 'missing') {
+          return (
+            <button key={p.key} onClick={() => onSelect(p.key)} className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-changed hover:bg-panel">
+              <span className="w-4 shrink-0 text-right text-xs">{i + 1}</span>
+              <span className="min-w-0 truncate">missing: {p.label}</span>
+            </button>
+          )
+        }
+        const groups = []
+        for (const s of p.children ?? []) for (const g of s.children ?? []) if (g.kind === 'group' || g.kind === 'missing') groups.push(g)
+        return (
+          <div key={p.key} className={current ? 'bg-panel' : ''}>
+            <button
+              onClick={() => onSelect(p.firstTask ?? p.key, { reveal: true })}
+              aria-current={current ? 'true' : undefined}
+              className={`flex w-full items-baseline gap-2 px-3 py-1.5 text-left hover:bg-panel ${current ? 'font-bold text-ink shadow-[inset_3px_0_0_rgb(var(--signal))]' : 'text-ink2'}`}
+            >
+              <span className="w-4 shrink-0 text-right text-xs text-ink3">{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate" title={p.label}>{p.label}</span>
+              {failedIn?.has(p.key) && <span className="shrink-0 text-xs font-bold text-failed">failed</span>}
+              <span className="shrink-0 text-xs font-normal text-ink3">{p.count}</span>
+            </button>
+            {current && groups.length > 0 && (
+              <ul className="pb-1.5">
+                {groups.map((g) => {
+                  const here = selectedKey === g.key || selectedKey?.startsWith(`${g.key}.`)
+                  return (
+                    <li key={g.key}>
+                      <button
+                        onClick={() => onSelect(g.firstTask ?? g.key, { reveal: true })}
+                        className={`flex w-full items-baseline gap-2 py-1 pl-9 pr-3 text-left text-xs hover:bg-panel2 ${here ? 'font-bold text-signal' : g.kind === 'missing' ? 'text-changed' : 'text-ink2'}`}
+                      >
+                        <span className="min-w-0 flex-1 truncate" title={g.label}>{g.kind === 'missing' ? `missing: ${g.label}` : g.label.replace(/^role /, '')}</span>
+                        {g.count > 0 && <span className="shrink-0 text-ink3">{g.count}</span>}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** Which play, section and role the top of the list is inside, so deep rows keep their context. */
+function ContextBar({ rows, index, onSelect }) {
+  const chain = useMemo(() => {
+    const top = rows[Math.min(index, rows.length - 1)]
+    if (!top || top.item.kind === 'play') return []
+    const out = []
+    let depth = top.depth
+    for (let i = Math.min(index, rows.length - 1) - 1; i >= 0; i--) {
+      const r = rows[i]
+      if (r.item.kind === 'play') { out.unshift(r.item); break }
+      if ((r.item.kind === 'group' || r.item.kind === 'section') && r.depth < depth) { out.unshift(r.item); depth = r.depth }
+    }
+    return out
+  }, [rows, index])
+
+  if (!chain.length) return null
+  return (
+    <div className="flex h-7 shrink-0 items-center gap-1 overflow-hidden border-b border-line bg-panel px-3 text-xs text-ink2">
+      {chain.map((c, i) => (
+        <React.Fragment key={c.key}>
+          {i > 0 && <ChevronRight size={12} className="shrink-0 text-ink3" />}
+          <button
+            onClick={() => (c.kind === 'section' ? onSelect(c.children?.[0]?.key ?? c.key) : onSelect(c.key))}
+            className={`min-w-0 truncate rounded-sm px-1 hover:bg-panel2 hover:text-ink ${i === 0 ? 'font-bold text-ink' : ''}`}
+            title={c.label}
+          >
+            {c.label}
+          </button>
+        </React.Fragment>
+      ))}
     </div>
   )
 }

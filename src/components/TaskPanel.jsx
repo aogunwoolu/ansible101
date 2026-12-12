@@ -159,9 +159,9 @@ export default function TaskPanel({
       <div className="h-full overflow-y-auto p-4">
         {full && full.plays.length === 0 && <HostMismatch host={host} />}
         {model.plays.filter((p) => p.kind === 'play').map((p) => {
-          const { stats, summary } = generatePlaySummary(p.play)
+          const { stats, summary } = generatePlaySummary(p.play, p)
           return (
-            <button key={p.key} onClick={() => onSelect(p.key)} className="mb-3 block w-full rounded-sm border border-line bg-panel p-3 text-left hover:border-ink">
+            <button key={p.key} onClick={() => onSelect(p.firstTask ?? p.key)} className="mb-3 block w-full rounded-sm border border-line bg-panel p-3 text-left hover:border-ink">
               <div className="flex items-center gap-2">
                 <Pictogram icon={Layers3} size={24} />
                 <span className="font-bold">{p.label}</span>
@@ -271,7 +271,7 @@ function Outcome({ item, statusByKey, logHosts }) {
 
 function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host }) {
   if (item.kind === 'play') {
-    const { stats, summary } = generatePlaySummary(item.play)
+    const { stats, summary } = generatePlaySummary(item.play, item)
     return (
       <>
         {summary && <p className="text-sm leading-relaxed">{summary}</p>}

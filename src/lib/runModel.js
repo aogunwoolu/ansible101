@@ -260,7 +260,7 @@ function walkOne(task, base, ctx, childCtx, depth, skipped) {
       : null
     if (resolved && !visited.has(resolved) && depth < MAX_DEPTH) {
       const kids = walkTasks(registry[resolved], childCtx({ cur: cursorFor(resolved, ctx.sources), visited: new Set(visited).add(resolved) }), depth + 1, skipped)
-      return { ...base, kind: 'group', groupKind: 'include', label: resolved, path: resolved, includeKey, templatedFrom: isTemplated(ref) ? ref : null, children: kids }
+      return { ...base, kind: 'group', groupKind: 'include', label: task.name ? String(task.name) : resolved.split('/').pop(), path: resolved, includeKey, templatedFrom: isTemplated(ref) ? ref : null, children: kids }
     }
     const dir = dirnameOf(ctx.cur?.path)
     return {
@@ -322,8 +322,19 @@ function walkRole({ roleName, tasksFrom, base, ctx, depth, skipped, seenRoles = 
   }
 
   if (found.tasks) {
+    // `when:` inside a role sees its defaults (below play vars) and its vars and
+    // role params (above them), so `when: x_enabled | bool` isn't read as undefined.
+    const load = (dir) => {
+      const p = firstExisting(ctx.registry, [`${found.base}/${dir}/main.yml`, `${found.base}/${dir}/main.yaml`])
+      const doc = p ? asList(ctx.registry[p])[0] : null
+      return doc && typeof doc === 'object' && !Array.isArray(doc) ? doc : {}
+    }
+    const params = base.task && typeof base.task === 'object'
+      ? { ...(typeof base.task.vars === 'object' && base.task.vars ? base.task.vars : {}), ...Object.fromEntries(Object.entries(base.task).filter(([k]) => !['role', 'name', 'vars', 'when', 'tags', 'tasks_from'].includes(k))) }
+      : {}
     children.push(...walkTasks(ctx.registry[found.tasks], {
       ...ctx,
+      facts: { ...load('defaults'), ...ctx.facts, ...load('vars'), ...params },
       keyPrefix: base.key,
       cur: cursorFor(found.tasks, ctx.sources),
       visited: new Set(ctx.visited).add(found.tasks),
@@ -374,15 +385,27 @@ export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, 
     }
     const sections = []
     const section = (name, children) => { if (children.length) sections.push({ kind: 'section', key: `${key}.${name}`, label: name, sectionKind: name, children }) }
+    // Each section gets its own cursor starting at its key, because a play
+    // may list roles: after tasks: (or any other order) in the file.
+    const cursors = []
+    const sectionCur = (name) => {
+      const cur = cursorFor(file, sources)
+      const from = Math.max(0, (playLine ?? 1) - 1)
+      const at = cur.lines.findIndex((l, i) => i >= from && new RegExp(`^\\s*${name}\\s*:`).test(l))
+      cur.pos = at === -1 ? from : at
+      cursors.push(cur)
+      return cur
+    }
 
-    section('pre_tasks', walkTasks(play.pre_tasks, { ...ctx, keyPrefix: `${key}.pre` }, 0, false))
+    section('pre_tasks', walkTasks(play.pre_tasks, { ...ctx, cur: play.pre_tasks ? sectionCur('pre_tasks') : playCur, keyPrefix: `${key}.pre` }, 0, false))
 
     const roles = []
+    const rolesCur = play.roles ? sectionCur('roles') : playCur
     for (const [ri, entryRole] of asList(play.roles).entries()) {
       const roleName = typeof entryRole === 'string' ? entryRole : entryRole?.role ?? entryRole?.name ?? ''
       const stage = stageRef.value++
       const cond = typeof entryRole === 'object' ? conditionOf(entryRole, ctx.facts) : null
-      const line = findLine(playCur, { __role: roleName })
+      const line = findLine(rolesCur, { __role: roleName })
       roles.push(walkRole({
         roleName,
         base: { key: `${key}.roles.${ri}`, task: typeof entryRole === 'object' ? entryRole : { role: entryRole }, label: `role ${roleName}`, sourceFile: file, line, stage, cond, skipped: cond ? !cond.value : false, loop: null, notify: [] },
@@ -392,8 +415,10 @@ export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, 
       }))
     }
     section('roles', roles)
-    section('tasks', walkTasks(play.tasks, { ...ctx, keyPrefix: `${key}.tasks` }, 0, false))
-    section('post_tasks', walkTasks(play.post_tasks, { ...ctx, keyPrefix: `${key}.post` }, 0, false))
+    section('tasks', walkTasks(play.tasks, { ...ctx, cur: play.tasks ? sectionCur('tasks') : playCur, keyPrefix: `${key}.tasks` }, 0, false))
+    section('post_tasks', walkTasks(play.post_tasks, { ...ctx, cur: play.post_tasks ? sectionCur('post_tasks') : playCur, keyPrefix: `${key}.post` }, 0, false))
+    // The next play in this file starts after everything this one used.
+    playCur.pos = Math.max(playCur.pos, ...cursors.map((c) => c.pos))
 
     // Handlers: the play's own, then those of roles it ran.
     const handlerCur = cursorFor(file, sources)
@@ -457,6 +482,30 @@ export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, 
   let n = 0
   for (const p of model.plays) forEachTask(p.children ?? [], (t, isGroup) => { if (!isGroup) t.n = ++n }, true)
   model.taskCount = n
+  // Task counts and first/last task for every container, for the outline and jumps.
+  const summarise = (node) => {
+    let count = 0
+    let skipped = 0
+    let first = null
+    let last = null
+    for (const ch of node.children ?? []) {
+      if (ch.children) {
+        const s = summarise(ch)
+        count += s.count
+        skipped += s.skipped
+        first = first ?? s.first
+        last = s.last ?? last
+      } else if (ch.n) {
+        count += 1
+        if (ch.skipped) skipped += 1
+        first = first ?? ch.key
+        last = ch.key
+      }
+    }
+    Object.assign(node, { count, skippedCount: skipped, firstTask: first, lastTask: last })
+    return { count, skipped, first, last }
+  }
+  for (const p of model.plays) summarise(p)
   model.index = indexModel(model)
   return model
 }

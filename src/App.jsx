@@ -6,7 +6,7 @@ import yaml from 'js-yaml'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, MapPin, ArrowDown,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -1138,6 +1138,16 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
   const before = idx > 0 ? allTasks[idx - 1] : null
   const Icon = item.kind === 'group' ? GROUP_ICONS[item.groupKind] : item.kind === 'handler' ? GROUP_ICONS.handler : item.kind === 'missing' ? GROUP_ICONS.missing : item.kind === 'play' ? Layers3 : moduleIcon(item.module)
   const trail = parents.filter((p) => p.kind === 'play' || p.kind === 'group' || p.kind === 'section').map((p) => p.label)
+  // In a big run, stepping one task at a time is slow: offer a jump past the
+  // current role (or block/include), or to the next play.
+  const groupsUp = [...parents, item].filter((p) => p.kind === 'group' && p.lastTask).reverse()
+  const skipGroup = groupsUp.find((g) => g.groupKind === 'role') ?? groupsUp[0]
+  const indexOf = (key) => allTasks.findIndex((t) => t.key === key)
+  const play = parents.find((p) => p.kind === 'play') ?? (item.kind === 'play' ? item : null)
+  const nextPlay = play ? model.plays[model.plays.indexOf(play) + 1] : null
+  const skip = skipGroup && skipGroup.count > 1
+    ? { label: `Skip ${skipGroup.label.replace(/^role /, '')}`, target: allTasks[indexOf(skipGroup.lastTask) + 1] ?? null }
+    : nextPlay?.firstTask ? { label: 'Next play', target: allTasks[indexOf(nextPlay.firstTask)] } : null
 
   return (
     <div className={`${base} flex-wrap sm:flex-nowrap`} key={item.key}>
@@ -1154,6 +1164,15 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
         </div>
       </div>
       <div className="flex items-center gap-2">
+        {skip?.target && (
+          <button
+            onClick={() => onSelect(skip.target.key)}
+            title={`Jump to ${skip.target.label}`}
+            className="hidden h-11 max-w-[180px] items-center gap-1.5 truncate rounded-sm border-2 border-white/70 px-3 text-sm font-bold hover:bg-white/15 lg:inline-flex"
+          >
+            <ChevronsDown size={16} className="shrink-0" /><span className="truncate">{skip.label}</span>
+          </button>
+        )}
         <button
           onClick={() => before && onSelect(before.key)}
           disabled={!before}

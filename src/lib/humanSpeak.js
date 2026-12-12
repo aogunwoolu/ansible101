@@ -1929,18 +1929,23 @@ function summarizePlayTasks(tasks) {
   return `${joined[0].toUpperCase()}${joined.slice(1)}, and ${last}.`
 }
 
-export function generatePlaySummary(play) {
+export function generatePlaySummary(play, item = null) {
   if (!play) return { stats: '', summary: null }
   const tasks = [
     ...(play.pre_tasks || []),
     ...(play.tasks || []),
     ...(play.post_tasks || []),
   ]
-  const hosts = play.hosts || 'all'
-  const parts = [`Targets hosts: "${hosts}". Runs ${tasks.length} task(s).`]
-  if (play.become) parts.push('Privilege escalation (become: yes) is enabled.')
-  if (play.vars && Object.keys(play.vars).length > 0) {
-    parts.push(`Defines ${Object.keys(play.vars).length} variable(s).`)
+  const hosts = Array.isArray(play.hosts) ? play.hosts.join(', ') : play.hosts || 'all'
+  const roles = Array.isArray(play.roles) ? play.roles.length : 0
+  const count = item?.count ?? tasks.length
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
+  const parts = [`Runs on ${hosts}.`]
+  parts.push(`${plural(count, 'task')}${roles ? ` including ${plural(roles, 'role')}` : ''}${item?.skippedCount ? `, ${item.skippedCount} skipped with these facts` : ''}.`)
+  if (play.serial) parts.push(`Batches of ${play.serial} (serial).`)
+  if (play.become) parts.push('Uses become.')
+  if (play.vars && typeof play.vars === 'object' && Object.keys(play.vars).length > 0) {
+    parts.push(`Sets ${plural(Object.keys(play.vars).length, 'variable')}.`)
   }
-  return { stats: parts.join(' '), summary: summarizePlayTasks(tasks) }
+  return { stats: parts.join(' '), summary: tasks.length ? summarizePlayTasks(tasks) : null }
 }

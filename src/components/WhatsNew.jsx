@@ -12,6 +12,7 @@ const CHANGES = [
   ['Compare with a real run', 'Paste ansible-playbook or AWX output and each task is marked ok, changed, failed or skipped, per host.'],
   ['Exact sources for variables', 'Every value links to the file and line that set it, including group_vars, host_vars, role defaults, collections and -e.'],
   ['Whole repositories', 'Role dependencies, collection roles, blocks with rescue and always, include_role with tasks_from, import_playbook and role handlers.'],
+  ['Finding your way in big runs', 'An outline of plays and roles beside the run order, a bar showing which play and role you have scrolled into, task counts on every role, and a button to skip past the current role.'],
   ['Nothing leaves your browser', 'The editor and fonts are bundled, so after the page loads nothing is fetched from anywhere.'],
   ['Light and dark', 'Follows your system setting; switch with the sun and moon button.'],
 ]
