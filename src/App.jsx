@@ -479,6 +479,7 @@ export default function App() {
     const onPaste = (e) => {
       if (mode === 'limits' || e.defaultPrevented) return
       const t = e.target
+      if (t?.closest?.('[role="dialog"]')) return // pasting into a dialog, e.g. Send feedback
       const tag = t?.tagName?.toLowerCase()
       const editable = tag === 'textarea' || tag === 'input' || t?.isContentEditable || t?.closest?.('.monaco-editor')
       if (editable && mode !== 'landing') return
@@ -817,7 +818,16 @@ export default function App() {
           </div>
         </div>
       </header>
-      {feedbackOpen && <FeedbackDialog view={mode} onClose={() => setFeedbackOpen(false)} />}
+      {feedbackOpen && (
+        <FeedbackDialog
+          view={mode}
+          theme={theme}
+          getWorkspace={() => (mode === 'playbook'
+            ? [{ name: mainPath, content: texts.playbook ?? '' }, ...extraFiles.map((f) => ({ name: f.name, content: f.content ?? '' }))]
+            : texts[mode] ? [{ name: `${mode}.txt`, content: texts[mode] }] : [])}
+          onClose={() => setFeedbackOpen(false)}
+        />
+      )}
 
       <WhatsNew />
       {mode === 'playbook' && (

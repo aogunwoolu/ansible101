@@ -1,23 +1,92 @@
 /* eslint-disable react/prop-types */
-import React, { useEffect, useRef, useState } from 'react'
-import { MessageSquare, X } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { MessageSquare, X, Paperclip, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button, FieldLabel, TextInput } from './ui'
+import { consoleEntries, formatConsole } from '../lib/consoleCapture'
 
 const MAX = 2000
+const MAX_FILES = 4
+const MAX_TOTAL = 10 * 1024 * 1024 // Discord's default upload limit
+const WORKSPACE_MAX = 512 * 1024
+const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime'
+const ACCEPTED = new Set(ACCEPT.split(','))
+
+const kb = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+
+function deviceInfo({ view, theme }) {
+  const nav = navigator
+  const mq = (q) => { try { return matchMedia(q).matches } catch { return false } }
+  return {
+    build: typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : 'dev',
+    view,
+    theme,
+    browser: nav.userAgent,
+    platform: nav.userAgentData?.platform || nav.platform || 'unknown',
+    mobile: nav.userAgentData?.mobile ?? /Mobi/i.test(nav.userAgent),
+    language: (nav.languages ?? [nav.language]).join(', '),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: `${screen.width}x${screen.height} @${window.devicePixelRatio}x`,
+    window: `${window.innerWidth}x${window.innerHeight}`,
+    prefersDark: mq('(prefers-color-scheme: dark)'),
+    reducedMotion: mq('(prefers-reduced-motion: reduce)'),
+    installedApp: mq('(display-mode: standalone)'),
+    cpuCores: nav.hardwareConcurrency ?? null,
+    memoryGB: nav.deviceMemory ?? null,
+    online: nav.onLine,
+  }
+}
+
+function workspaceText(files) {
+  return files.map((f) => `===== ${f.name} =====\n${f.content}`).join('\n\n')
+}
+
+function Extra({ id, checked, onChange, title, note, preview, warn }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="border-t border-line py-2 first:border-t-0">
+      <div className="flex items-start gap-2">
+        <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--signal,#0057B8)]" />
+        <div className="min-w-0 flex-1">
+          <label htmlFor={id} className="text-sm font-bold">{title}</label>
+          <p className={`text-xs leading-relaxed ${warn ? 'text-changed' : 'text-ink3'}`}>{note}</p>
+          <button type="button" onClick={() => setOpen((o) => !o)} className="mt-0.5 inline-flex items-center gap-1 text-xs text-signalink underline-offset-2 hover:underline">
+            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />} Show what&apos;s sent
+          </button>
+          {open && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-sm border border-line bg-panel2 p-2 font-mono text-[11px] leading-snug text-ink2">{preview || '(nothing yet)'}</pre>}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 /**
- * Sends a short message to the maintainer (a Discord channel, through the
- * /api/feedback function). Only what is typed here and the current view are
- * sent: never the playbook, files or variables.
+ * Sends a message to the maintainer: a post in a Discord forum, through the
+ * /api/feedback function. By default only the typed message and the current
+ * view are sent. Files, device info, console messages and the open work are
+ * each added only if the person chooses them, and each can be previewed.
  */
-export default function FeedbackDialog({ view, onClose }) {
+export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
   const [message, setMessage] = useState('')
   const [contact, setContact] = useState('')
   const [website, setWebsite] = useState('') // honeypot: people never see or fill it
+  const [files, setFiles] = useState([])
+  const [fileNote, setFileNote] = useState('')
+  const [withDevice, setWithDevice] = useState(false)
+  const [withConsole, setWithConsole] = useState(false)
+  const [withWork, setWithWork] = useState(false)
   const [status, setStatus] = useState('idle') // idle | sending | sent | error
   const [error, setError] = useState('')
   const [number, setNumber] = useState(null)
+  const [dragging, setDragging] = useState(false)
   const textRef = useRef(null)
+  const fileRef = useRef(null)
+
+  const device = useMemo(() => deviceInfo({ view, theme }), [view, theme])
+  const logs = useMemo(() => consoleEntries(), [])
+  const work = useMemo(() => getWorkspace?.() ?? [], [getWorkspace])
+  const workText = useMemo(() => workspaceText(work), [work])
+  const workTooBig = workText.length > WORKSPACE_MAX
+  const total = files.reduce((s, f) => s + f.size, 0)
 
   useEffect(() => {
     textRef.current?.focus()
@@ -26,17 +95,49 @@ export default function FeedbackDialog({ view, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const addFiles = (list) => {
+    const incoming = [...list]
+    const next = [...files]
+    let note = ''
+    for (const f of incoming) {
+      if (!ACCEPTED.has(f.type)) { note = `${f.name}: only images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) can be attached.`; continue }
+      if (next.length >= MAX_FILES) { note = `Up to ${MAX_FILES} files.`; break }
+      if (next.reduce((s, x) => s + x.size, 0) + f.size > MAX_TOTAL) { note = `Attachments can add up to ${kb(MAX_TOTAL)} in total.`; continue }
+      next.push(f)
+    }
+    setFiles(next)
+    setFileNote(note)
+  }
+
+  const onPaste = (e) => {
+    const pasted = [...(e.clipboardData?.files ?? [])]
+    if (pasted.length) { e.preventDefault(); addFiles(pasted) }
+  }
+
+  const sending = []
+  sending.push('your message')
+  if (contact.trim()) sending.push('how to reach you')
+  if (files.length) sending.push(`${files.length} file${files.length === 1 ? '' : 's'}`)
+  if (withDevice) sending.push('device and browser info')
+  if (withConsole) sending.push(`${logs.length} console message${logs.length === 1 ? '' : 's'}`)
+  if (withWork && !workTooBig) sending.push('the open files')
+
   const send = async (e) => {
     e.preventDefault()
     if (message.trim().length < 3 || status === 'sending') return
     setStatus('sending')
     setError('')
+    const form = new FormData()
+    form.append('message', message.trim())
+    form.append('contact', contact.trim())
+    form.append('view', view)
+    form.append('website', website)
+    if (withDevice) form.append('device', JSON.stringify(device))
+    for (const f of files) form.append('files', f, f.name)
+    if (withConsole && logs.length) form.append('files', new Blob([formatConsole(logs)], { type: 'text/plain' }), 'console.txt')
+    if (withWork && !workTooBig && work.length) form.append('files', new Blob([workText], { type: 'text/plain' }), 'workspace.txt')
     try {
-      const res = await fetch('/api/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: message.trim(), contact: contact.trim(), view, website }),
-      })
+      const res = await fetch('/api/feedback', { method: 'POST', body: form })
       const data = await res.json().catch(() => ({}))
       if (res.ok && data.ok) { setNumber(data.number ?? null); setStatus('sent'); return }
       setError(data.error || 'Couldn’t send that just now.')
@@ -49,7 +150,16 @@ export default function FeedbackDialog({ view, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="feedback-title" className="w-full max-w-[460px] rounded-sm border-2 border-ink bg-panel p-5 text-ink shadow-[0_16px_32px_-12px_rgb(0_0_0/0.45)]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="feedback-title"
+        onPaste={onPaste}
+        onDragOver={(e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDragging(true) } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false) }}
+        onDrop={(e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); e.stopPropagation(); setDragging(false); addFiles(e.dataTransfer.files) } }}
+        className={`max-h-[calc(100vh-2rem)] w-full max-w-[520px] overflow-y-auto rounded-sm border-2 bg-panel p-5 text-ink shadow-[0_16px_32px_-12px_rgb(0_0_0/0.45)] ${dragging ? 'border-signal' : 'border-ink'}`}
+      >
         <div className="mb-3 flex items-center gap-2">
           <MessageSquare size={16} />
           <h2 id="feedback-title" className="font-bold">Send feedback</h2>
@@ -73,13 +183,53 @@ export default function FeedbackDialog({ view, onClose }) {
               maxLength={MAX}
               onChange={(e) => setMessage(e.target.value)}
               rows={6}
-              className="w-full resize-y rounded-sm border-2 border-line2 bg-panel px-2.5 py-2 text-sm text-ink outline-none placeholder:text-ink3 focus:border-signal"
+              className="w-full resize-y rounded-sm border-2 border-line2 bg-panel px-2.5 py-2 font-mono text-[13px] text-ink outline-none placeholder:font-sans placeholder:text-ink3 focus:border-signal"
               placeholder="For example: the run order is wrong when a role is included twice."
             />
-            <div className="mb-3 text-right text-xs text-ink3">{message.length}/{MAX}</div>
+            <div className="mb-3 flex justify-between gap-3 text-xs text-ink3">
+              <span>Markdown works: **bold**, `code`, ```code blocks```, lists, links.</span>
+              <span className="shrink-0">{message.length}/{MAX}</span>
+            </div>
 
-            <FieldLabel htmlFor="fb-contact">How to reach you (optional)</FieldLabel>
-            <TextInput id="fb-contact" value={contact} maxLength={200} onChange={(e) => setContact(e.target.value)} placeholder="Email, Reddit or GitHub username" />
+            <FieldLabel>Screenshots or a screen recording (optional)</FieldLabel>
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <Button size="sm" icon={Paperclip} onClick={() => fileRef.current?.click()} disabled={files.length >= MAX_FILES}>Add files</Button>
+              <span className="text-xs text-ink3">or paste or drop them here · up to {MAX_FILES}, {kb(MAX_TOTAL)} in total</span>
+              <input ref={fileRef} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+            </div>
+            {files.length > 0 && (
+              <ul className="mb-1 flex flex-wrap gap-1.5">
+                {files.map((f, i) => (
+                  <li key={`${f.name}-${i}`} className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-line2 bg-panel2 py-0.5 pl-2 pr-1 text-xs">
+                    <span className="truncate">{f.name}</span>
+                    <span className="shrink-0 text-ink3">{kb(f.size)}</span>
+                    <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="grid h-5 w-5 place-items-center rounded-sm text-ink3 hover:bg-panel hover:text-ink"><X size={12} /></button>
+                  </li>
+                ))}
+                <li className="self-center text-xs text-ink3">{kb(total)} of {kb(MAX_TOTAL)}</li>
+              </ul>
+            )}
+            {fileNote && <p className="mb-1 text-xs text-changed">{fileNote}</p>}
+
+            <div className="mt-3">
+              <FieldLabel htmlFor="fb-contact">How to reach you (optional)</FieldLabel>
+              <TextInput id="fb-contact" value={contact} maxLength={200} onChange={(e) => setContact(e.target.value)} placeholder="Email, Reddit or GitHub username" />
+            </div>
+
+            <div className="mt-4 rounded-sm border border-line bg-panel px-3 py-1">
+              <p className="pt-1 text-xs font-bold text-ink2">Help with a bug (optional)</p>
+              <Extra id="fb-device" checked={withDevice} onChange={setWithDevice} title="Device and browser info" note="Browser, operating system, screen size, language and app version." preview={JSON.stringify(device, null, 2)} />
+              <Extra id="fb-console" checked={withConsole} onChange={setWithConsole} title={`Recent console messages (${logs.length})`} note="Errors and warnings the app has logged in this tab. Check them first: an error can quote part of what you pasted." preview={formatConsole(logs)} />
+              <Extra
+                id="fb-work"
+                checked={withWork && !workTooBig}
+                onChange={setWithWork}
+                title={`What’s open in the editor (${work.length} file${work.length === 1 ? '' : 's'})`}
+                warn
+                note={workTooBig ? `Too big to attach (${kb(workText.length)}; the limit is ${kb(WORKSPACE_MAX)}). Share a smaller example instead.` : 'Can contain hostnames, passwords or other secrets. Only tick this if it’s safe for the maintainer to read.'}
+                preview={workTooBig ? '' : workText.slice(0, 4000) + (workText.length > 4000 ? '\n…' : '')}
+              />
+            </div>
 
             <div aria-hidden="true" className="absolute left-[-9999px] h-px w-px overflow-hidden">
               <label htmlFor="fb-website">Website</label>
@@ -87,7 +237,7 @@ export default function FeedbackDialog({ view, onClose }) {
             </div>
 
             <p className="mt-3 text-xs leading-relaxed text-ink3">
-              Only what you type here and the view you&apos;re in ({view}) are sent. Your playbook, files and variables are not.
+              Sends {sending.length > 1 ? `${sending.slice(0, -1).join(', ')} and ${sending[sending.length - 1]}` : sending[0]}, plus the view you&apos;re in ({view}). Nothing else.
             </p>
 
             {status === 'error' && (
