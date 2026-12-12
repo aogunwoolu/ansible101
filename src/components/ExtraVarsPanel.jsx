@@ -16,15 +16,15 @@ export default function ExtraVarsPanel({
   const available = candidateFiles.filter((f) => !picked.includes(f))
 
   return (
-    <div className="rounded border border-rose-900/60 bg-rose-950/10">
+    <div className="rounded border border-line bg-panel">
       <button
         onClick={() => setCollapsed((c) => !c)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-rose-300 hover:text-rose-200"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-ink hover:text-ink2"
       >
         {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         <Terminal size={13} />
         Extra vars (-e)
-        <span className="font-normal text-slate-500">
+        <span className="font-normal text-ink3">
           {picked.length + pairs.filter((p) => p.key).length} set, these beat everything else
         </span>
       </button>
@@ -33,13 +33,13 @@ export default function ExtraVarsPanel({
         <div className="px-3 pb-3 flex flex-col gap-3">
           {/* @file picks */}
           <div>
-            <p className="text-[9px] font-mono uppercase tracking-widest text-slate-500 mb-1">-e @file</p>
+            <p className="text-xs font-mono tracking-widest text-ink3 mb-1">-e @file</p>
             <div className="flex flex-col gap-1">
               {picked.map((f) => (
-                <div key={f} className="flex items-center gap-2 rounded bg-slate-900 border border-slate-800 px-2 py-1">
-                  <FileText size={11} className="text-rose-300 shrink-0" />
-                  <span className="flex-1 min-w-0 truncate text-[11px] font-mono text-slate-300" title={f}>{f}</span>
-                  <button onClick={() => onTogglePick(f)} className="text-slate-600 hover:text-rose-400" title="Remove">
+                <div key={f} className="flex items-center gap-2 rounded bg-panel2 border border-line px-2 py-1">
+                  <FileText size={12} className="text-ink2 shrink-0" />
+                  <span className="flex-1 min-w-0 truncate text-xs font-mono text-ink2" title={f}>{f}</span>
+                  <button onClick={() => onTogglePick(f)} className="text-ink3 hover:text-failed" title="Remove">
                     <X size={11} />
                   </button>
                 </div>
@@ -49,7 +49,7 @@ export default function ExtraVarsPanel({
                   <select
                     value={fileToAdd}
                     onChange={(e) => setFileToAdd(e.target.value)}
-                    className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono text-slate-300 outline-none focus:border-rose-600"
+                    className="flex-1 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs font-mono text-ink2 outline-none focus:border-failed"
                   >
                     <option value="">select a vars file…</option>
                     {available.map((f) => <option key={f} value={f}>{f}</option>)}
@@ -57,7 +57,7 @@ export default function ExtraVarsPanel({
                   <button
                     onClick={() => { if (fileToAdd) { onTogglePick(fileToAdd); setFileToAdd('') } }}
                     disabled={!fileToAdd}
-                    className="flex items-center gap-1 px-2 py-1 rounded border border-slate-700 text-[10px] font-mono text-slate-400 hover:text-rose-300 hover:border-rose-700 disabled:opacity-30 transition-all"
+                    className="flex items-center gap-1 px-2 py-1 rounded border border-line text-xs font-mono text-ink2 hover:text-ink hover:border-ink disabled:opacity-30 transition-all"
                   >
                     <Plus size={10} /> add
                   </button>
@@ -68,7 +68,7 @@ export default function ExtraVarsPanel({
 
           {/* key=value rows */}
           <div>
-            <p className="text-[9px] font-mono uppercase tracking-widest text-slate-500 mb-1">-e key=value</p>
+            <p className="text-xs font-mono tracking-widest text-ink3 mb-1">-e key=value</p>
             <div className="flex flex-col gap-1">
               {pairs.map((p, i) => (
                 <div key={i} className="flex items-center gap-1.5">
@@ -76,23 +76,23 @@ export default function ExtraVarsPanel({
                     value={p.key}
                     onChange={(e) => updatePair(i, { key: e.target.value })}
                     placeholder="key"
-                    className="w-1/3 min-w-0 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono text-slate-200 outline-none focus:border-rose-600 placeholder:text-slate-600"
+                    className="w-1/3 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs font-mono text-ink outline-none focus:border-signal placeholder:text-ink3"
                   />
-                  <span className="text-slate-600 text-[11px] font-mono">=</span>
+                  <span className="text-ink3 text-xs font-mono">=</span>
                   <input
                     value={p.value}
                     onChange={(e) => updatePair(i, { value: e.target.value })}
                     placeholder="value"
-                    className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono text-slate-200 outline-none focus:border-rose-600 placeholder:text-slate-600"
+                    className="flex-1 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs font-mono text-ink outline-none focus:border-signal placeholder:text-ink3"
                   />
-                  <button onClick={() => removePair(i)} className="text-slate-600 hover:text-rose-400 shrink-0" title="Remove">
+                  <button onClick={() => removePair(i)} className="text-ink3 hover:text-failed shrink-0" title="Remove">
                     <X size={11} />
                   </button>
                 </div>
               ))}
               <button
                 onClick={addPair}
-                className="self-start flex items-center gap-1 px-2 py-1 rounded border border-slate-700 text-[10px] font-mono text-slate-400 hover:text-rose-300 hover:border-rose-700 transition-all"
+                className="self-start flex items-center gap-1 px-2 py-1 rounded border border-line text-xs font-mono text-ink2 hover:text-ink hover:border-ink transition-all"
               >
                 <Plus size={10} /> add pair
               </button>

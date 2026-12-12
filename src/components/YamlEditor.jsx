@@ -1,65 +1,97 @@
 /* eslint-disable react/prop-types */
 import React, { useRef, useEffect, useCallback } from 'react'
-import MonacoEditor from '@monaco-editor/react'
+import MonacoEditor, { loader } from '@monaco-editor/react'
+import * as monaco from 'monaco-editor/editor/editor.api'
+import 'monaco-editor/languages/definitions/yaml/register'
+import 'monaco-editor/languages/definitions/shell/register'
+import 'monaco-editor/languages/definitions/python/register'
+import 'monaco-editor/languages/definitions/ini/register'
+import 'monaco-editor/languages/definitions/markdown/register'
+import 'monaco-editor/languages/definitions/javascript/register'
+import 'monaco-editor/languages/definitions/handlebars/register'
+import 'monaco-editor/languages/definitions/ruby/register'
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 
-const THEME = 'ansible101-dark'
+// Bundle Monaco instead of fetching it from a CDN: nothing leaves the browser.
+globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() }
+loader.config({ monaco })
 
-function defineTheme(monaco) {
-  monaco.editor.defineTheme(THEME, {
+const LIGHT = 'a101-light'
+const DARK = 'a101-dark'
+
+function defineThemes(m) {
+  m.editor.defineTheme(LIGHT, {
+    base: 'vs',
+    inherit: true,
+    rules: [
+      { token: 'type', foreground: '00489C', fontStyle: 'bold' },
+      { token: 'string', foreground: '1E6B34' },
+      { token: 'number', foreground: 'A33A00' },
+      { token: 'keyword', foreground: '7A1FA2' },
+      { token: 'comment', foreground: '7A7A72', fontStyle: 'italic' },
+    ],
+    colors: {
+      'editor.background': '#FFFFFF',
+      'editor.foreground': '#121212',
+      'editorLineNumber.foreground': '#A0A098',
+      'editorLineNumber.activeForeground': '#121212',
+      'editor.lineHighlightBackground': '#F4F4F0',
+      'editor.selectionBackground': '#BFD5F2',
+      'editorCursor.foreground': '#0057B8',
+      'editorIndentGuide.background1': '#E6E6E0',
+      'editorWidget.background': '#FFFFFF',
+      'editorWidget.border': '#B2B2AB',
+    },
+  })
+  m.editor.defineTheme(DARK, {
     base: 'vs-dark',
     inherit: true,
     rules: [
-      { token: 'type', foreground: '67e8f9' },
-      { token: 'string', foreground: 'bef264' },
-      { token: 'number', foreground: 'fbbf24' },
-      { token: 'comment', foreground: '64748b', fontStyle: 'italic' },
-      { token: 'keyword', foreground: 'f9a8d4' },
+      { token: 'type', foreground: '84B4F6', fontStyle: 'bold' },
+      { token: 'string', foreground: '9BD6A0' },
+      { token: 'number', foreground: 'FFB27A' },
+      { token: 'keyword', foreground: 'D7A8F0' },
+      { token: 'comment', foreground: '8A8A84', fontStyle: 'italic' },
     ],
     colors: {
-      'editor.background': '#020617',
-      'editor.foreground': '#e2e8f0',
-      'editorLineNumber.foreground': '#475569',
-      'editorLineNumber.activeForeground': '#cbd5e1',
-      'editor.lineHighlightBackground': '#0f172a',
-      'editor.selectionBackground': '#1e3a5f',
-      'editorCursor.foreground': '#22d3ee',
-      'editorWidget.background': '#0f172a',
-      'editorSuggestWidget.background': '#0f172a',
-      'editorSuggestWidget.border': '#334155',
-      'scrollbarSlider.background': '#33415580',
-      'scrollbarSlider.hoverBackground': '#475569',
+      'editor.background': '#1E1E1D',
+      'editor.foreground': '#ECECE7',
+      'editorLineNumber.foreground': '#6A6A65',
+      'editorLineNumber.activeForeground': '#ECECE7',
+      'editor.lineHighlightBackground': '#262624',
+      'editor.selectionBackground': '#24467A',
+      'editorCursor.foreground': '#84B4F6',
+      'editorIndentGuide.background1': '#30302E',
+      'editorWidget.background': '#252524',
+      'editorWidget.border': '#56564F',
     },
   })
 }
 
 /**
  * Monaco editor. `path` gives each file its own model, so undo history and
- * scroll position survive switching files. `highlightLine` flashes a line
- * and scrolls to it.
+ * scroll position survive switching files. `highlightLine` marks a line and
+ * scrolls to it.
  */
-export default function YamlEditor({ value, onChange, highlightLine, language = 'yaml', parseError = null, path }) {
+export default function YamlEditor({ value, onChange, highlightLine, language = 'yaml', parseError = null, path, theme = 'light' }) {
   const editorRef = useRef(null)
-  const monacoRef = useRef(null)
   const decorations = useRef(null)
 
   useEffect(() => {
     const editor = editorRef.current
-    const monaco = monacoRef.current
-    if (!editor || !monaco) return
+    if (!editor) return
     decorations.current?.clear()
     if (!highlightLine) return
     decorations.current = editor.createDecorationsCollection([{
       range: new monaco.Range(highlightLine, 1, highlightLine, 1),
-      options: { isWholeLine: true, className: 'a101-line-highlight', linesDecorationsClassName: 'a101-line-marker' },
+      options: { isWholeLine: true, className: 'a101-line', linesDecorationsClassName: 'a101-line-marker' },
     }])
-    editor.revealLineInCenter(highlightLine)
+    editor.revealLineInCenterIfOutsideViewport(highlightLine)
   }, [highlightLine, path])
 
   useEffect(() => {
-    const editor = editorRef.current
-    const monaco = monacoRef.current
-    const model = editor?.getModel()
-    if (!model || !monaco) return
+    const model = editorRef.current?.getModel()
+    if (!model) return
     if (!parseError) { monaco.editor.setModelMarkers(model, 'yaml', []); return }
     const line = Math.min((parseError.line ?? 0) + 1, model.getLineCount())
     monaco.editor.setModelMarkers(model, 'yaml', [{
@@ -72,26 +104,24 @@ export default function YamlEditor({ value, onChange, highlightLine, language = 
     }])
   }, [parseError, value, path])
 
-  const onMount = useCallback((editor, monaco) => {
-    editorRef.current = editor
-    monacoRef.current = monaco
-  }, [])
+  const onMount = useCallback((editor) => { editorRef.current = editor }, [])
 
   return (
-    <div className="h-full w-full overflow-hidden">
+    <div className="h-full w-full overflow-hidden bg-panel">
       <MonacoEditor
         height="100%"
         path={path}
         language={language}
         value={value}
         onChange={onChange}
-        beforeMount={defineTheme}
+        beforeMount={defineThemes}
         onMount={onMount}
-        theme={THEME}
-        loading={<div className="p-4 text-xs text-slate-500">Loading editor…</div>}
+        theme={theme === 'dark' ? DARK : LIGHT}
+        loading={<div className="p-4 text-sm text-ink3">Loading editor…</div>}
         options={{
           fontSize: 13,
-          fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, monospace",
+          lineHeight: 20,
+          fontFamily: "'JetBrains Mono', Consolas, monospace",
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           wordWrap: 'on',
@@ -100,7 +130,9 @@ export default function YamlEditor({ value, onChange, highlightLine, language = 
           automaticLayout: true,
           padding: { top: 10, bottom: 10 },
           renderLineHighlight: 'line',
-          scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+          stickyScroll: { enabled: true },
+          scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+          fixedOverflowWidgets: true,
         }}
       />
     </div>

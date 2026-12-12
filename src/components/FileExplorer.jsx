@@ -39,40 +39,43 @@ function describeMissingRef(item) {
   return 'The playbook refers to this, but it isn\'t in the project.'
 }
 
-/** 'resolved' = drawn in the flow, 'unused' = YAML nothing includes, 'other' = not YAML. */
-function buildStatusMap(extraFiles, nodes) {
-  const drawn = new Set(nodes.filter((n) => n.type === 'includeNode' && n.data?.path).map((n) => n.data.path))
+/** 'resolved' = used by the run, 'unused' = YAML nothing reaches, 'other' = not YAML. */
+function buildStatusMap(extraFiles, model) {
+  const used = new Set()
+  if (model) {
+    for (const { item } of model.index.values()) {
+      if (item.path) used.add(item.path)
+      if (item.sourceFile) used.add(item.sourceFile)
+    }
+  }
   const result = {}
   extraFiles.forEach((f) => {
     if (!/\.(ya?ml)$/i.test(f.name)) result[f.id] = 'other'
-    else result[f.id] = drawn.has(f.name) ? 'resolved' : 'unused'
+    else result[f.id] = used.has(f.name) ? 'resolved' : 'unused'
   })
   return result
 }
 
-function buildMissingRefs(extraFiles, nodes) {
+function buildMissingRefs(extraFiles, model) {
+  if (!model) return []
   const known = new Set(extraFiles.map((f) => f.name))
   const seen = new Set()
   const out = []
-  nodes.forEach((n) => {
-    if (n.type !== 'missingFileNode') return
-    const filename = n.data?.suggestedPath
-    if (!filename || n.data?.dynamic || n.data?.cycle || n.data?.depthLimited) return
-    const label = n.data.label
-    if (seen.has(filename)) return
+  for (const { item, parents } of model.index.values()) {
+    if (item.kind !== 'missing') continue
+    const filename = item.suggestedPath
+    if (!filename || item.dynamic || item.cycle || item.depthLimited || seen.has(filename) || known.has(filename)) continue
     seen.add(filename)
-    if (!known.has(filename)) {
-      out.push({
-        label,
-        filename,
-        kind: n.data?.kind ?? null,
-        taskName: n.data?.taskName ?? null,
-        roleName: n.data?.roleName ?? null,
-        playLabel: n.data?.playLabel ?? null,
-        sourceFile: n.data?.sourceFile ?? null,
-      })
-    }
-  })
+    out.push({
+      label: item.label,
+      filename,
+      kind: item.missingKind ?? null,
+      taskName: item.task?.name ?? null,
+      roleName: item.roleName ?? null,
+      playLabel: parents.find((p) => p.kind === 'play')?.label ?? null,
+      sourceFile: item.sourceFile ?? null,
+    })
+  }
   return out
 }
 
@@ -146,13 +149,13 @@ function ContextMenu({ x, y, items, onClose }) {
     <div
       ref={ref}
       style={{ position: 'fixed', left: Math.max(4, left), top: Math.max(4, top), zIndex: 100 }}
-      className="min-w-[180px] max-w-[260px] rounded border border-slate-700 bg-slate-900 py-1 shadow-xl shadow-black/50"
+      className="min-w-[180px] max-w-[260px] rounded border border-line bg-panel2 py-1 shadow-lg"
     >
       {items.map((item, i) => (
         item.divider ? (
-          <div key={`d${i}`} className="my-1 h-px bg-slate-800" />
+          <div key={`d${i}`} className="my-1 h-px bg-panel2" />
         ) : item.header ? (
-          <div key={`h${i}`} className="px-3 py-1.5 text-[11px] font-mono text-slate-500 whitespace-normal leading-snug">
+          <div key={`h${i}`} className="px-3 py-1.5 text-xs font-mono text-ink3 whitespace-normal leading-snug">
             {item.text}
           </div>
         ) : (
@@ -160,8 +163,8 @@ function ContextMenu({ x, y, items, onClose }) {
             key={item.label}
             disabled={item.disabled}
             onClick={() => { item.onSelect(); onClose() }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] font-mono transition-colors
-              ${item.disabled ? 'opacity-40 cursor-not-allowed' : item.danger ? 'text-red-400 hover:bg-red-950/40' : 'text-slate-300 hover:bg-slate-800'}`}
+            className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs font-mono transition-colors
+              ${item.disabled ? 'opacity-40 cursor-not-allowed' : item.danger ? 'text-failed hover:bg-failed/10' : 'text-ink2 hover:bg-panel2'}`}
           >
             {item.Icon && <item.Icon size={11} className="shrink-0" />}
             {item.label}
@@ -200,8 +203,8 @@ function MainRow({ name, active, onSwitch, onContextMenu, renaming, onRename, on
       onContextMenu={onContextMenu}
       className={`w-full flex items-center gap-2 pl-2 pr-2 h-[26px] text-left transition-colors border-l-[2px] cursor-pointer
         ${active
-          ? 'border-l-cyan-500 bg-slate-800/70'
-          : 'border-l-transparent hover:bg-slate-800/30'
+          ? 'border-l-signal bg-panel2'
+          : 'border-l-transparent hover:bg-panel2'
         }`}
     >
       {renaming ? (
@@ -214,18 +217,18 @@ function MainRow({ name, active, onSwitch, onContextMenu, renaming, onRename, on
             if (e.key === 'Enter') commitRename()
             if (e.key === 'Escape') onCancelRename()
           }}
-          className={`flex-1 bg-slate-700 text-[11px] font-mono text-white px-1.5 py-px rounded outline-none ring-1 min-w-0
-            ${renameError ? 'ring-red-500' : 'ring-cyan-500/40'}`}
+          className={`flex-1 bg-line text-xs font-mono text-ink px-1.5 py-px rounded outline-none ring-1 min-w-0
+            ${renameError ? 'ring-failed' : 'ring-signal'}`}
         />
       ) : (
-        <span className={`text-[11px] font-mono flex-1 truncate font-medium ${active ? 'text-cyan-300' : 'text-slate-400'}`}>
+        <span className={`text-xs font-mono flex-1 truncate font-medium ${active ? 'text-signalink' : 'text-ink2'}`}>
           {name}
         </span>
       )}
       {renaming && renameError ? (
-        <span className="text-red-400 text-[10px] font-mono shrink-0" title={renameError}>!</span>
+        <span className="text-failed text-xs font-mono shrink-0" title={renameError}>!</span>
       ) : (
-        <span className="text-[10px] text-slate-500 shrink-0" title="The file shown in the flow">main</span>
+        <span className="text-xs text-ink3 shrink-0" title="The file shown in the flow">main</span>
       )}
     </div>
   )
@@ -253,13 +256,13 @@ function FileRow({
     onRename(val)
   }, [file.name, onRename, onCancelRename, validate])
 
-  const textColor = active ? 'text-white'
-    : hasError ? 'text-red-400'
-    : status === 'resolved' ? 'text-teal-300'
-    : status === 'other' ? 'text-slate-400'
-    : 'text-slate-500'
+  const textColor = active ? 'text-ink'
+    : hasError ? 'text-failed'
+    : status === 'resolved' ? 'text-ink'
+    : status === 'other' ? 'text-ink2'
+    : 'text-ink3'
   const borderColor = active
-    ? hasError ? 'border-l-red-500' : status === 'resolved' ? 'border-l-teal-400' : 'border-l-slate-500'
+    ? hasError ? 'border-l-failed' : status === 'resolved' ? 'border-l-ink' : 'border-l-slate-500'
     : 'border-l-transparent'
 
   return (
@@ -272,16 +275,16 @@ function FileRow({
       onContextMenu={onContextMenu}
       style={padFor(depth)}
       className={`group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] cursor-pointer transition-colors
-        ${isDragOver ? 'border-l-cyan-400 bg-cyan-950/30' : borderColor}
-        ${active && !isDragOver ? 'bg-slate-800/70' : !isDragOver ? 'hover:bg-slate-800/30' : ''}`}
+        ${isDragOver ? 'border-l-signal bg-signalsoft' : borderColor}
+        ${active && !isDragOver ? 'bg-panel2' : !isDragOver ? 'hover:bg-panel2' : ''}`}
       onClick={renaming ? undefined : onSwitch}
     >
       {renaming ? (
         <input
           ref={inputRef}
           defaultValue={file.name}
-          className={`flex-1 bg-slate-700 text-[11px] font-mono text-white px-1.5 py-px rounded outline-none ring-1 min-w-0
-            ${renameError ? 'ring-red-500' : 'ring-cyan-500/40'}`}
+          className={`flex-1 bg-line text-xs font-mono text-ink px-1.5 py-px rounded outline-none ring-1 min-w-0
+            ${renameError ? 'ring-failed' : 'ring-signal'}`}
           onBlur={commitRename}
           onKeyDown={(e) => {
             if (e.key === 'Enter') commitRename()
@@ -290,22 +293,22 @@ function FileRow({
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <span className={`flex-1 min-w-0 font-mono text-[11px] truncate ${textColor}`} title={file.name}>
+        <span className={`flex-1 min-w-0 font-mono text-xs truncate ${textColor}`} title={file.name}>
           {rel}
         </span>
       )}
       {renaming && renameError && (
-        <span className="text-red-400 text-[10px] font-mono shrink-0 px-1" title={renameError}>!</span>
+        <span className="text-failed text-xs font-mono shrink-0 px-1" title={renameError}>!</span>
       )}
       {!renaming && hasError && (
-        <span className="w-1 h-1 rounded-full bg-red-500 shrink-0 mr-px" title="YAML error" />
+        <span className="w-1 h-1 rounded-full bg-failed shrink-0 mr-px" title="YAML error" />
       )}
       {!renaming && (
         <span className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-          <button onClick={(e) => { e.stopPropagation(); onStartRename() }} className="p-px text-slate-600 hover:text-slate-300" title="Rename">
+          <button onClick={(e) => { e.stopPropagation(); onStartRename() }} className="p-px text-ink3 hover:text-ink2" title="Rename">
             <Pencil size={11} />
           </button>
-          <button onClick={(e) => { e.stopPropagation(); onRemove() }} className="p-px text-slate-600 hover:text-red-400" title="Remove">
+          <button onClick={(e) => { e.stopPropagation(); onRemove() }} className="p-px text-ink3 hover:text-failed" title="Remove">
             <X size={11} />
           </button>
         </span>
@@ -320,11 +323,11 @@ function MissingRow({ item, rel, depth = 0, onOpenMenu }) {
       onClick={onOpenMenu}
       onContextMenu={(e) => { e.preventDefault(); onOpenMenu(e) }}
       style={padFor(depth)}
-      className="group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] border-l-orange-700/40 hover:bg-orange-950/10 transition-colors cursor-pointer"
+      className="group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] border-l-changed hover:bg-changed/10 transition-colors cursor-pointer"
       title="Click for details and options"
     >
-      <AlertTriangle size={11} className="text-orange-400/80 shrink-0" />
-      <span className="flex-1 min-w-0 font-mono text-[11px] truncate text-orange-400/80">
+      <AlertTriangle size={11} className="text-changed shrink-0" />
+      <span className="flex-1 min-w-0 font-mono text-xs truncate text-changed">
         {rel}
       </span>
     </div>
@@ -355,18 +358,18 @@ function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, d
       onClick={renaming ? undefined : onToggle}
       onContextMenu={onContextMenu}
       style={padFor(depth)}
-      className="w-full flex items-center gap-1 pr-1 h-[26px] group hover:bg-slate-800/30 transition-colors cursor-pointer"
+      className="w-full flex items-center gap-1 pr-1 h-[26px] group hover:bg-panel2 transition-colors cursor-pointer"
     >
       <span
-        className="text-[10px] font-mono text-slate-600 transition-transform duration-100 shrink-0 leading-none select-none"
+        className="text-xs font-mono text-ink3 transition-transform duration-100 shrink-0 leading-none select-none"
         style={{ display: 'inline-block', transform: open ? 'rotate(0deg)' : 'rotate(-90deg)' }}
       >
         ▾
       </span>
       {open ? (
-        <FolderOpen size={10} className={`shrink-0 ${lowValue ? 'text-slate-600' : 'text-blue-400/80'}`} />
+        <FolderOpen size={10} className={`shrink-0 ${lowValue ? 'text-ink3' : 'text-signalink'}`} />
       ) : (
-        <Folder size={10} className={`shrink-0 ${lowValue ? 'text-slate-600' : 'text-blue-400/80'}`} />
+        <Folder size={10} className={`shrink-0 ${lowValue ? 'text-ink3' : 'text-signalink'}`} />
       )}
       {renaming ? (
         <input
@@ -378,18 +381,18 @@ function FolderRow({ path, name, open, onToggle, hasMissing, lowValue = false, d
             if (e.key === 'Enter') commitRename()
             if (e.key === 'Escape') onCancelRename()
           }}
-          className={`flex-1 bg-slate-700 text-[11px] font-mono text-white px-1 py-px rounded outline-none ring-1 min-w-0
-            ${renameError ? 'ring-red-500' : 'ring-cyan-500/40'}`}
+          className={`flex-1 bg-line text-xs font-mono text-ink px-1 py-px rounded outline-none ring-1 min-w-0
+            ${renameError ? 'ring-failed' : 'ring-signal'}`}
         />
       ) : (
-        <span className={`text-[11px] font-mono truncate transition-colors flex-1 text-left
-          ${lowValue ? 'text-slate-500 group-hover:text-slate-400' : 'text-slate-300 font-medium group-hover:text-slate-200'}`}
+        <span className={`text-xs font-mono truncate transition-colors flex-1 text-left
+          ${lowValue ? 'text-ink3 group-hover:text-ink2' : 'text-ink2 font-medium group-hover:text-ink'}`}
         >
           {name}/
         </span>
       )}
-      {!renaming && hasMissing && <span className="shrink-0 w-1 h-1 rounded-full bg-orange-600/70" />}
-      {renaming && renameError && <span className="text-red-400 text-[10px] font-mono shrink-0 px-1" title={renameError}>!</span>}
+      {!renaming && hasMissing && <span className="shrink-0 w-1 h-1 rounded-full bg-changed" />}
+      {renaming && renameError && <span className="text-failed text-xs font-mono shrink-0 px-1" title={renameError}>!</span>}
     </div>
   )
 }
@@ -507,7 +510,7 @@ export default function FileExplorer({
   onIgnoreMissing,
   onIgnoreAllMissing,
   onUnignoreAllMissing,
-  nodes = [],
+  model = null,
   fileErrors = {},
   isMobile = false,
 }) {
@@ -530,8 +533,8 @@ export default function FileExplorer({
   const mainFile = files[0]
   const extraFiles = useMemo(() => files.slice(1), [files])
 
-  const statuses = useMemo(() => buildStatusMap(extraFiles, nodes), [extraFiles, nodes])
-  const allMissingRefs = useMemo(() => buildMissingRefs(extraFiles, nodes), [extraFiles, nodes])
+  const statuses = useMemo(() => buildStatusMap(extraFiles, model), [extraFiles, model])
+  const allMissingRefs = useMemo(() => buildMissingRefs(extraFiles, model), [extraFiles, model])
   const missingRefs = useMemo(
     () => allMissingRefs.filter((m) => !ignoredMissing.includes(m.filename)),
     [allMissingRefs, ignoredMissing],
@@ -631,15 +634,15 @@ export default function FileExplorer({
 
   if (isMobile) {
     return (
-      <div className="border-b border-slate-800 bg-slate-950 shrink-0">
+      <div className="border-b border-line bg-panel shrink-0">
         <div className="flex items-center gap-2 px-3 py-2">
-          <span className="text-[11px] text-slate-400 flex-1">Files</span>
+          <span className="text-xs text-ink2 flex-1">Files</span>
           {missingRefs.length > 0 && (
-            <span className="flex items-center gap-1 text-[11px] text-orange-400" title="Missing files">
+            <span className="flex items-center gap-1 text-xs text-changed" title="Missing files">
               <AlertTriangle size={11} />{missingRefs.length}
             </span>
           )}
-          <button onClick={() => onAdd()} title="New file" className="p-1 text-slate-500 hover:text-cyan-400 shrink-0">
+          <button onClick={() => onAdd()} title="New file" className="p-1 text-ink3 hover:text-signalink shrink-0">
             <Plus size={12} />
           </button>
         </div>
@@ -654,14 +657,14 @@ export default function FileExplorer({
                 <button
                   key={file.id}
                   onClick={() => onSwitch(file.id)}
-                  className={`rounded-full border px-3 py-1.5 text-[11px] font-mono transition-all ${
+                  className={`rounded-full border px-3 py-1.5 text-xs font-mono transition-all ${
                     activeId === file.id
-                      ? 'border-cyan-500 bg-cyan-950/50 text-cyan-300'
+                      ? 'border-signal bg-signalsoft text-signalink'
                       : hasError
-                        ? 'border-red-800 bg-red-950/30 text-red-300'
+                        ? 'border-failed bg-failed/10 text-failed'
                         : status === 'resolved'
-                          ? 'border-teal-800 bg-teal-950/30 text-teal-300'
-                          : 'border-slate-700 bg-slate-900 text-slate-400'
+                          ? 'border-line2 bg-panel2 text-ink'
+                          : 'border-line bg-panel2 text-ink2'
                   }`}
                   title={file.name}
                 >
@@ -674,7 +677,7 @@ export default function FileExplorer({
               <button
                 key={item.filename}
                 onClick={() => onAddNamed(item.filename)}
-                className="rounded-full border border-orange-800/60 bg-orange-950/20 px-3 py-1.5 text-[11px] font-mono text-orange-400 transition-all"
+                className="rounded-full border border-changed bg-changed/10 px-3 py-1.5 text-xs font-mono text-changed transition-all"
               >
                 + {item.filename}
               </button>
@@ -688,15 +691,15 @@ export default function FileExplorer({
   /* ── Collapsed strip ── */
   if (collapsed) {
     return (
-      <div className="flex flex-col items-center border-r border-slate-800 bg-slate-950 select-none shrink-0 w-5">
+      <div className="flex flex-col items-center border-r border-line bg-panel select-none shrink-0 w-5">
         <button
           onClick={() => setCollapsed(false)}
           title="Show file list"
           className="flex flex-col items-center w-full pt-2 gap-1.5 group flex-1"
         >
-          <ChevronRight size={10} className="text-slate-600 group-hover:text-cyan-500 transition-colors" />
+          <ChevronRight size={10} className="text-ink3 group-hover:text-signalink transition-colors" />
           {missingRefs.length > 0 && (
-            <span className="w-1 h-1 rounded-full bg-orange-600" />
+            <span className="w-1 h-1 rounded-full bg-changed" />
           )}
         </button>
       </div>
@@ -711,16 +714,16 @@ export default function FileExplorer({
   /* ── Expanded ── */
   return (
     <div
-      className="relative flex flex-col border-r border-slate-800 bg-slate-950 select-none shrink-0 overflow-hidden"
+      className="relative flex flex-col border-r border-line bg-panel select-none shrink-0 overflow-hidden"
       style={{ width: `${width}px` }}
     >
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
 
       {/* Header */}
       <div className="flex items-center h-[26px] px-2 shrink-0 gap-0.5">
-        <span className="text-[11px] text-slate-400 flex-1">Files</span>
+        <span className="text-xs text-ink2 flex-1">Files</span>
         {missingRefs.length > 0 && (
-          <span className="flex items-center gap-0.5 text-[11px] text-orange-400 mr-1" title={`${missingRefs.length} missing file${missingRefs.length === 1 ? '' : 's'}`}>
+          <span className="flex items-center gap-0.5 text-xs text-changed mr-1" title={`${missingRefs.length} missing file${missingRefs.length === 1 ? '' : 's'}`}>
             <AlertTriangle size={11} />{missingRefs.length}
           </span>
         )}
@@ -728,18 +731,18 @@ export default function FileExplorer({
           <button
             onClick={() => onUnignoreAllMissing?.()}
             title="Show ignored missing files again"
-            className="flex items-center gap-0.5 text-[11px] text-slate-500 hover:text-slate-300 shrink-0 mr-1"
+            className="flex items-center gap-0.5 text-xs text-ink3 hover:text-ink2 shrink-0 mr-1"
           >
             <EyeOff size={11} />{ignoredMissing.length}
           </button>
         )}
-        <button onClick={() => onAddFolder()} title="New folder" className="p-1 text-slate-500 hover:text-cyan-400 shrink-0">
+        <button onClick={() => onAddFolder()} title="New folder" className="p-1 text-ink3 hover:text-signalink shrink-0">
           <FolderPlus size={13} />
         </button>
-        <button onClick={() => onAdd()} title="New file" className="p-1 text-slate-500 hover:text-cyan-400 shrink-0">
+        <button onClick={() => onAdd()} title="New file" className="p-1 text-ink3 hover:text-signalink shrink-0">
           <Plus size={13} />
         </button>
-        <button onClick={() => setCollapsed(true)} title="Hide file list" className="p-1 text-slate-500 hover:text-slate-300 shrink-0">
+        <button onClick={() => setCollapsed(true)} title="Hide file list" className="p-1 text-ink3 hover:text-ink2 shrink-0">
           <ChevronLeft size={13} />
         </button>
       </div>
@@ -764,13 +767,13 @@ export default function FileExplorer({
         <div className="flex items-center gap-2 mt-1">
           <button
             onClick={() => onAdd()}
-            className="flex-1 flex items-center gap-1 px-2 h-[24px] text-[10px] font-mono text-slate-500 hover:text-slate-300 transition-colors"
+            className="flex-1 flex items-center gap-1 px-2 h-[24px] text-xs font-mono text-ink3 hover:text-ink2 transition-colors"
           >
             <Plus size={10} /><span>new file</span>
           </button>
           <button
             onClick={() => onAddFolder()}
-            className="flex items-center gap-1 px-2 h-[24px] text-[10px] font-mono text-slate-500 hover:text-slate-300 transition-colors"
+            className="flex items-center gap-1 px-2 h-[24px] text-xs font-mono text-ink3 hover:text-ink2 transition-colors"
           >
             <FolderPlus size={10} /><span>new folder</span>
           </button>
@@ -782,7 +785,7 @@ export default function FileExplorer({
         className="absolute right-0 top-0 bottom-0 w-[3px] cursor-ew-resize z-10 group/resize"
         onMouseDown={onResizeStart}
       >
-        <div className="absolute inset-0 opacity-0 group-hover/resize:opacity-100 bg-cyan-500/25 transition-opacity" />
+        <div className="absolute inset-0 opacity-0 group-hover/resize:opacity-100 bg-signal transition-opacity" />
       </div>
     </div>
   )

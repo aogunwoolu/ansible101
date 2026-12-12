@@ -45,8 +45,8 @@ export function extractJinja2Vars(yamlText) {
   return [...found].sort()
 }
 
-export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsChange }) {
-  const [collapsed, setCollapsed] = useState(true)
+export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsChange, defaultOpen = false }) {
+  const [collapsed, setCollapsed] = useState(!defaultOpen)
 
   // All variable names found in the YAML that aren't ansible internals
   const detectedVars = useMemo(() => extractJinja2Vars(yamlText || ''), [yamlText])
@@ -82,17 +82,17 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
   if (detectedVars.length === 0) return null
 
   return (
-    <div className="flex flex-col border-t border-slate-700 bg-slate-950">
+    <div className="flex flex-col border-t border-line bg-panel">
       {/* Header */}
-      <div className="flex flex-col gap-2 border-b border-slate-800 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 border-b border-line px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
         <button
           onClick={() => setCollapsed((c) => !c)}
-          className="flex w-full items-center gap-2 min-h-[40px] text-left text-xs font-semibold text-violet-300 hover:text-violet-200 sm:w-auto sm:min-h-0"
+          className="flex w-full items-center gap-2 min-h-[40px] text-left text-xs font-semibold text-ink hover:text-ink sm:w-auto sm:min-h-0"
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
           <Variable size={13} />
           Test values
-          <span className="font-normal text-slate-500">
+          <span className="font-normal text-ink3">
             {detectedVars.length} variable{detectedVars.length === 1 ? '' : 's'} used in this playbook
           </span>
         </button>
@@ -101,7 +101,7 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
           <button
             onClick={handleReset}
             title="Go back to the values in the playbook's vars:"
-            className="inline-flex items-center justify-center gap-1 rounded border border-slate-700 px-2 py-2 min-h-[40px] text-[10px] font-mono text-slate-500 transition-all hover:border-slate-500 hover:text-slate-300 sm:ml-auto sm:min-h-0 sm:py-1"
+            className="inline-flex items-center justify-center gap-1 rounded border border-line px-2 py-2 min-h-[40px] text-xs font-mono text-ink3 transition-all hover:border-line2 hover:text-ink2 sm:ml-auto sm:min-h-0 sm:py-1"
           >
             <RefreshCw size={10} />
             Reset
@@ -117,14 +117,14 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
               <div key={name} className="grid grid-cols-1 gap-1 md:contents">
                 <label
                   htmlFor={`pv-${name}`}
-                  className="text-[11px] font-mono text-slate-400 md:whitespace-nowrap"
+                  className="text-xs font-mono text-ink2 md:whitespace-nowrap"
                   title={fromPlay ? 'Defined in play vars' : 'Referenced but not defined in vars'}
                 >
-                  <span className={fromPlay ? 'text-violet-300' : 'text-slate-400'}>
+                  <span className={fromPlay ? 'text-ink' : 'text-ink2'}>
                     {name}
                   </span>
                   {fromPlay && (
-                    <span className="ml-1 text-[9px] text-violet-600">play</span>
+                    <span className="ml-1 text-xs text-ink">play</span>
                   )}
                 </label>
                 <input
@@ -133,9 +133,9 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
                   value={getValue(name)}
                   placeholder={fromPlay ? playVarsDefaults[name] : 'value…'}
                   onChange={(e) => handleChange(name, e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 focus:border-violet-600
-                    rounded px-2 py-2 min-h-[40px] text-[11px] font-mono text-slate-200
-                    outline-none transition-colors placeholder:text-slate-600"
+                  className="w-full bg-panel2 border border-line focus:border-signal
+                    rounded px-2 py-2 min-h-[40px] text-xs font-mono text-ink
+                    outline-none transition-colors placeholder:text-ink3"
                 />
               </div>
             )

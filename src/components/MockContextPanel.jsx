@@ -50,46 +50,46 @@ export default function MockContextPanel({ facts, onFactsChange, defaultCollapse
   }
 
   return (
-    <div className="flex flex-col border-t border-slate-700 bg-slate-950">
+    <div className="flex flex-col border-t border-line bg-panel">
       <button
         onClick={() => setCollapsed((c) => !c)}
-        className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-amber-300 hover:text-amber-200 w-full text-left"
+        className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-ink hover:text-ink2 w-full text-left"
       >
         {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         <Database size={13} />
         Mock facts
-        <span className="font-normal text-slate-500">used by when: and {'{{ }}'}</span>
-        {error && <AlertCircle size={12} className="ml-auto text-red-400" />}
+        <span className="font-normal text-ink3">used by when: and {'{{ }}'}</span>
+        {error && <AlertCircle size={12} className="ml-auto text-failed" />}
       </button>
 
       {!collapsed && (
         <div className="px-3 pb-3">
           <div className="flex items-center gap-1 pb-2 flex-wrap">
-            <span className="text-[11px] text-slate-500 mr-1">OS family:</span>
+            <span className="text-xs text-ink3 mr-1">OS family:</span>
             {OS_FAMILIES.map((os) => (
               <button
                 key={os}
                 onClick={() => setOsFamily(os)}
-                className={`px-2 py-0.5 rounded text-[11px] border ${facts?.ansible_os_family === os ? 'border-amber-500 text-amber-200 bg-amber-950' : 'border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'}`}
+                className={`px-2 py-0.5 rounded text-xs border ${facts?.ansible_os_family === os ? 'border-signal text-onsignal bg-signal' : 'border-line text-ink2 hover:border-line2 hover:text-ink'}`}
               >
                 {os}
               </button>
             ))}
             <button
               onClick={reset}
-              className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500"
+              className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded text-xs border border-line text-ink2 hover:text-ink hover:border-line2"
             >
               <RefreshCw size={10} />
               Defaults
             </button>
           </div>
-          {error && <div className="text-red-300 text-[11px] mb-1">Not valid JSON yet: {error}</div>}
+          {error && <div className="text-failed text-xs mb-1">Not valid JSON yet: {error}</div>}
           <textarea
             value={text}
             onChange={(e) => handleChange(e.target.value)}
             spellCheck={false}
             aria-label="Mock facts as JSON"
-            className={`w-full h-44 bg-slate-900 text-slate-200 text-[11px] font-mono border rounded p-2 resize-y outline-none leading-relaxed ${error ? 'border-red-700 focus:border-red-500' : 'border-slate-700 focus:border-amber-600'}`}
+            className={`w-full h-44 bg-panel2 text-ink text-xs font-mono border rounded p-2 resize-y outline-none leading-relaxed ${error ? 'border-failed focus:border-failed' : 'border-line focus:border-signal'}`}
           />
         </div>
       )}

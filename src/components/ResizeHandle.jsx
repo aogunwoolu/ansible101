@@ -63,9 +63,9 @@ export default function ResizeHandle({ containerRef, value, min, max, onChange, 
       onKeyDown={handleKeyDown}
       onDoubleClick={() => onChange((min + max) / 2)}
       className="group relative z-10 hidden w-1.5 shrink-0 touch-none cursor-col-resize items-center
-        justify-center outline-none transition-colors hover:bg-cyan-900/30 focus-visible:bg-cyan-900/40 md:flex"
+        justify-center outline-none transition-colors hover:bg-signalsoft focus-visible:bg-signalsoft md:flex"
     >
-      <div className="h-10 w-[3px] rounded-full bg-slate-700 transition-colors group-hover:bg-cyan-500 group-focus-visible:bg-cyan-400" />
+      <div className="h-10 w-[3px] rounded-full bg-line transition-colors group-hover:bg-signal group-focus-visible:bg-signal" />
     </div>
   )
 }

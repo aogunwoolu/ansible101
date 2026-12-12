@@ -355,11 +355,23 @@ const OUTPUT_RE = /\{\{(-?)([\s\S]*?)(-?)\}\}/g
  * Evaluate a bare Jinja2 expression (no braces) and return its real value,
  * so lists and dicts come back as lists and dicts instead of strings.
  */
+// Compiled templates, keyed by source. A big repo repeats the same `when:`
+// expressions hundreds of times.
+const compiled = new Map()
+function compile(src) {
+  let tpl = compiled.get(src)
+  if (!tpl) {
+    tpl = new nunjucks.Template(src, getEnv(), null, true)
+    if (compiled.size > 5000) compiled.clear()
+    compiled.set(src, tpl)
+  }
+  return tpl
+}
+
 export function evaluateExpression(expr, context = {}) {
   try {
-    const e = getEnv()
     captured.value = undefined
-    e.renderString(`{{ (${expr}) | __a101_capture }}`, context)
+    compile(`{{ (${expr}) | __a101_capture }}`).render(context)
     return { value: captured.value, error: null }
   } catch (err) {
     return { value: undefined, error: cleanError(err) }

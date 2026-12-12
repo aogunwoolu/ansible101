@@ -1,146 +1,56 @@
-/**
- * exportFlowText.js
- * Convert current ReactFlow nodes/edges into text exports:
- *  - Mermaid flowchart
- *  - PlantUML component-style UML (server-compatible)
- */
+/** Export the run model as a Mermaid flowchart or PlantUML activity diagram. */
 
-function safeId(id) {
-  const raw = String(id ?? 'node')
-  return `n_${raw.replace(/[^a-zA-Z0-9_]/g, '_')}`
-}
+const clean = (s) => String(s ?? '').replace(/["\n]/g, "'").replace(/[<>]/g, '').trim()
+const id = (key) => `n_${String(key).replace(/[^\w]/g, '_')}`
 
-function cleanLabel(value) {
-  return String(value ?? '')
-    .replace(/\n/g, ' ')
-    .replace(/"/g, "'")
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .trim()
-}
-
-function nodeLabel(node) {
-  const label = cleanLabel(node?.data?.label || node?.id)
-  switch (node?.type) {
-    case 'playNode':
-      return `Play: ${label}`
-    case 'taskNode':
-    case 'loopNode':
-      return label
-    case 'conditionalNode':
-      return label || 'Condition'
-    case 'handlerNode':
-      return `Handler: ${label}`
-    case 'sectionNode':
-      return label
-    case 'includeNode':
-      return `Include: ${label}`
-    case 'missingFileNode':
-      return `Missing file: ${label}`
-    case 'skipNode':
-      return 'Skip'
-    case 'mergeNode':
-      return 'Merge'
-    default:
-      return label
+function walk(items, emit, depth = 0) {
+  for (const it of items) {
+    if (it.kind === 'section') { emit({ type: 'section', it, depth }); walk(it.children, emit, depth); emit({ type: 'end', it, depth }) }
+    else if (it.kind === 'group') { emit({ type: 'group', it, depth }); walk(it.children, emit, depth + 1); emit({ type: 'end', it, depth }) }
+    else emit({ type: 'item', it, depth })
   }
 }
 
-function mermaidNodeLine(node) {
-  const id = safeId(node.id)
-  const label = nodeLabel(node)
-  switch (node?.type) {
-    case 'conditionalNode':
-      return `${id}{\"${label}\"}`
-    case 'skipNode':
-      return `${id}([\"${label}\"])`
-    case 'mergeNode':
-      return `${id}((\"${label}\"))`
-    case 'handlerNode':
-      return `${id}[[\"${label}\"]]`
-    case 'sectionNode':
-      return `${id}[\"${label}\"]`
-    case 'includeNode':
-      return `${id}[\"${label}\"]`
-    case 'missingFileNode':
-      return `${id}[\"${label}\"]`
-    default:
-      return `${id}[\"${label}\"]`
-  }
-}
-
-function mermaidEdgeLine(edge) {
-  const src = safeId(edge?.source)
-  const dst = safeId(edge?.target)
-  const label = cleanLabel(edge?.label)
-  if (label) return `${src} -->|\"${label}\"| ${dst}`
-  return `${src} --> ${dst}`
-}
-
-export function toMermaidFlow(nodes = [], edges = []) {
+export function toMermaidFlow(model) {
   const lines = ['flowchart TD']
-
-  nodes.forEach((n) => {
-    if (n?.type === 'groupBgNode') return
-    lines.push(`  ${mermaidNodeLine(n)}`)
-  })
-
-  edges.forEach((e) => {
-    lines.push(`  ${mermaidEdgeLine(e)}`)
-  })
-
+  let prev = null
+  const step = (node) => { if (prev) lines.push(`  ${prev} --> ${node}`); prev = node }
+  for (const play of model.plays) {
+    const pid = id(play.key)
+    lines.push(`  ${pid}[["${clean(play.kind === 'play' ? `Play: ${play.label}` : `Missing: ${play.label}`)}"]]`)
+    step(pid)
+    walk(play.children ?? [], ({ type, it }) => {
+      if (type === 'section' && it.sectionKind === 'handlers') { prev = null; lines.push(`  subgraph ${id(it.key)}["handlers"]`); return }
+      if (type === 'group') { lines.push(`  subgraph ${id(it.key)}["${clean(it.label)}"]`); return }
+      if (type === 'end') { if (it.kind === 'group' || it.sectionKind === 'handlers') lines.push('  end'); return }
+      if (type !== 'item') return
+      const label = clean(`${it.label}${it.cond ? ` (when ${it.cond.label})` : ''}`)
+      lines.push(`  ${id(it.key)}${it.kind === 'missing' ? `>"Missing: ${label}"]` : `["${label}"]`}`)
+      if (it.kind !== 'handler') step(id(it.key))
+    })
+    for (const t of model.index.values()) {
+      for (const hk of t.item.notifyTargets ?? []) if (t.item.key.startsWith(play.key)) lines.push(`  ${id(t.item.key)} -.->|notify| ${id(hk)}`)
+    }
+  }
   return lines.join('\n')
 }
 
-function pumlNodeLine(node) {
-  const id = safeId(node.id)
-  const label = nodeLabel(node)
-  switch (node?.type) {
-    case 'conditionalNode':
-      return `rectangle \"${label}\\n<<condition>>\" as ${id}`
-    case 'handlerNode':
-      return `component \"${label}\" as ${id}`
-    case 'sectionNode':
-      return `rectangle \"${label}\" as ${id} #1e293b`
-    case 'includeNode':
-      return `rectangle \"${label}\\n<<include>>\" as ${id}`
-    case 'missingFileNode':
-      return `rectangle \"${label}\" as ${id} #3f1d1d`
-    case 'skipNode':
-      return `rectangle \"${label}\\n<<skip>>\" as ${id}`
-    case 'mergeNode':
-      return `rectangle \"Merge\" as ${id}`
-    default:
-      return `rectangle \"${label}\" as ${id}`
+export function toPlantUmlFlow(model) {
+  const lines = ['@startuml', 'skinparam shadowing false', 'start']
+  for (const play of model.plays) {
+    lines.push(`partition "${clean(play.label)}" {`)
+    walk(play.children ?? [], ({ type, it }) => {
+      if (type === 'section') lines.push(`  note right: ${clean(it.label)}`)
+      else if (type === 'group') lines.push(`  partition "${clean(it.label)}" {`)
+      else if (type === 'end' && it.kind === 'group') lines.push('  }')
+      else if (type === 'item') {
+        const label = clean(it.label)
+        if (it.cond) lines.push(`  if (${clean(it.cond.label)}) then (yes)`, `    :${label};`, '  endif')
+        else lines.push(`  :${label};`)
+      }
+    })
+    lines.push('}')
   }
-}
-
-function pumlEdgeLine(edge) {
-  const src = safeId(edge?.source)
-  const dst = safeId(edge?.target)
-  const label = cleanLabel(edge?.label)
-  if (label) return `${src} --> ${dst} : ${label}`
-  return `${src} --> ${dst}`
-}
-
-export function toPlantUmlFlow(nodes = [], edges = []) {
-  const lines = [
-    '@startuml',
-    'skinparam shadowing false',
-    'skinparam BackgroundColor transparent',
-    'skinparam ArrowColor #7dd3fc',
-    'skinparam defaultFontName JetBrains Mono',
-  ]
-
-  nodes.forEach((n) => {
-    if (n?.type === 'groupBgNode') return
-    lines.push(pumlNodeLine(n))
-  })
-
-  edges.forEach((e) => {
-    lines.push(pumlEdgeLine(e))
-  })
-
-  lines.push('@enduml')
+  lines.push('stop', '@enduml')
   return lines.join('\n')
 }

@@ -1,0 +1,138 @@
+/* eslint-disable react/prop-types */
+import React from 'react'
+import {
+  Package, Terminal, FileCog, Activity, GitBranch, Globe, Users, Clock, Bug, Puzzle,
+  FileText, Download, Boxes, Layers, FolderOpen, Bell, FileQuestion, Variable, ShieldCheck,
+  Timer, Archive, Database, Container, Cloud, KeyRound, Search,
+} from 'lucide-react'
+
+const MODULE_ICONS = {
+  apt: Package, yum: Package, dnf: Package, pip: Package, package: Package, npm: Package, gem: Package,
+  shell: Terminal, command: Terminal, raw: Terminal, script: Terminal, win_shell: Terminal, win_command: Terminal,
+  copy: FileCog, template: FileCog, file: FileCog, lineinfile: FileText, blockinfile: FileText, replace: FileText,
+  service: Activity, systemd: Activity, systemd_service: Activity,
+  git: GitBranch, get_url: Download, uri: Globe, fetch: Download, unarchive: Archive,
+  user: Users, group: Users, authorized_key: KeyRound,
+  cron: Clock, wait_for: Timer, pause: Timer,
+  debug: Bug, assert: ShieldCheck, fail: ShieldCheck,
+  set_fact: Variable, include_vars: Variable,
+  stat: Search, find: Search,
+  mysql_db: Database, mysql_user: Database, postgresql_db: Database, postgresql_user: Database,
+  docker_container: Container, docker_image: Container, k8s: Cloud, helm: Cloud,
+}
+
+export function moduleIcon(module) {
+  return MODULE_ICONS[module] ?? Puzzle
+}
+
+export const GROUP_ICONS = { role: Boxes, include: FolderOpen, block: Layers, handler: Bell, missing: FileQuestion }
+
+/** White glyph on a black square, the sign system's pictogram inset. */
+export function Pictogram({ icon: Icon, size = 28, tone = 'sign', className = '' }) {
+  const tones = {
+    sign: 'bg-sign text-signink',
+    signal: 'bg-signal text-onsignal',
+    muted: 'bg-line text-ink2',
+    failed: 'bg-failed text-white',
+    changed: 'bg-changed text-white',
+  }
+  return (
+    <span className={`inline-grid shrink-0 place-items-center rounded-sm ${tones[tone]} ${className}`} style={{ width: size, height: size }} aria-hidden="true">
+      <Icon size={Math.round(size * 0.58)} strokeWidth={2.25} />
+    </span>
+  )
+}
+
+export function Button({ variant = 'outline', size = 'md', icon: Icon, children, className = '', ...props }) {
+  const v = {
+    primary: 'bg-signal text-onsignal border-signal hover:bg-signalhover hover:border-signalhover',
+    outline: 'bg-panel text-ink border-ink hover:bg-panel2',
+    quiet: 'bg-transparent text-ink2 border-transparent hover:text-ink hover:bg-panel2',
+    onsign: 'bg-transparent text-signink border-signink2/60 hover:border-signink',
+    danger: 'bg-failed text-white border-failed',
+  }[variant]
+  const s = size === 'sm' ? 'h-7 px-2 text-xs gap-1.5' : 'h-9 px-3 text-sm gap-2'
+  return (
+    <button
+      type="button"
+      className={`inline-flex items-center justify-center whitespace-nowrap rounded-sm border-2 font-bold disabled:opacity-40 disabled:pointer-events-none ${v} ${s} ${className}`}
+      {...props}
+    >
+      {Icon && <Icon size={size === 'sm' ? 14 : 16} strokeWidth={2.25} />}
+      {children}
+    </button>
+  )
+}
+
+const STATUS_STYLE = {
+  // Observed (from a pasted run log): solid
+  ok: 'bg-ok text-white border-ok',
+  changed: 'bg-changed text-white border-changed',
+  failed: 'bg-failed text-white border-failed',
+  unreachable: 'bg-failed text-white border-failed',
+  ignored: 'bg-panel text-failed border-failed',
+  rescued: 'bg-panel text-changed border-changed',
+  skipped: 'bg-panel text-skipped border-skipped line-through',
+  notrun: 'bg-panel text-ink3 border-line2 border-dashed',
+  // Predicted (static reading): outline
+  willrun: 'bg-panel text-ink border-ink',
+  willskip: 'bg-panel text-skipped border-skipped border-dashed',
+  missing: 'bg-panel text-changed border-changed border-dashed',
+}
+
+const STATUS_TEXT = {
+  ok: 'ok', changed: 'changed', failed: 'failed', unreachable: 'unreachable', ignored: 'failed, ignored',
+  rescued: 'rescued', skipped: 'skipped', notrun: 'did not run', willrun: 'will run', willskip: 'will skip', missing: 'missing',
+}
+
+export function StatusChip({ status, className = '', title }) {
+  if (!status) return null
+  return (
+    <span
+      title={title}
+      className={`inline-flex h-[22px] min-w-[74px] items-center justify-center rounded-sm border-2 px-1.5 text-[11px] font-bold leading-none ${STATUS_STYLE[status] ?? STATUS_STYLE.willrun} ${className}`}
+    >
+      {STATUS_TEXT[status] ?? status}
+    </span>
+  )
+}
+
+/** Predicted state for an item when no run log is loaded. */
+export function predictedStatus(item) {
+  if (!item) return null
+  if (item.kind === 'missing') return 'missing'
+  if (item.kind === 'handler') return item.notifiedBy?.length ? 'willrun' : 'willskip'
+  return item.skipped ? 'willskip' : 'willrun'
+}
+
+export function Kbd({ children }) {
+  return <kbd className="inline-block rounded-sm border border-line2 bg-panel2 px-1.5 py-px text-xs text-ink">{children}</kbd>
+}
+
+export function FieldLabel({ children, htmlFor }) {
+  return <label htmlFor={htmlFor} className="mb-1 block text-xs font-bold text-ink2">{children}</label>
+}
+
+export function TextInput({ className = '', ...props }) {
+  return (
+    <input
+      className={`h-9 w-full rounded-sm border-2 border-line2 bg-panel px-2.5 text-sm text-ink outline-none placeholder:text-ink3 focus:border-signal ${className}`}
+      {...props}
+    />
+  )
+}
+
+export function Panel({ title, icon, actions, children, className = '' }) {
+  return (
+    <section className={`rounded-sm border border-line bg-panel ${className}`}>
+      {title && (
+        <header className="flex items-center gap-2 border-b border-line px-3 py-2">
+          {icon && <Pictogram icon={icon} size={22} />}
+          <h3 className="text-sm font-bold">{title}</h3>
+          <div className="ml-auto flex items-center gap-1.5">{actions}</div>
+        </header>
+      )}
+      {children}
+    </section>
+  )
+}

@@ -1,0 +1,459 @@
+/* eslint-disable react/prop-types */
+import React, { useMemo, useState } from 'react'
+import {
+  AlertTriangle, Bell, ExternalLink, ChevronDown, ChevronRight, Code2, FilePlus, RefreshCw,
+  Layers3, FileQuestion, CornerDownRight, MapPin,
+} from 'lucide-react'
+import jsyaml from 'js-yaml'
+import { generateExplanation, generatePlaySummary } from '../lib/humanSpeak'
+import { resolveHostVars, LEVEL_LABEL } from '../lib/precedence'
+import { renderJinja2, displayValue } from '../lib/jinja2Engine'
+import { countTasks } from '../lib/runModel'
+import { STATUS_LABEL } from '../lib/runLog'
+import { Pictogram, StatusChip, Button, moduleIcon, GROUP_ICONS, predictedStatus } from './ui'
+
+const VAR_REF_RE = /\{\{[\s-]*([a-zA-Z_]\w*)|(?:if|elif|when|for\s+\w+\s+in)\s+([a-zA-Z_]\w*)/g
+const TEMPLATE_RE = /\{\{[\s\S]*?\}\}/g
+const ROOT_RE = /\{\{[\s-]*([a-zA-Z_]\w*)/
+const BARE_RE = /^\{\{\s*([a-zA-Z_]\w*)\s*\}\}$/
+const IGNORE = new Set(['item', 'true', 'false', 'not', 'none', 'omit', 'loop', 'True', 'False', 'None'])
+
+function referencedVars(task) {
+  const found = new Set()
+  let blob
+  try { blob = JSON.stringify(task) } catch { return found }
+  for (const w of [].concat(task?.when ?? [])) {
+    const m = String(w).match(/^\s*(?:not\s+)?([a-zA-Z_]\w*)/)
+    if (m) found.add(m[1])
+  }
+  let m
+  VAR_REF_RE.lastIndex = 0
+  while ((m = VAR_REF_RE.exec(blob)) !== null) found.add(m[1] || m[2])
+  for (const n of IGNORE) found.delete(n)
+  return found
+}
+
+const fmt = (v) => (v === undefined ? 'not set' : typeof v === 'string' ? v : displayValue(v))
+const contextOf = (res) => {
+  const ctx = {}
+  if (res) for (const [k, info] of Object.entries(res.vars)) ctx[k] = info.winner.value
+  return ctx
+}
+function tryRender(expr, ctx) {
+  if (!ctx) return null
+  const { result, error } = renderJinja2(expr, ctx)
+  if (error || result == null || /\{\{|\{%/.test(result)) return null
+  return result
+}
+
+function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
+  const out = []
+  let last = 0
+  let m
+  TEMPLATE_RE.lastIndex = 0
+  while ((m = TEMPLATE_RE.exec(text)) !== null) {
+    if (m.index > last) out.push(text.slice(last, m.index))
+    const expr = m[0]
+    const root = expr.match(ROOT_RE)?.[1]
+    const isLoop = loopVar && root === loopVar
+    const now = isLoop ? null : tryRender(expr, stageCtx)
+    const later = isLoop || now !== null ? null : tryRender(expr, fullCtx)
+    out.push(
+      <span key={m.index} className="whitespace-normal">
+        <code className="rounded-sm bg-panel2 px-1 text-[12px] text-ink2">{expr}</code>
+        {isLoop ? <span className="font-bold"> = {loopPreview}</span>
+          : now !== null ? <span className="font-bold text-signalink"> = {now}</span>
+            : later !== null ? <span className="text-changed"> (set later in the play)</span>
+              : stageCtx ? <span className="text-failed"> (never set for this host)</span> : null}
+      </span>,
+    )
+    last = TEMPLATE_RE.lastIndex
+  }
+  out.push(text.slice(last))
+  return out
+}
+
+const where = (file, line) => (file ? `${file}${line ? `:${line}` : ''}` : '')
+
+function JumpLink({ file, line, onJump, className = '' }) {
+  if (!file) return null
+  return (
+    <button onClick={() => onJump?.(file, line)} className={`inline-flex min-w-0 items-center gap-1 font-mono text-xs text-signalink underline decoration-1 underline-offset-2 hover:decoration-2 ${className}`} title="Show in the editor">
+      <MapPin size={12} className="shrink-0" />
+      <span className="truncate">{where(file, line)}</span>
+    </button>
+  )
+}
+
+function Heading({ children }) {
+  return <h4 className="mb-1.5 mt-5 text-xs font-bold text-ink2 first:mt-0">{children}</h4>
+}
+
+/** One variable and every place it was set, highest priority first. */
+function VarTrace({ name, info, laterInfo, onJump }) {
+  const [open, setOpen] = useState(false)
+  if (!info) {
+    return (
+      <div className="flex items-baseline gap-2 border-b border-line py-2 text-sm">
+        <code className="text-[13px] font-bold">{name}</code>
+        <span className={`ml-auto text-xs ${laterInfo ? 'text-changed' : 'text-failed'}`}>{laterInfo ? 'set later in the play' : 'never set for this host'}</span>
+      </div>
+    )
+  }
+  const stack = [...info.stack].reverse()
+  return (
+    <div className="border-b border-line py-2">
+      <button onClick={() => setOpen((v) => !v)} className="flex w-full items-baseline gap-2 text-left" aria-expanded={open}>
+        {open ? <ChevronDown size={13} className="shrink-0 self-center" /> : <ChevronRight size={13} className="shrink-0 self-center" />}
+        <code className="text-[13px] font-bold">{name}</code>
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-signalink">{fmt(info.winner.value)}</span>
+        {stack.length > 1 && <span className="shrink-0 text-xs text-ink3">set in {stack.length} places</span>}
+      </button>
+      <div className="mt-1 pl-5 text-xs text-ink2">
+        {LEVEL_LABEL[info.winner.level]} · <JumpLink file={info.winner.source?.path} line={info.winner.source?.line} onJump={onJump} />
+      </div>
+      {open && (
+        <ol className="mt-2 space-y-1 pl-5">
+          {stack.map((s, i) => (
+            <li key={i} className={`flex items-start gap-2 rounded-sm px-2 py-1.5 text-xs ${i === 0 ? 'bg-signal text-onsignal' : 'bg-panel2'}`}>
+              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm text-[11px] font-bold ${i === 0 ? 'bg-sign text-signink' : 'bg-line text-ink2'}`}>{s.level}</span>
+              <span className="min-w-0 flex-1">
+                <span className="font-bold">{LEVEL_LABEL[s.level]}</span>
+                <span className={`block truncate font-mono ${i === 0 ? 'text-onsignal/90' : 'text-ink2'}`}>{fmt(s.value)}</span>
+                {s.source?.path && (
+                  <button onClick={() => onJump?.(s.source.path, s.source.line)} className={`block truncate font-mono underline underline-offset-2 ${i === 0 ? 'text-onsignal/90' : 'text-signalink'}`}>
+                    {where(s.source.path, s.source.line)}
+                  </button>
+                )}
+              </span>
+              {i === 0 && <span className="shrink-0 font-bold">wins</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+export default function TaskPanel({
+  model, selectedKey, onSelect, onJump, onAddFile, onToggleGroup, collapsed,
+  statusByKey, logHosts, projectModel, activePlaybook, host, inventoryData, invPath, facts, extraVarsLayers, mocks,
+}) {
+  const entry = selectedKey ? model?.index.get(selectedKey) : null
+  const item = entry?.item ?? null
+
+  const canResolve = Boolean(host && projectModel && activePlaybook)
+  const opts = useMemo(() => ({
+    projectModel, inventoryData, inventoryPath: invPath || '(synthetic)', activePlaybook, facts, extraVarsLayers, runtimeMocks: mocks,
+  }), [projectModel, inventoryData, invPath, activePlaybook, facts, extraVarsLayers, mocks])
+  const full = useMemo(() => (canResolve ? resolveHostVars(host, opts) : null), [canResolve, host, opts])
+  const stageRes = useMemo(() => {
+    if (!canResolve || item?.stage == null) return full
+    return resolveHostVars(host, { ...opts, stopAtStage: item.stage })
+  }, [canResolve, host, opts, item?.stage, full])
+
+  if (!model) return <Empty>Tasks are explained here once the playbook parses.</Empty>
+
+  if (!item) {
+    return (
+      <div className="h-full overflow-y-auto p-4">
+        {full && full.plays.length === 0 && <HostMismatch host={host} />}
+        {model.plays.filter((p) => p.kind === 'play').map((p) => {
+          const { stats, summary } = generatePlaySummary(p.play)
+          return (
+            <button key={p.key} onClick={() => onSelect(p.key)} className="mb-3 block w-full rounded-sm border border-line bg-panel p-3 text-left hover:border-ink">
+              <div className="flex items-center gap-2">
+                <Pictogram icon={Layers3} size={24} />
+                <span className="font-bold">{p.label}</span>
+              </div>
+              {summary && <p className="mt-2 text-sm">{summary}</p>}
+              <p className="mt-1 text-xs text-ink2">{stats}</p>
+            </button>
+          )
+        })}
+        <p className="text-sm text-ink2">Pick a task in the list or graph to see what it does and where its values come from. <span className="whitespace-nowrap">Arrow keys move through the run.</span></p>
+      </div>
+    )
+  }
+
+  const crumbs = (entry.parents ?? []).filter((p) => p.kind === 'play' || p.kind === 'group')
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="border-b border-line p-4">
+        {crumbs.length > 0 && (
+          <nav aria-label="Where this runs" className="mb-2 flex flex-wrap items-center gap-1 text-xs text-ink2">
+            {crumbs.map((c, i) => (
+              <React.Fragment key={c.key}>
+                {i > 0 && <ChevronRight size={11} className="text-ink3" />}
+                <button onClick={() => onSelect(c.key)} className="max-w-[180px] truncate hover:text-ink hover:underline">{c.label}</button>
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
+        <Header item={item} />
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <JumpLink file={item.sourceFile} line={item.line} onJump={onJump} />
+          {item.n && <span className="text-xs text-ink3">task {item.n} of {model.taskCount}</span>}
+        </div>
+        <Outcome item={item} statusByKey={statusByKey} logHosts={logHosts} />
+      </div>
+      <div className="p-4">
+        <Body
+          item={item}
+          model={model}
+          stageRes={stageRes}
+          full={full}
+          onSelect={onSelect}
+          onJump={onJump}
+          onAddFile={onAddFile}
+          onToggleGroup={onToggleGroup}
+          collapsed={collapsed}
+          host={host}
+        />
+      </div>
+    </div>
+  )
+}
+
+function Header({ item }) {
+  const icon = item.kind === 'play' ? Layers3 : item.kind === 'group' ? GROUP_ICONS[item.groupKind] : item.kind === 'handler' ? Bell : item.kind === 'missing' ? FileQuestion : moduleIcon(item.module)
+  const kind = item.kind === 'group' ? item.groupKind : item.kind === 'task' ? item.module : item.kind
+  return (
+    <div className="flex items-start gap-3">
+      <Pictogram icon={icon} size={36} tone={item.kind === 'missing' ? 'changed' : 'sign'} />
+      <div className="min-w-0">
+        <h2 className="text-lg font-bold leading-snug break-words">{item.label}</h2>
+        {kind && <div className="text-xs text-ink2">{kind}</div>}
+      </div>
+    </div>
+  )
+}
+
+function Outcome({ item, statusByKey, logHosts }) {
+  if (item.kind === 'section' || item.kind === 'play') return null
+  if (!statusByKey) {
+    const st = predictedStatus(item)
+    if (item.kind === 'group') return null
+    return (
+      <div className="mt-3 flex items-center gap-2 text-sm">
+        <StatusChip status={st} />
+        <span className="text-ink2">
+          {item.cond ? (item.skipped ? 'its condition is false for your mock facts' : 'its condition is true for your mock facts') : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
+        </span>
+      </div>
+    )
+  }
+  const results = statusByKey[item.key]
+  const items = results?.__items
+  return (
+    <div className="mt-3">
+      <div className="mb-1 text-xs font-bold text-ink2">From the run log</div>
+      <div className="flex flex-wrap gap-1.5">
+        {logHosts.map((h) => (
+          <span key={h} className="inline-flex items-center gap-1.5 rounded-sm border border-line px-1.5 py-1 text-xs">
+            <span className="max-w-[120px] truncate">{h}</span>
+            <StatusChip status={results?.[h] ?? 'notrun'} title={STATUS_LABEL[results?.[h]]} />
+          </span>
+        ))}
+      </div>
+      {items && Object.keys(items).length > 0 && (
+        <details className="mt-2 text-xs">
+          <summary className="cursor-pointer text-ink2">Loop items</summary>
+          {Object.entries(items).map(([h, list]) => (
+            <div key={h} className="mt-1"><b>{h}</b>: {list.map((x) => `${x.item} (${x.status})`).join(', ')}</div>
+          ))}
+        </details>
+      )}
+    </div>
+  )
+}
+
+function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host }) {
+  if (item.kind === 'play') {
+    const { stats, summary } = generatePlaySummary(item.play)
+    return (
+      <>
+        {summary && <p className="text-sm leading-relaxed">{summary}</p>}
+        <p className="mt-1 text-sm text-ink2">{stats}</p>
+        {full && !full.plays.includes(item.label) && <p className="mt-3 text-sm text-changed">This play doesn&apos;t target {host}.</p>}
+      </>
+    )
+  }
+
+  if (item.kind === 'group') {
+    const n = countTasks(item)
+    const isCollapsed = collapsed?.has(item.key)
+    const what = {
+      role: `A role. Its ${n} task${n === 1 ? '' : 's'} run here, after any roles listed in its meta/main.yml dependencies.`,
+      include: `Tasks from ${item.path}, ${item.includeKey === 'include_tasks' ? 'loaded while the play runs (include_tasks)' : 'inlined before the play starts (import_tasks)'}.`,
+      block: 'A block groups tasks so they share a condition, variables and error handling. If a task in it fails, rescue runs; always runs either way.',
+    }[item.groupKind]
+    return (
+      <>
+        <p className="text-sm leading-relaxed">{what}</p>
+        {item.cond && <Condition item={item} />}
+        <div className="mt-4 flex gap-2">
+          <Button size="sm" onClick={() => onToggleGroup(item.key)}>{isCollapsed ? 'Show its tasks' : 'Hide its tasks'}</Button>
+          {item.path && <Button size="sm" variant="quiet" onClick={() => onJump(item.path, 1)}>Open {item.path.split('/').pop()}</Button>}
+        </div>
+      </>
+    )
+  }
+
+  if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} />
+
+  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} />
+}
+
+function Condition({ item }) {
+  return (
+    <>
+      <Heading>Runs only if</Heading>
+      <div className={`rounded-sm border-2 px-2.5 py-2 ${item.skipped ? 'border-dashed border-line2' : 'border-ink'}`}>
+        <code className="text-[13px] break-all">{item.cond.label}</code>
+        <div className={`mt-1 text-xs font-bold ${item.skipped ? 'text-skipped' : 'text-ok'}`}>
+          {item.skipped ? 'False with your mock facts, so it is skipped' : 'True with your mock facts'}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function TaskBody({ item, model, stageRes, full, onSelect, onJump }) {
+  const [showYaml, setShowYaml] = useState(false)
+  const task = item.task
+  const { text, warning, docUrl } = useMemo(() => generateExplanation(task), [task])
+  const names = useMemo(() => [...referencedVars(task)].sort(), [task])
+  const stageCtx = useMemo(() => (stageRes ? contextOf(stageRes) : null), [stageRes])
+  const fullCtx = useMemo(() => (full ? contextOf(full) : null), [full])
+  const loopVar = item.loop ? task.loop_control?.loop_var || 'item' : null
+  const loopItems = useMemo(() => {
+    if (!item.loop) return null
+    if (Array.isArray(item.loop.value)) return item.loop.value
+    const n = typeof item.loop.value === 'string' ? item.loop.value.match(BARE_RE)?.[1] : null
+    const v = n ? (stageCtx ?? fullCtx)?.[n] : null
+    return Array.isArray(v) ? v : null
+  }, [item.loop, stageCtx, fullCtx])
+  const loopPreview = loopItems ? `${loopItems.slice(0, 3).map(fmt).join(', ')}${loopItems.length > 3 ? ', …' : ''}` : 'each item'
+  const yamlText = useMemo(() => { try { return jsyaml.dump([task], { lineWidth: -1, noRefs: true }).trim() } catch { return '' } }, [task])
+
+  return (
+    <>
+      <p className="text-[15px] leading-relaxed">{annotate(text, stageCtx, fullCtx, loopVar, loopPreview)}</p>
+      {docUrl && (
+        <a href={docUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-ink2 underline underline-offset-2 hover:text-ink">
+          {item.module} module docs <ExternalLink size={11} />
+        </a>
+      )}
+
+      {warning && (
+        <div className="mt-3 flex items-start gap-2 rounded-sm border-2 border-changed bg-panel p-2.5 text-sm">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-changed" />
+          <p>{warning}</p>
+        </div>
+      )}
+
+      {item.cond && <Condition item={item} />}
+
+      {item.loop && (
+        <>
+          <Heading>Repeats for each item ({item.loop.key})</Heading>
+          {loopItems ? (
+            <div className="flex flex-wrap gap-1">
+              {loopItems.slice(0, 24).map((v, i) => <code key={i} className="max-w-[200px] truncate rounded-sm border border-line bg-panel2 px-1.5 py-0.5 text-xs" title={fmt(v)}>{fmt(v)}</code>)}
+              {loopItems.length > 24 && <span className="text-xs text-ink3">+{loopItems.length - 24} more</span>}
+            </div>
+          ) : (
+            <p className="flex items-center gap-1.5 text-sm text-ink2"><RefreshCw size={13} /> Over <code>{typeof item.loop.value === 'string' ? item.loop.value : item.loop.key}</code>, known only at runtime.</p>
+          )}
+        </>
+      )}
+
+      {item.kind === 'task' && item.notify?.length > 0 && (
+        <>
+          <Heading>Notifies, if it changes something</Heading>
+          <ul className="space-y-1">
+            {(item.notifyTargets ?? []).map((k) => {
+              const h = model.index.get(k)?.item
+              return h && (
+                <li key={k}>
+                  <button onClick={() => onSelect(k)} className="flex items-center gap-2 text-sm font-bold text-signalink hover:underline">
+                    <CornerDownRight size={14} /> {h.label}{h.role ? <span className="font-normal text-ink3">role {h.role}</span> : null}
+                  </button>
+                </li>
+              )
+            })}
+            {(item.notifyMissing ?? []).map((n) => (
+              <li key={n} className="flex items-center gap-2 text-sm text-failed"><AlertTriangle size={14} /> {n}: no handler has this name or listens for it</li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {item.kind === 'handler' && (
+        <>
+          <Heading>Notified by</Heading>
+          {item.notifiedBy?.length ? (
+            <ul className="space-y-1">
+              {item.notifiedBy.map((k) => {
+                const t = model.index.get(k)?.item
+                return t && (
+                  <li key={k}><button onClick={() => onSelect(k)} className="text-sm font-bold text-signalink hover:underline">{t.n}. {t.label}</button></li>
+                )
+              })}
+            </ul>
+          ) : <p className="text-sm text-ink2">Nothing in this play notifies it, so it never runs.</p>}
+        </>
+      )}
+
+      {task.register && (
+        <p className="mt-4 text-sm">Saves its result as <code className="font-bold">{task.register}</code>.</p>
+      )}
+
+      {names.length > 0 && stageRes && (
+        <>
+          <Heading>Where its values come from</Heading>
+          <div>
+            {names.map((n) => <VarTrace key={n} name={n} info={stageRes.vars[n]} laterInfo={full?.vars[n]} onJump={onJump} />)}
+          </div>
+        </>
+      )}
+
+      <button onClick={() => setShowYaml((v) => !v)} className="mt-5 inline-flex items-center gap-1 text-xs font-bold text-ink2 hover:text-ink" aria-expanded={showYaml}>
+        {showYaml ? <ChevronDown size={13} /> : <ChevronRight size={13} />} <Code2 size={13} /> YAML
+      </button>
+      {showYaml && <pre className="mt-2 overflow-x-auto rounded-sm border border-line bg-panel2 p-2.5 text-xs leading-relaxed">{yamlText}</pre>}
+    </>
+  )
+}
+
+function Missing({ item, onAddFile }) {
+  let body = "It's referenced but isn't in the project."
+  if (item.cycle) body = 'This file includes itself further up the chain, so it is drawn only once.'
+  else if (item.depthLimited) body = 'The include chain is very deep, so drawing stopped here. The file is in the project.'
+  else if (item.dynamic) body = 'The name is a Jinja2 expression, so it depends on facts or variables. Add each file it could resolve to.'
+  else if (item.missingKind === 'role') body = `Ansible would look for this role's tasks at ${item.suggestedPath ?? 'roles/<name>/tasks/main.yml'}. Drop the role's folder in, or create the file.`
+  else if (item.missingKind === 'import_playbook') body = 'The imported playbook isn\'t in the project.'
+  return (
+    <>
+      <p className="text-sm leading-relaxed">{body}</p>
+      {item.suggestedPath && onAddFile && (
+        <Button className="mt-3" size="sm" icon={FilePlus} onClick={() => onAddFile(item.suggestedPath)}>Create {item.suggestedPath}</Button>
+      )}
+    </>
+  )
+}
+
+function HostMismatch({ host }) {
+  return (
+    <div className="mb-3 flex items-start gap-2 rounded-sm border-2 border-changed bg-panel p-2.5 text-sm">
+      <AlertTriangle size={16} className="mt-0.5 shrink-0 text-changed" />
+      <p>No play targets <b>{host}</b>, so Ansible would never run against it. Values below use the play and role variables anyway; pick another host in Variables to see a real result.</p>
+    </div>
+  )
+}
+
+function Empty({ children }) {
+  return <div className="p-6 text-sm text-ink2">{children}</div>
+}

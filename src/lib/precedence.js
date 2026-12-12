@@ -85,7 +85,7 @@ function resolveVarsFile(files, baseDir, ref) {
  *
  * With `stageState` ({ stageRef, stage }), each top-level task takes the next
  * stage number and nested tasks reuse their parent's, the same as
- * parseYamlToFlow.js. Without it, everything emits with stage null, which
+ * runModel.js. Without it, everything emits with stage null, which
  * is never filtered out.
  */
 function scanTasks(tasks, emit, path, files, pm, stageState = null, depth = 0) {
@@ -260,7 +260,7 @@ export function collectReferencedVars(projectModel, activePlaybook) {
  *   activePlaybook:{path,plays}, facts, runtimeMocks:{name:value},
  *   extraVarsLayers:[{label,path,vars}],  // applied in order, all win
  *   stopAtStage:number   // optional: ignore task-set vars from later stages
- *                        // (node.data.stage in parseYamlToFlow.js)
+ *                        // (node.data.stage in runModel.js)
  * }
  * Returns { host, hostGroups, plays, vars:{ name:{ winner, stack:[{value,level,source}] } } }
  */
@@ -334,12 +334,21 @@ export function resolveHostVars(host, opts = {}) {
 
   // L11 host facts / cached set_fact
   pushObj(facts, 11, { label: 'host facts', path: '(facts)' })
+  // Magic variables come from the inventory itself, so they beat mocked facts.
+  if (Object.keys(groups).length) {
+    pushObj({
+      inventory_hostname: host,
+      inventory_hostname_short: String(host).split('.')[0],
+      group_names: hostGroups,
+      groups: { ...groups, ungrouped: groups.ungrouped ?? [] },
+    }, 11, { label: 'magic variable (from the inventory)', path: inventoryPath })
+  }
 
   // L22 extra vars (applied in order; later wins; all beat every other level)
   extraVarsLayers.forEach((layer, i) => pushObj(layer?.vars, 22, { label: layer?.label || `-e (${i + 1})`, path: layer?.path }))
 
   // Per play, in Ansible's order: pre_tasks, roles, tasks, post_tasks. This
-  // must match parseYamlToFlow.js so stage numbers line up. The counter
+  // must match runModel.js so stage numbers line up. The counter
   // advances for every play, matching or not, because Flow draws them all.
   const stageRef = { value: 0 }
   const makeTaskEmit = (targets) => (d) => {
@@ -418,10 +427,29 @@ export function resolveHostVars(host, opts = {}) {
     byName.get(e.name).push(e)
   }
 
+  // Line numbers: the first `name:` (YAML) or `name=` (INI) in the source file.
+  const lineCache = new Map()
+  const lineOf = (path, name) => {
+    if (!path || files[path] === undefined) return null
+    if (!lineCache.has(path)) lineCache.set(path, files[path].split('\n'))
+    const lines = lineCache.get(path)
+    const re = new RegExp(`^\\s*(?:-\\s*)?["']?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*[:=]`)
+    const i = lines.findIndex((l) => re.test(l))
+    return i === -1 ? null : i + 1
+  }
+  const resolvedPath = (p) => {
+    if (!p || files[p] !== undefined) return p
+    // group_vars/web may be group_vars/web.yml on disk
+    return ['.yml', '.yaml', '.json'].map((ext) => p + ext).find((c) => files[c] !== undefined) ?? p
+  }
+
   const vars = {}
   for (const [name, list] of byName) {
     list.sort((a, b) => (a.level - b.level) || (a.order - b.order))
-    const stack = list.map((e) => ({ value: e.value, level: e.level, source: e.source }))
+    const stack = list.map((e) => {
+      const path = resolvedPath(e.source?.path)
+      return { value: e.value, level: e.level, source: { ...e.source, path, line: lineOf(path, name) } }
+    })
     vars[name] = { winner: stack[stack.length - 1], stack }
   }
 

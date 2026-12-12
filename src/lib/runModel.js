@@ -1,0 +1,509 @@
+/**
+ * Walks parsed plays in the order Ansible runs them and returns a tree:
+ *
+ *   play → section (pre_tasks, roles, tasks, post_tasks, handlers)
+ *        → task | group (role, include, block) | missing
+ *
+ * Every task knows the file and line it came from. Top-level tasks take the
+ * next `stage` number and everything nested inside them shares it;
+ * precedence.js walks the same order, so a task can be shown with only the
+ * variables set by the time it runs.
+ */
+import { evaluateWhen } from './jinja2Engine'
+
+const MAX_DEPTH = 24
+
+const KNOWN_MODULES = [
+  'apt', 'yum', 'dnf', 'package', 'pip', 'copy', 'template', 'file',
+  'service', 'systemd', 'shell', 'command', 'raw', 'script', 'debug',
+  'lineinfile', 'blockinfile', 'replace', 'fetch', 'get_url', 'uri',
+  'user', 'group', 'cron', 'git', 'unarchive', 'stat', 'wait_for',
+  'include_tasks', 'import_tasks', 'include_role', 'import_role',
+  'include_vars', 'set_fact', 'fail', 'assert', 'pause', 'meta',
+]
+
+const TASK_KEYWORDS = new Set([
+  'name', 'when', 'tags', 'register', 'notify', 'listen', 'loop', 'loop_control',
+  'vars', 'args', 'become', 'become_user', 'become_method', 'become_flags', 'become_exe',
+  'delegate_to', 'delegate_facts', 'local_action', 'run_once', 'ignore_errors',
+  'ignore_unreachable', 'failed_when', 'changed_when', 'until', 'retries', 'delay',
+  'environment', 'no_log', 'check_mode', 'diff', 'async', 'poll', 'throttle',
+  'timeout', 'any_errors_fatal', 'module_defaults', 'collections', 'connection',
+  'remote_user', 'port', 'debugger', 'rescue', 'always', 'block',
+])
+
+function normaliseFqcn(task) {
+  const aliases = {}
+  for (const key of Object.keys(task)) {
+    if (key.split('.').length < 3) continue
+    const short = key.slice(key.lastIndexOf('.') + 1)
+    if (short && !(short in task) && !(short in aliases)) aliases[short] = task[key]
+  }
+  return Object.keys(aliases).length ? { ...task, ...aliases } : task
+}
+
+/** The module a task calls, as its short name (null for blocks and bare tasks). */
+export function getModuleName(task) {
+  if (!task || typeof task !== 'object') return null
+  const t = normaliseFqcn(task)
+  const known = KNOWN_MODULES.find((k) => t[k] !== undefined)
+  if (known) return known
+  if (t.action) return String(typeof t.action === 'string' ? t.action.split(/\s+/)[0] : t.action.module ?? 'action').split('.').pop()
+  const key = Object.keys(task).find((k) => !TASK_KEYWORDS.has(k) && !k.startsWith('with_'))
+  return key ? key.split('.').pop() : null
+}
+
+/** The key the module is written under in the YAML (may be an FQCN). */
+function moduleKeyOf(task) {
+  const module = getModuleName(task)
+  if (!module) return null
+  return Object.keys(task).find((k) => k === module || k.split('.').pop() === module) ?? module
+}
+
+export function getModuleArgs(task) {
+  const module = getModuleName(task)
+  if (!module) return { module: null, args: undefined }
+  const key = moduleKeyOf(task)
+  return { module, args: task[key] ?? task.action }
+}
+
+export function getTaskLabel(task) {
+  if (task?.name) return String(task.name)
+  if (Array.isArray(task?.block)) return 'block'
+  const module = getModuleName(task)
+  return module ? `[${module}]` : 'task'
+}
+
+export function getLoopSource(task) {
+  if (!task) return null
+  if (task.loop !== undefined) return { key: 'loop', value: task.loop }
+  const key = Object.keys(task).find((k) => k.startsWith('with_'))
+  return key ? { key, value: task[key] } : null
+}
+
+const isTemplated = (v) => typeof v === 'string' && /\{[{%]/.test(v)
+const asList = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : [])
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+function dirnameOf(path) {
+  if (!path) return ''
+  const i = path.lastIndexOf('/')
+  return i === -1 ? '' : path.slice(0, i)
+}
+
+function joinRelative(dir, rel) {
+  const out = []
+  for (const seg of (dir ? `${dir}/${rel}` : rel).split('/')) {
+    if (seg === '' || seg === '.') continue
+    if (seg === '..') out.pop()
+    else out.push(seg)
+  }
+  return out.join('/')
+}
+
+/** Next to the referencing file first, then from the project root. */
+function resolveFileRef(ref, sourceFile, registry) {
+  if (!ref || isTemplated(ref)) return null
+  const dir = dirnameOf(sourceFile)
+  const candidates = []
+  if (dir) candidates.push(joinRelative(dir, ref), joinRelative(dir, `tasks/${ref}`))
+  candidates.push(ref)
+  // A role's include_tasks resolves against the role's tasks/ directory.
+  const roleBase = sourceFile?.match(/^(.*\/roles\/[^/]+)\//)?.[1] ?? sourceFile?.match(/^(roles\/[^/]+)\//)?.[1]
+  if (roleBase) candidates.push(joinRelative(`${roleBase}/tasks`, ref))
+  return candidates.find((c) => registry[c]) ?? null
+}
+
+function findRole(roleName, tasksFrom, ctx) {
+  const short = String(roleName).split('.').pop()
+  const file = tasksFrom ? String(tasksFrom).replace(/\.ya?ml$/, '') : 'main'
+  const reg = ctx.registry
+  for (const base of [`${ctx.playbookDir ? `${ctx.playbookDir}/` : ''}roles/${short}`, `roles/${short}`]) {
+    for (const ext of ['.yml', '.yaml']) if (reg[`${base}/tasks/${file}${ext}`]) return { base, tasks: `${base}/tasks/${file}${ext}` }
+  }
+  // Collections: ns.coll.role lives under ansible_collections/ns/coll/roles/role
+  const parts = String(roleName).split('.')
+  const want = parts.length === 3
+    ? new RegExp(`ansible_collections/${escapeRe(parts[0])}/${escapeRe(parts[1])}/roles/${escapeRe(short)}/tasks/${file}\\.ya?ml$`)
+    : new RegExp(`(^|/)roles/${escapeRe(short)}/tasks/${file}\\.ya?ml$`)
+  const hit = Object.keys(reg).find((p) => want.test(p))
+  if (hit) return { base: hit.replace(/\/tasks\/[^/]+$/, ''), tasks: hit }
+  // A role with only defaults/vars/meta (no tasks) is still a valid role.
+  if (tasksFrom) return null
+  const prefix = parts.length === 3
+    ? new RegExp(`ansible_collections/${escapeRe(parts[0])}/${escapeRe(parts[1])}/roles/${escapeRe(short)}/(defaults|vars|meta|handlers)/main\\.ya?ml$`)
+    : new RegExp(`(^|/)roles/${escapeRe(short)}/(defaults|vars|meta|handlers)/main\\.ya?ml$`)
+  const other = Object.keys(reg).find((p) => prefix.test(p))
+  return other ? { base: other.replace(/\/(defaults|vars|meta|handlers)\/[^/]+$/, ''), tasks: null } : null
+}
+
+function firstExisting(reg, paths) {
+  return paths.find((p) => reg[p]) ?? null
+}
+
+/** Tracks where we are in a file so each task finds its own line, in order. */
+function cursorFor(path, sources) {
+  const text = sources[path]
+  return { path, lines: typeof text === 'string' ? text.split('\n') : [], pos: 0 }
+}
+
+// Split "  - key: value  # comment" into { key, value }. Plain string work:
+// building a RegExp per task is slow once a repo has thousands of them.
+function splitLine(line) {
+  let s = line.trimStart()
+  if (s.startsWith('- ')) s = s.slice(2).trimStart()
+  else if (s === '-') return { dash: true, key: null, value: '' }
+  const colon = s.indexOf(':')
+  if (colon === -1) return { key: null, value: s }
+  let value = s.slice(colon + 1).trim()
+  const hash = value.search(/\s#/)
+  if (hash !== -1) value = value.slice(0, hash).trim()
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1)
+  return { key: s.slice(0, colon).trim(), value }
+}
+
+function findLine(cur, task) {
+  if (!cur || !cur.lines.length) return null
+  const scan = (test) => {
+    for (let i = cur.pos; i < cur.lines.length; i += 1) {
+      if (test(cur.lines[i])) { cur.pos = i + 1; return i + 1 }
+    }
+    return null
+  }
+  if (task?.__role) {
+    const want = String(task.__role)
+    return scan((l) => {
+      if (!/^\s*-/.test(l)) return false
+      const { key, value } = splitLine(l)
+      return (key === null && value.replace(/^["']|["']$/g, '') === want) || ((key === 'role' || key === 'name') && value === want)
+    })
+  }
+  if (task?.name) {
+    const want = String(task.name)
+    const hit = scan((l) => l.includes('name') && (() => { const { key, value } = splitLine(l); return key === 'name' && value === want })())
+    if (hit) return hit
+  }
+  const key = task ? (Array.isArray(task.block) ? 'block' : moduleKeyOf(task)) : null
+  if (key) {
+    const hit = scan((l) => l.includes(key) && splitLine(l).key === key)
+    if (hit) return hit
+  }
+  return scan((l) => /^\s*-\s+\S/.test(l))
+}
+
+// Same condition + same facts = same answer; big repos repeat conditions a lot.
+const condCache = new WeakMap()
+function conditionOf(task, facts) {
+  if (task?.when === undefined) return null
+  const list = Array.isArray(task.when) ? task.when : [task.when]
+  let cache = condCache.get(facts)
+  if (!cache) { cache = new Map(); condCache.set(facts, cache) }
+  const value = list.every((c) => {
+    const k = String(c)
+    if (!cache.has(k)) cache.set(k, evaluateWhen(c, facts).value)
+    return cache.get(k)
+  })
+  return { label: list.map(String).join(' and '), value }
+}
+
+function walkTasks(list, ctx, depth, parentSkipped) {
+  const out = []
+  for (const raw of asList(list)) {
+    if (!raw || typeof raw !== 'object') continue
+    const task = normaliseFqcn(raw)
+    const stage = depth === 0 ? ctx.stageRef.value++ : ctx.stage
+    const line = findLine(ctx.cur, raw)
+    const cond = conditionOf(task, ctx.facts)
+    const skipped = parentSkipped || (cond ? !cond.value : false)
+    const base = {
+      key: `${ctx.keyPrefix}.${out.length}`,
+      task,
+      label: getTaskLabel(task),
+      module: getModuleName(task),
+      sourceFile: ctx.cur?.path ?? null,
+      line,
+      stage,
+      cond,
+      skipped,
+      loop: getLoopSource(task),
+      notify: task.notify === undefined ? [] : asList(Array.isArray(task.notify) ? task.notify : [task.notify]).map(String),
+    }
+    const childCtx = (extra) => ({ ...ctx, stage, keyPrefix: base.key, ...extra })
+    out.push(walkOne(task, base, ctx, childCtx, depth, skipped))
+  }
+  return out
+}
+
+function walkOne(task, base, ctx, childCtx, depth, skipped) {
+  const { registry, visited } = ctx
+
+  if (Array.isArray(task.block)) {
+    const sections = []
+    sections.push(...walkTasks(task.block, childCtx(), depth + 1, skipped))
+    for (const [key, title] of [['rescue', 'rescue: runs only if the block fails'], ['always', 'always: runs either way']]) {
+      const list = asList(task[key])
+      if (!list.length) continue
+      sections.push({ kind: 'section', key: `${base.key}.${key}`, label: title, sectionKind: key, children: walkTasks(list, childCtx({ keyPrefix: `${base.key}.${key}` }), depth + 1, skipped) })
+    }
+    return { ...base, kind: 'group', groupKind: 'block', label: task.name ? task.name : 'block', children: sections }
+  }
+
+  const includeKey = task.include_tasks !== undefined ? 'include_tasks' : task.import_tasks !== undefined ? 'import_tasks' : null
+  if (includeKey) {
+    const raw = task[includeKey]
+    const ref = typeof raw === 'string' ? raw : raw?.file ?? raw?.name ?? ''
+    const resolved = ref ? resolveFileRef(ref, ctx.cur?.path, registry) : null
+    if (resolved && !visited.has(resolved) && depth < MAX_DEPTH) {
+      const kids = walkTasks(registry[resolved], childCtx({ cur: cursorFor(resolved, ctx.sources), visited: new Set(visited).add(resolved) }), depth + 1, skipped)
+      return { ...base, kind: 'group', groupKind: 'include', label: resolved, path: resolved, includeKey, children: kids }
+    }
+    const dir = dirnameOf(ctx.cur?.path)
+    return {
+      ...base,
+      kind: 'missing',
+      missingKind: includeKey,
+      label: resolved || (dir && ref && !isTemplated(ref) ? joinRelative(dir, ref) : ref) || '(no file given)',
+      suggestedPath: resolved || isTemplated(ref) || !ref ? null : (dir ? joinRelative(dir, ref) : ref),
+      dynamic: isTemplated(ref),
+      cycle: Boolean(resolved && visited.has(resolved)),
+      depthLimited: Boolean(resolved && !visited.has(resolved)),
+    }
+  }
+
+  const roleKey = task.include_role !== undefined ? 'include_role' : task.import_role !== undefined ? 'import_role' : null
+  if (roleKey) {
+    const raw = task[roleKey]
+    const roleName = typeof raw === 'string' ? raw : raw?.name ?? ''
+    const tasksFrom = typeof raw === 'object' ? raw?.tasks_from : null
+    return walkRole({ roleName, tasksFrom, base, ctx: childCtx(), depth, skipped })
+  }
+
+  return { ...base, kind: 'task' }
+}
+
+function walkRole({ roleName, tasksFrom, base, ctx, depth, skipped, seenRoles = new Set() }) {
+  const label = roleName ? String(roleName) : '(role)'
+  if (!roleName || isTemplated(roleName)) {
+    return { ...base, kind: 'missing', missingKind: 'role', roleName: label, label: `role ${label}`, dynamic: true }
+  }
+  const found = findRole(roleName, tasksFrom, ctx)
+  if (!found || (found.tasks && ctx.visited.has(found.tasks)) || depth >= MAX_DEPTH) {
+    const short = String(roleName).split('.').pop()
+    const suggestedPath = found ? null : `${ctx.playbookDir ? `${ctx.playbookDir}/` : ''}roles/${short}/tasks/${tasksFrom ? String(tasksFrom).replace(/\.ya?ml$/, '') : 'main'}.yml`
+    return { ...base, kind: 'missing', missingKind: 'role', roleName: label, label: `role ${label}`, suggestedPath, cycle: Boolean(found) }
+  }
+
+  const children = []
+  // meta/main.yml dependencies run first.
+  const metaPath = firstExisting(ctx.registry, [`${found.base}/meta/main.yml`, `${found.base}/meta/main.yaml`])
+  const deps = metaPath ? asList(ctx.registry[metaPath])[0]?.dependencies : null
+  for (const [i, dep] of asList(Array.isArray(deps) ? deps : []).entries()) {
+    const depName = typeof dep === 'string' ? dep : dep?.role ?? dep?.name
+    if (!depName || seenRoles.has(depName)) continue
+    seenRoles.add(depName)
+    children.push(walkRole({
+      roleName: depName,
+      base: { ...base, key: `${base.key}.dep${i}`, label: `role ${depName}`, line: null, sourceFile: metaPath, task: typeof dep === 'object' ? dep : { role: dep }, cond: null },
+      ctx: { ...ctx, keyPrefix: `${base.key}.dep${i}` },
+      depth: depth + 1,
+      skipped,
+      seenRoles,
+    }))
+  }
+
+  const handlersPath = firstExisting(ctx.registry, [`${found.base}/handlers/main.yml`, `${found.base}/handlers/main.yaml`])
+  if (handlersPath && !ctx.roleHandlers.some((h) => h.path === handlersPath)) {
+    ctx.roleHandlers.push({ role: label, path: handlersPath, tasks: asList(ctx.registry[handlersPath]) })
+  }
+
+  if (found.tasks) {
+    children.push(...walkTasks(ctx.registry[found.tasks], {
+      ...ctx,
+      keyPrefix: base.key,
+      cur: cursorFor(found.tasks, ctx.sources),
+      visited: new Set(ctx.visited).add(found.tasks),
+    }, depth + 1, skipped))
+  }
+
+  return { ...base, kind: 'group', groupKind: 'role', label: `role ${label}`, roleName: label, path: found.tasks ?? found.base, noTasks: !found.tasks, children }
+}
+
+function expandImports(plays, sourceFile, registry, visited = new Set(), depth = 0) {
+  const out = []
+  for (const play of plays) {
+    const imp = play?.import_playbook ?? play?.['ansible.builtin.import_playbook']
+    if (!imp) { out.push({ play, file: sourceFile }); continue }
+    const resolved = resolveFileRef(imp, sourceFile, registry)
+    if (!resolved || visited.has(resolved) || depth > 8) { out.push({ missingImport: String(imp), file: sourceFile }); continue }
+    out.push(...expandImports(asList(registry[resolved]), resolved, registry, new Set(visited).add(resolved), depth + 1))
+  }
+  return out
+}
+
+/**
+ * plays: the parsed main playbook. registry: { path: parsed YAML }.
+ * sources: { path: raw text } for line numbers. facts: values for `when:`.
+ */
+export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, mainPath = 'playbook.yml' } = {}) {
+  const fullRegistry = { ...registry, [mainPath]: plays }
+  const stageRef = { value: 0 }
+  const playbookDir = dirnameOf(mainPath)
+  const playCursors = {}
+  const model = { plays: [], taskCount: 0 }
+
+  expandImports(asList(plays), mainPath, fullRegistry).forEach((entry, pi) => {
+    if (entry.missingImport) {
+      model.plays.push({ kind: 'missing', key: `p${pi}`, missingKind: 'import_playbook', label: entry.missingImport, sourceFile: entry.file, suggestedPath: isTemplated(entry.missingImport) ? null : entry.missingImport, dynamic: isTemplated(entry.missingImport), children: [] })
+      return
+    }
+    const { play, file } = entry
+    if (!play || typeof play !== 'object') return
+    playCursors[file] = playCursors[file] ?? cursorFor(file, sources)
+    const playCur = playCursors[file]
+    const playLine = findLine(playCur, play.name ? { name: play.name } : { hosts: play.hosts })
+    const key = `p${pi}`
+    const ctx = {
+      facts: { ...facts, ...(play.vars && typeof play.vars === 'object' && !Array.isArray(play.vars) ? play.vars : {}) },
+      registry: fullRegistry, sources, stageRef, playbookDir,
+      cur: playCur, visited: new Set([file]), roleHandlers: [], keyPrefix: key,
+    }
+    const sections = []
+    const section = (name, children) => { if (children.length) sections.push({ kind: 'section', key: `${key}.${name}`, label: name, sectionKind: name, children }) }
+
+    section('pre_tasks', walkTasks(play.pre_tasks, { ...ctx, keyPrefix: `${key}.pre` }, 0, false))
+
+    const roles = []
+    for (const [ri, entryRole] of asList(play.roles).entries()) {
+      const roleName = typeof entryRole === 'string' ? entryRole : entryRole?.role ?? entryRole?.name ?? ''
+      const stage = stageRef.value++
+      const cond = typeof entryRole === 'object' ? conditionOf(entryRole, ctx.facts) : null
+      const line = findLine(playCur, { __role: roleName })
+      roles.push(walkRole({
+        roleName,
+        base: { key: `${key}.roles.${ri}`, task: typeof entryRole === 'object' ? entryRole : { role: entryRole }, label: `role ${roleName}`, sourceFile: file, line, stage, cond, skipped: cond ? !cond.value : false, loop: null, notify: [] },
+        ctx: { ...ctx, stage, keyPrefix: `${key}.roles.${ri}` },
+        depth: 1,
+        skipped: cond ? !cond.value : false,
+      }))
+    }
+    section('roles', roles)
+    section('tasks', walkTasks(play.tasks, { ...ctx, keyPrefix: `${key}.tasks` }, 0, false))
+    section('post_tasks', walkTasks(play.post_tasks, { ...ctx, keyPrefix: `${key}.post` }, 0, false))
+
+    // Handlers: the play's own, then those of roles it ran.
+    const handlerCur = cursorFor(file, sources)
+    const handlers = []
+    const addHandlers = (list, from, cur, prefix) => {
+      for (const h of asList(list)) {
+        if (!h || typeof h !== 'object') continue
+        const task = normaliseFqcn(h)
+        handlers.push({
+          kind: 'handler',
+          key: `${prefix}.${handlers.length}`,
+          task,
+          label: h.name || (Array.isArray(h.listen) ? h.listen.join(', ') : h.listen) || 'handler',
+          module: getModuleName(task),
+          sourceFile: cur.path,
+          line: findLine(cur, h),
+          role: from,
+          listen: Array.isArray(h.listen) ? h.listen.map(String) : h.listen ? [String(h.listen)] : [],
+          notifiedBy: [],
+          stage: null,
+        })
+      }
+    }
+    if (play.handlers) {
+      // Skip ahead to this play's handlers: block so lines aren't taken from tasks.
+      const at = handlerCur.lines.findIndex((l, i) => i >= (playLine ?? 1) - 1 && /^\s*handlers\s*:/.test(l))
+      if (at !== -1) handlerCur.pos = at
+      addHandlers(play.handlers, null, handlerCur, `${key}.h`)
+    }
+    for (const rh of ctx.roleHandlers) addHandlers(rh.tasks, rh.role, cursorFor(rh.path, sources), `${key}.h`)
+
+    // Link notify → handlers by name or listen.
+    const byName = new Map()
+    for (const h of handlers) for (const n of [h.task.name, ...h.listen]) if (n) byName.set(n, [...(byName.get(n) ?? []), h])
+    forEachTask(sections, (t) => {
+      if (!t.notify?.length) return
+      t.notifyTargets = []
+      t.notifyMissing = []
+      for (const n of t.notify) {
+        const hs = byName.get(n)
+        if (hs) for (const h of hs) { t.notifyTargets.push(h.key); h.notifiedBy.push(t.key) }
+        else t.notifyMissing.push(n)
+      }
+    })
+    if (handlers.length) sections.push({ kind: 'section', key: `${key}.handlers`, label: 'handlers', sectionKind: 'handlers', children: handlers })
+
+    model.plays.push({
+      kind: 'play',
+      key,
+      label: play.name || (Array.isArray(play.hosts) ? play.hosts.join(', ') : play.hosts) || `Play ${pi + 1}`,
+      hosts: play.hosts,
+      play,
+      sourceFile: file,
+      line: playLine,
+      from: file !== mainPath ? file : null,
+      children: sections,
+    })
+  })
+
+  // Number every runnable item in run order.
+  let n = 0
+  for (const p of model.plays) forEachTask(p.children ?? [], (t, isGroup) => { if (!isGroup) t.n = ++n }, true)
+  model.taskCount = n
+  model.index = indexModel(model)
+  return model
+}
+
+/** Visit tasks, handlers and missing items (and groups when withGroups). */
+export function forEachTask(items, fn, includeHandlers = true) {
+  for (const it of items) {
+    if (it.kind === 'section' || it.kind === 'group') {
+      if (it.kind === 'group') fn(it, true)
+      forEachTask(it.children ?? [], fn, includeHandlers)
+    } else if (it.kind === 'task' || it.kind === 'missing' || (includeHandlers && it.kind === 'handler')) {
+      fn(it, false)
+    }
+  }
+}
+
+function indexModel(model) {
+  const byKey = new Map()
+  const walk = (items, parents) => {
+    for (const it of items) {
+      byKey.set(it.key, { item: it, parents })
+      if (it.children) walk(it.children, [...parents, it])
+    }
+  }
+  walk(model.plays, [])
+  return byKey
+}
+
+/**
+ * Flatten the tree into rows for the run list, hiding the children of
+ * collapsed groups. Returns [{ item, depth, type }].
+ */
+export function flattenModel(model, collapsed = new Set()) {
+  const rows = []
+  const walk = (items, depth) => {
+    for (const it of items) {
+      rows.push({ item: it, depth })
+      if (it.children && it.children.length && !collapsed.has(it.key)) walk(it.children, depth + 1)
+    }
+  }
+  walk(model.plays, 0)
+  return rows
+}
+
+export function countTasks(item) {
+  let n = 0
+  forEachTask(item.children ?? [], (t, isGroup) => { if (!isGroup) n += 1 })
+  return n
+}
+
+export function allGroupKeys(model) {
+  const keys = []
+  for (const { item } of model.index.values()) if (item.kind === 'group') keys.push(item.key)
+  return keys
+}

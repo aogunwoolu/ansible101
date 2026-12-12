@@ -1,104 +1,138 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap');
+@import '@fontsource/atkinson-hyperlegible/400.css';
+@import '@fontsource/atkinson-hyperlegible/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/700.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-html,
-body,
-#root {
-  min-height: 100%;
+/* Colours are RGB triplets so Tailwind can apply opacity. */
+:root {
+  --ground: 237 237 233;
+  --panel: 255 255 255;
+  --panel-2: 246 246 243;
+  --ink: 18 18 18;
+  --ink-2: 66 66 62;
+  --ink-3: 104 104 98;
+  --line: 214 214 208;
+  --line-2: 178 178 171;
+  --sign: 18 18 18;
+  --sign-2: 44 44 42;
+  --sign-ink: 255 255 255;
+  --sign-ink-2: 178 178 172;
+  --signal: 0 87 184;
+  --signal-hover: 0 72 156;
+  --on-signal: 255 255 255;
+  --signal-soft: 220 232 248;
+  --signal-ink: 0 74 160;
+  --ok: 30 120 52;
+  --changed: 196 66 0;
+  --failed: 190 30 30;
+  --skipped: 120 120 114;
+  --code-bg: 255 255 255;
+  color-scheme: light;
 }
+
+:root[data-theme='dark'] {
+  --ground: 20 20 19;
+  --panel: 30 30 29;
+  --panel-2: 37 37 35;
+  --ink: 236 236 231;
+  --ink-2: 196 196 190;
+  --ink-3: 150 150 144;
+  --line: 58 58 55;
+  --line-2: 86 86 82;
+  --sign: 6 6 6;
+  --sign-2: 30 30 29;
+  --sign-ink: 255 255 255;
+  --sign-ink-2: 160 160 154;
+  --signal: 30 108 210;
+  --signal-hover: 46 124 226;
+  --on-signal: 255 255 255;
+  --signal-soft: 22 44 78;
+  --signal-ink: 132 180 246;
+  --ok: 102 190 110;
+  --changed: 255 140 70;
+  --failed: 248 100 96;
+  --skipped: 140 140 134;
+  --code-bg: 30 30 29;
+  color-scheme: dark;
+}
+
+html, body, #root { min-height: 100%; }
 
 body {
   margin: 0;
-  background-color: #020617;
-  color: #e2e8f0;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: rgb(var(--ground));
+  color: rgb(var(--ink));
+  font-family: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
 
-@media (min-width: 768px) {
-  body { overflow: hidden; }
-}
+@media (min-width: 768px) { body { overflow: hidden; } }
 
-code, kbd, pre {
-  font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace;
-}
+code, kbd, pre, .font-mono { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; }
 
-:focus-visible {
-  outline: 2px solid #22d3ee;
-  outline-offset: 2px;
-}
+::selection { background: rgb(var(--signal) / 0.28); }
+:focus-visible { outline: 2px solid rgb(var(--signal)); outline-offset: 2px; }
+input, textarea, select { caret-color: rgb(var(--signal)); }
+a { text-underline-offset: 3px; }
+
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--line-2)) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--line-2)); border: 3px solid transparent; background-clip: content-box; border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
-  }
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
 
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slide-in-drawer { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes slide-down { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-@keyframes scale-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+/* The location band updates like a split-flap sign: one short step. */
+@keyframes band-step { from { transform: translateY(6px); opacity: 0.2; } to { transform: none; opacity: 1; } }
+.band-step { animation: band-step 160ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-@layer utilities {
-  .animate-fade-in { animation: fade-in 150ms ease both; }
-  .animate-slide-in-drawer { animation: slide-in-drawer 220ms ease-out both; }
-  .animate-slide-down { animation: slide-down 120ms ease-out both; }
-  .animate-scale-in { animation: scale-in 150ms ease-out both; }
-}
+@keyframes drawer-up { from { transform: translateY(100%); } to { transform: none; } }
+.animate-drawer { animation: drawer-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-/* Editor line picked from the flow */
-.a101-line-highlight { background: rgba(34, 211, 238, 0.14); }
-.a101-line-marker { background: #22d3ee; width: 3px !important; margin-left: 3px; }
+/* Editor line chosen from the run list or graph */
+.a101-line { background: rgb(var(--signal) / 0.14); }
+.a101-line-marker { background: rgb(var(--signal)); width: 4px !important; margin-left: 2px; }
+
+/* React Flow */
+.react-flow__background { background: rgb(var(--ground)); }
+.react-flow__edge-path { stroke: rgb(var(--line-2)); stroke-width: 2; }
+.react-flow__edge.notify-edge .react-flow__edge-path { stroke: rgb(var(--signal)); stroke-width: 2; stroke-dasharray: 6 4; }
+.react-flow__controls { box-shadow: none !important; border: 1px solid rgb(var(--line-2)); border-radius: 2px; overflow: hidden; }
+.react-flow__controls button { background: rgb(var(--panel)); border-bottom: 1px solid rgb(var(--line)); color: rgb(var(--ink)); fill: rgb(var(--ink)); width: 30px; height: 30px; }
+.react-flow__controls button:hover { background: rgb(var(--panel-2)); }
+.react-flow__minimap { background: rgb(var(--panel)); border: 1px solid rgb(var(--line-2)); }
+.react-flow__attribution { background: transparent !important; }
+.react-flow__attribution a { color: rgb(var(--ink-3)) !important; }
+.react-flow__handle { opacity: 0; pointer-events: none; }
 
 /* driver.js tour */
 .driver-popover {
-  background-color: #0f172a !important;
-  border: 1px solid #334155 !important;
-  color: #e2e8f0 !important;
-  border-radius: 8px !important;
+  background: rgb(var(--panel)) !important;
+  color: rgb(var(--ink)) !important;
+  border: 2px solid rgb(var(--ink)) !important;
+  border-radius: 2px !important;
   font-family: inherit !important;
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.35) !important;
   max-width: 340px !important;
 }
-.driver-popover-arrow { border-color: #0f172a !important; }
-.driver-popover-title { font-size: 14px !important; font-weight: 600 !important; color: #fff !important; }
-.driver-popover-description { font-size: 13px !important; line-height: 1.55 !important; color: #cbd5e1 !important; }
-.driver-popover-description code {
-  background: #020617;
-  border: 1px solid #334155;
-  border-radius: 4px;
-  padding: 0 4px;
-  font-size: 12px;
-  color: #67e8f9;
+.driver-popover-arrow { display: none !important; }
+.driver-popover-title { font-size: 16px !important; font-weight: 700 !important; }
+.driver-popover-description { font-size: 14px !important; line-height: 1.5 !important; color: rgb(var(--ink-2)) !important; }
+.driver-popover-description code { font-size: 12px; background: rgb(var(--panel-2)); padding: 0 4px; border-radius: 2px; }
+.driver-popover-next-btn, .driver-popover-prev-btn, .driver-popover-done-btn {
+  background: rgb(var(--panel)) !important; color: rgb(var(--ink)) !important; border: 2px solid rgb(var(--ink)) !important;
+  border-radius: 2px !important; font: 700 13px/1 'Atkinson Hyperlegible', sans-serif !important; padding: 7px 12px !important; text-shadow: none !important;
 }
-.driver-popover-footer { margin-top: 12px !important; }
-.driver-popover-next-btn,
-.driver-popover-prev-btn,
-.driver-popover-done-btn {
-  background: transparent !important;
-  border: 1px solid #475569 !important;
-  color: #e2e8f0 !important;
-  font-family: inherit !important;
-  font-size: 12px !important;
-  padding: 4px 10px !important;
-  border-radius: 6px !important;
-  text-shadow: none !important;
-}
-.driver-popover-next-btn:hover,
-.driver-popover-done-btn:hover { background: #0e7490 !important; border-color: #22d3ee !important; }
-.driver-popover-progress-text { color: #94a3b8 !important; font-size: 12px !important; }
-.driver-popover-close-btn { color: #94a3b8 !important; }
-.driver-overlay { background: rgba(2, 6, 23, 0.55) !important; }
-
-/* React Flow */
-.react-flow__background { background-color: #020617; }
-.react-flow__controls button { background-color: #1e293b; border-color: #334155; color: #e2e8f0; fill: #e2e8f0; }
-.react-flow__controls button:hover { background-color: #334155; }
-.react-flow__edge-path { stroke: #475569; stroke-width: 1.5; }
-.react-flow__edge-text { font-size: 11px; }
-.react-flow__edge-textbg { fill: #020617; }
-.react-flow__attribution { background: transparent !important; }
-.react-flow__attribution a { color: #475569 !important; }
+.driver-popover-next-btn, .driver-popover-done-btn { background: rgb(var(--signal)) !important; border-color: rgb(var(--signal)) !important; color: rgb(var(--on-signal)) !important; }
+.driver-popover-progress-text { color: rgb(var(--ink-3)) !important; }
+.driver-overlay { background: rgb(0 0 0 / 0.5) !important; }

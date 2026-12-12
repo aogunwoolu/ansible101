@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@monaco-editor/react": "^4.6.0",
     "@zip.js/zip.js": "^2.8.26",
     "driver.js": "^1.4.0",
@@ -16,6 +18,7 @@
     "js-yaml": "^4.1.0",
     "lucide-react": "^0.468.0",
     "lz-string": "^1.5.0",
+    "monaco-editor": "^0.58.0",
     "nunjucks": "^3.2.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

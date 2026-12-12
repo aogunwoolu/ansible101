@@ -73,34 +73,34 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
         disabled={disabled}
         onClick={() => (open ? close() : openPopover())}
         title={label}
-        className={`flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2 py-1 min-w-0 max-w-[200px] text-left
-          ${disabled ? 'opacity-60 cursor-default' : 'hover:border-slate-500'}`}
+        className={`flex items-center gap-1.5 rounded border border-line bg-panel2 px-2 py-1 min-w-0 max-w-[200px] text-left
+          ${disabled ? 'opacity-60 cursor-default' : 'hover:border-line2'}`}
       >
-        <Icon size={12} className="text-slate-500 shrink-0" />
-        <span className="text-[11px] font-mono text-slate-200 truncate min-w-0 flex-1">{label}</span>
-        {!disabled && <ChevronDown size={11} className="text-slate-600 shrink-0" />}
+        <Icon size={12} className="text-ink3 shrink-0" />
+        <span className="text-xs font-mono text-ink truncate min-w-0 flex-1">{label}</span>
+        {!disabled && <ChevronDown size={11} className="text-ink3 shrink-0" />}
       </button>
 
       {open && rect && createPortal(
         <div
           ref={popoverRef}
           style={{ position: 'fixed', top: rect.bottom + 4, left: rect.left, minWidth: rect.width }}
-          className="z-50 max-w-[340px] rounded border border-slate-700 bg-slate-900 shadow-xl shadow-black/40 overflow-hidden flex flex-col"
+          className="z-50 max-w-[340px] rounded border border-line bg-panel2 shadow-lg overflow-hidden flex flex-col"
         >
-          <div className="flex items-center gap-1.5 border-b border-slate-800 px-2 py-1.5 shrink-0">
-            <Search size={11} className="text-slate-500 shrink-0" />
+          <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5 shrink-0">
+            <Search size={11} className="text-ink3 shrink-0" />
             <input
               ref={inputRef}
               value={query}
               onChange={(e) => { setQuery(e.target.value); setActiveIndex(0) }}
               onKeyDown={onInputKeyDown}
               placeholder={`search ${options.length} option${options.length === 1 ? '' : 's'}…`}
-              className="bg-transparent text-[11px] font-mono text-slate-200 outline-none w-full placeholder:text-slate-600"
+              className="bg-transparent text-xs font-mono text-ink outline-none w-full placeholder:text-ink3"
             />
           </div>
           <div className="max-h-[260px] overflow-y-auto py-1">
             {filtered.length === 0 ? (
-              <p className="px-2.5 py-2 text-[11px] font-mono text-slate-600">No matches</p>
+              <p className="px-2.5 py-2 text-xs font-mono text-ink3">No matches</p>
             ) : (
               filtered.map((o, i) => {
                 const v = getValue(o)
@@ -112,8 +112,8 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
                     type="button"
                     onMouseEnter={() => setActiveIndex(i)}
                     onClick={() => choose(o)}
-                    className={`w-full text-left px-2.5 py-1.5 text-[11px] font-mono truncate transition-colors
-                      ${isActive ? 'bg-slate-800 text-cyan-300' : 'text-slate-300 hover:bg-slate-800/60'}
+                    className={`w-full text-left px-2.5 py-1.5 text-xs font-mono truncate transition-colors
+                      ${isActive ? 'bg-panel2 text-signalink' : 'text-ink2 hover:bg-panel2'}
                       ${isSelected ? 'font-semibold' : ''}`}
                   >
                     {getLabel(o)}

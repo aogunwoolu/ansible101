@@ -1,10 +1,45 @@
 /** @type {import('tailwindcss').Config} */
+const c = (name) => `rgb(var(--${name}) / <alpha-value>)`
+
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
+      colors: {
+        ground: c('ground'),
+        panel: c('panel'),
+        panel2: c('panel-2'),
+        ink: c('ink'),
+        ink2: c('ink-2'),
+        ink3: c('ink-3'),
+        line: c('line'),
+        line2: c('line-2'),
+        sign: c('sign'),
+        sign2: c('sign-2'),
+        signink: c('sign-ink'),
+        signink2: c('sign-ink-2'),
+        signal: c('signal'),
+        signalhover: c('signal-hover'),
+        onsignal: c('on-signal'),
+        signalsoft: c('signal-soft'),
+        signalink: c('signal-ink'),
+        ok: c('ok'),
+        changed: c('changed'),
+        failed: c('failed'),
+        skipped: c('skipped'),
+      },
       fontFamily: {
+        sans: ['Atkinson Hyperlegible', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'Consolas', 'monospace'],
+      },
+      borderRadius: { DEFAULT: '2px', sm: '2px', md: '3px' },
+      fontSize: {
+        xs: ['12px', '16px'],
+        sm: ['13px', '18px'],
+        base: ['14px', '20px'],
+        lg: ['16px', '22px'],
+        xl: ['20px', '26px'],
+        '2xl': ['26px', '30px'],
       },
     },
   },

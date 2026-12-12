@@ -1,94 +1,87 @@
 /* eslint-disable react/prop-types */
-import React, { useEffect, useRef, useState } from 'react'
-import ReactFlow, { Background, Controls, MiniMap, BackgroundVariant } from 'reactflow'
-import { Download } from 'lucide-react'
+import React, { useEffect, useMemo, useRef } from 'react'
+import ReactFlow, { Background, Controls, MiniMap, BackgroundVariant, ReactFlowProvider, useReactFlow } from 'reactflow'
 import 'reactflow/dist/style.css'
-import { nodeTypes } from './FlowNodes'
+import { nodeTypes, FlowActions } from './FlowNodes'
 
-const MINIMAP_COLORS = {
-  playNode: '#1d4ed8',
-  taskNode: '#334155',
-  loopNode: '#7c3aed',
-  conditionalNode: '#92400e',
-  handlerNode: '#78350f',
-  includeNode: '#0f766e',
-  missingFileNode: '#9a3412',
+const MINIMAP = {
+  playNode: 'rgb(var(--sign))',
+  groupNode: 'rgb(var(--sign))',
+  taskNode: 'rgb(var(--line-2))',
+  handlerNode: 'rgb(var(--line-2))',
+  missingNode: 'rgb(var(--changed))',
 }
 
-export default function FlowCanvas({ nodes, edges, onNodeClick, onPaneClick, onExportMermaid, onExportUml }) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [compact, setCompact] = useState(() => globalThis.innerWidth < 768)
-  const menuRef = useRef(null)
+const SPINE_WIDTH = 320
+
+function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wrapRef }) {
+  const rf = useReactFlow()
+  const lastFit = useRef(null)
+
+  // Fit once per document; afterwards follow the selection without re-fitting.
+  useEffect(() => {
+    if (lastFit.current === fitKey || !nodes.length) return undefined
+    // Wait until the canvas has its final size. The spine is a fixed width, so centre it horizontally at 100% zoom.
+    const t = setTimeout(() => {
+      lastFit.current = fitKey
+      const el = wrapRef.current
+      const w = el?.clientWidth ?? 800
+      const zoom = w < 420 ? Math.max(0.6, (w - 24) / SPINE_WIDTH) : 1
+      rf.setViewport({ x: (w - SPINE_WIDTH * zoom) / 2, y: 20, zoom })
+    }, 60)
+    return () => clearTimeout(t)
+  }, [fitKey, nodes, rf, wrapRef])
 
   useEffect(() => {
-    const onResize = () => setCompact(globalThis.innerWidth < 768)
-    globalThis.addEventListener('resize', onResize)
-    return () => globalThis.removeEventListener('resize', onResize)
-  }, [])
-
-  useEffect(() => {
-    if (!menuOpen) return undefined
-    const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setMenuOpen(false) }
-    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false) }
-    globalThis.addEventListener('pointerdown', onDown)
-    globalThis.addEventListener('keydown', onKey)
-    return () => {
-      globalThis.removeEventListener('pointerdown', onDown)
-      globalThis.removeEventListener('keydown', onKey)
+    if (!selectedKey) return
+    const n = rf.getNode(selectedKey)
+    if (!n) return
+    const { x, y, zoom } = rf.getViewport()
+    const w = wrapRef.current?.clientWidth ?? 800
+    const h = wrapRef.current?.clientHeight ?? 600
+    const sx = n.position.x * zoom + x
+    const sy = n.position.y * zoom + y
+    if (sx < 0 || sy < 0 || sx > w - 100 || sy > h - 60) {
+      rf.setCenter(n.position.x + 160, n.position.y + 30, { zoom: Math.max(zoom, 0.8), duration: 250 })
     }
-  }, [menuOpen])
+  }, [selectedKey, rf, wrapRef])
 
-  const exportAs = (fn) => { fn?.(); setMenuOpen(false) }
+  const actions = useMemo(() => ({ toggleGroup: onToggleGroup }), [onToggleGroup])
 
   return (
-    <div className="h-full w-full relative">
+    <FlowActions.Provider value={actions}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        onNodeClick={(_e, node) => onNodeClick?.(node)}
-        onPaneClick={() => onPaneClick?.()}
+        onNodeClick={(_e, node) => onSelect?.(node.id)}
+        onPaneClick={() => onSelect?.(null)}
         nodesConnectable={false}
-        fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
-        minZoom={0.1}
-        maxZoom={2}
+        nodesDraggable={false}
+        elementsSelectable
+        onlyRenderVisibleElements={nodes.length > 200}
+        minZoom={0.08}
+        maxZoom={1.75}
+        defaultEdgeOptions={{ type: 'smoothstep' }}
         attributionPosition="bottom-right"
       >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#334155" />
-        <Controls showInteractive={false} />
-        {!compact && (
-          <MiniMap
-            pannable
-            zoomable
-            style={{ backgroundColor: '#1e293b' }}
-            nodeColor={(n) => MINIMAP_COLORS[n.type] ?? '#1e293b'}
-            maskColor="#0f172a88"
-          />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="rgb(var(--line-2))" />
+        <Controls showInteractive={false} position="bottom-left" />
+        {nodes.length > 30 && (
+          <MiniMap pannable zoomable nodeColor={(n) => (n.id === selectedKey ? 'rgb(var(--signal))' : MINIMAP[n.type] ?? 'transparent')} maskColor="rgb(var(--ground) / 0.6)" />
         )}
       </ReactFlow>
+    </FlowActions.Provider>
+  )
+}
 
-      <div ref={menuRef} className="absolute top-3 right-3 z-20">
-        <button
-          onClick={() => setMenuOpen((v) => !v)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500 hover:text-white text-xs"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-        >
-          <Download size={12} />
-          Export
-        </button>
-        {menuOpen && (
-          <div role="menu" className="absolute right-0 top-full mt-1 w-48 rounded border border-slate-700 bg-slate-900 shadow-xl overflow-hidden">
-            <button role="menuitem" onClick={() => exportAs(onExportMermaid)} className="w-full text-left px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">
-              Mermaid (.mmd)
-            </button>
-            <button role="menuitem" onClick={() => exportAs(onExportUml)} className="w-full text-left px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">
-              PlantUML (.puml)
-            </button>
-          </div>
-        )}
-      </div>
+export default function FlowCanvas(props) {
+  const wrapRef = useRef(null)
+  return (
+    <div ref={wrapRef} className="h-full w-full">
+      <ReactFlowProvider>
+        <Canvas {...props} wrapRef={wrapRef} />
+      </ReactFlowProvider>
     </div>
   )
 }

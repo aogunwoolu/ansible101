@@ -10,6 +10,8 @@ export default defineConfig({
     },
   },
   build: {
+    // The editor is bundled (no CDN) and loads lazily; it is big on purpose.
+    chunkSizeWarningLimit: 3200,
     rollupOptions: {
       output: {
         manualChunks: {
