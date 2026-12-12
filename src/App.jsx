@@ -12,7 +12,7 @@ import {
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
 import { layoutFlow } from './lib/flowLayout'
 import { parseRunLog, matchRunLog } from './lib/runLog'
-import { persistState, buildShareUrl, loadFromUrl, loadFallbackFromIndexedDb } from './lib/shareUrl'
+import { persistState, buildShareUrl, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession } from './lib/shareUrl'
 import { toMermaidFlow, toPlantUmlFlow } from './lib/exportFlowText'
 import { SAMPLE_YAML, SAMPLE_SNIPPET } from './lib/sampleYaml'
 import { SAMPLE_JINJA2 } from './lib/sampleJinja2'
@@ -688,10 +688,31 @@ export default function App() {
   }
 
   if (mode === 'landing') {
+    const saved = loadLocalSession()
+    const lastSession = saved && (saved.yaml?.trim() || saved.extraFiles?.length)
+      ? {
+        mainPath: saved.mainPath ?? 'playbook.yml',
+        summary: saved.extraFiles?.length
+          ? `${saved.extraFiles.length + 1} files, saved in this browser`
+          : 'single playbook, saved in this browser',
+      }
+      : null
+    const resume = () => {
+      setTexts((prev) => ({ ...prev, playbook: saved.yaml ?? '' }))
+      if (saved.facts) setFacts(saved.facts)
+      setExtraFiles(normaliseExtraFiles(saved.extraFiles))
+      setMainPath(saved.mainPath ?? 'playbook.yml')
+      setActiveFileId('main')
+      lastDocSig.current = null
+      goTo('playbook')
+    }
     return (
       <Landing
         onText={openText}
         onFiles={openFiles}
+        onMode={goTo}
+        onResume={resume}
+        lastSession={lastSession}
         onSample={loadSample}
         onTour={() => { loadSample('playbook'); setTimeout(() => runTour('playbook'), 400) }}
         onAbout={() => goTo('about')}

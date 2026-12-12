@@ -215,6 +215,11 @@ export function buildShareUrl(yaml, facts, extraFiles = [], meta = {}) {
   return { url: `${origin}${pathname}#${encoded}`, tooLong: false }
 }
 
+/** The last auto-saved playbook session, or null. Used by the start screen. */
+export function loadLocalSession() {
+  return loadLocal()
+}
+
 function loadLocal() {
   try {
     const payload = globalThis.localStorage.getItem(LS_PROJECT)

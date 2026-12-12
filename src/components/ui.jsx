@@ -30,7 +30,7 @@ export const GROUP_ICONS = { role: Boxes, include: FolderOpen, block: Layers, ha
 /** White glyph on a black square, the sign system's pictogram inset. */
 export function Pictogram({ icon: Icon, size = 28, tone = 'sign', className = '' }) {
   const tones = {
-    sign: 'bg-sign text-signink',
+    sign: 'bg-sign text-signink pictogram-sign',
     signal: 'bg-signal text-onsignal',
     muted: 'bg-line text-ink2',
     failed: 'bg-failed text-white',
