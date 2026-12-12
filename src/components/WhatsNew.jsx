@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import React, { useState } from 'react'
-import { X, ChevronDown, ChevronUp, Sparkles } from 'lucide-react'
+import { X, ChevronDown, ChevronUp } from 'lucide-react'
 
 // Bump when there is something new to announce; a dismissal only hides this version.
 const VERSION = '2026-12-redesign'
@@ -34,7 +34,6 @@ export default function WhatsNew() {
   return (
     <section aria-label="What's new" className="shrink-0 border-b-2 border-ink bg-panel">
       <div className="flex items-center gap-3 px-3 py-2 md:px-4">
-        <Sparkles size={18} className="shrink-0 text-signalink" />
         <p className="min-w-0 flex-1 text-sm">
           <b>Ansible101 has been rebuilt.</b>{' '}
           <span className="text-ink2">Run order with file and line for every task, a graph that doesn&apos;t tangle, run-log comparison, and exact sources for every variable.</span>
