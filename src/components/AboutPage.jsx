@@ -29,6 +29,16 @@ export default function AboutPage({ onNavigateHome }) {
           </p>
         </div>
 
+        <h2 className="mt-10 text-base font-semibold text-ink">Guides</h2>
+        <p className="mt-2 text-sm leading-7 text-ink2">
+          Short answers to common questions, each with an example that opens here:{' '}
+          <a href="/guides/ansible-variable-precedence" className="text-signalink underline underline-offset-2 hover:decoration-2">variable precedence</a>,{' '}
+          <a href="/guides/ansible-limit-host-patterns" className="text-signalink underline underline-offset-2 hover:decoration-2">--limit patterns</a>,{' '}
+          <a href="/guides/ansible-when-task-skipped" className="text-signalink underline underline-offset-2 hover:decoration-2">why a task is skipped</a>,{' '}
+          <a href="/guides/ansible-jinja2-filters" className="text-signalink underline underline-offset-2 hover:decoration-2">Jinja2 filters</a> and{' '}
+          <a href="/guides/ansible-playbook-execution-order" className="text-signalink underline underline-offset-2 hover:decoration-2">run order</a>.
+        </p>
+
         <h2 className="mt-10 text-base font-semibold text-ink">Source and bugs</h2>
         <p className="mt-2 text-sm leading-7 text-ink2">
           The code is on{' '}

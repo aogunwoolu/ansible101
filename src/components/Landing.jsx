@@ -188,6 +188,8 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
             <p className="mt-3 text-ink3">
               Ansible® is a trademark of Red Hat, LLC. Not affiliated with Red Hat.{' '}
               <a href="https://github.com/aogunwoolu/ansible101" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">Source</a>
+              {' · '}
+              <a href="/guides" className="underline underline-offset-2 hover:text-ink">Guides</a>
             </p>
           </section>
         </aside>

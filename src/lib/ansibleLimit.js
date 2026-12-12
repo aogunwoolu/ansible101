@@ -50,14 +50,19 @@ export function matchHostPattern(pattern, inventory = {}) {
     return new Set(allHosts)
   }
 
-  // Split on : but keep modifier chars (& !) attached to the term
-  const parts = pattern.split(':')
+  // Ansible splits on commas when there are any, otherwise on colons, and
+  // keeps the modifier chars (& !) attached to the term. It then applies
+  // plain terms first, then & terms, then ! terms, whatever the written
+  // order, so `!staging:web` means the same as `web:!staging`.
+  const parts = (pattern.includes(',') ? pattern.split(',') : pattern.split(':'))
+    .map((p) => p.trim())
+    .filter(Boolean)
+  const rank = (p) => (p.startsWith('!') ? 2 : p.startsWith('&') ? 1 : 0)
+  parts.sort((a, b) => rank(a) - rank(b))
 
   let result = null // null = uninitialised
 
-  for (const rawPart of parts) {
-    const part = rawPart.trim()
-    if (!part) continue
+  for (const part of parts) {
 
     if (part.startsWith('&')) {
       // Intersection

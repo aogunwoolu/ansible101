@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import seoPages from './seo/plugin.js'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), seoPages()],
   resolve: {
     alias: {
       // The browser build of nunjucks has no Node fs/path dependencies.
