@@ -16,6 +16,7 @@ export default function FeedbackDialog({ view, onClose }) {
   const [website, setWebsite] = useState('') // honeypot: people never see or fill it
   const [status, setStatus] = useState('idle') // idle | sending | sent | error
   const [error, setError] = useState('')
+  const [number, setNumber] = useState(null)
   const textRef = useRef(null)
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function FeedbackDialog({ view, onClose }) {
         body: JSON.stringify({ message: message.trim(), contact: contact.trim(), view, website }),
       })
       const data = await res.json().catch(() => ({}))
-      if (res.ok && data.ok) { setStatus('sent'); return }
+      if (res.ok && data.ok) { setNumber(data.number ?? null); setStatus('sent'); return }
       setError(data.error || 'Couldn’t send that just now.')
       setStatus('error')
     } catch {
@@ -59,7 +60,7 @@ export default function FeedbackDialog({ view, onClose }) {
 
         {status === 'sent' ? (
           <div className="text-sm leading-relaxed">
-            <p className="mb-4">Thanks, that&apos;s been sent. {contact.trim() ? 'If it needs a reply, you’ll hear back.' : ''}</p>
+            <p className="mb-4">Thanks, that&apos;s been sent{number ? <> as <b>feedback #{number}</b></> : ''}. {contact.trim() ? 'If it needs a reply, you’ll hear back.' : ''}</p>
             <Button variant="primary" onClick={onClose}>Close</Button>
           </div>
         ) : (
