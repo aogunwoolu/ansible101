@@ -16,6 +16,7 @@
  *   notes     HTML list items: gotchas people search for
  *   related   other filter/test names
  */
+import { MORE_FILTERS } from './filters-more.js'
 
 const USERS = [
   { name: 'alice', uid: 1001, active: true, groups: ['admin', 'web'] },
@@ -23,7 +24,7 @@ const USERS = [
   { name: 'carol', uid: 1003, active: true, groups: ['db'] },
 ]
 
-export const FILTERS = [
+const BASE_FILTERS = [
   // ---------------------------------------------------------------- defaults
   {
     name: 'default',
@@ -928,6 +929,8 @@ export const FILTERS = [
     related: ['bool', 'defined'],
   },
 ]
+
+export const FILTERS = [...BASE_FILTERS, ...MORE_FILTERS]
 
 /** Every name, for linking from guides and the app. */
 export const REFERENCE_NAMES = FILTERS.map((f) => ({ name: f.name, kind: f.kind }))

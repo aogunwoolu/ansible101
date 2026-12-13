@@ -25,17 +25,19 @@ const FILTER_GROUPS = [
   { id: 'dicts', glyph: '{}', name: 'Dictionaries', note: 'Merge dictionaries and turn them into lists you can loop over, and back.',
     names: ['combine', 'dict2items', 'items2dict'] },
   { id: 'lists', glyph: '[]', name: 'Lists and sets', note: 'Flatten, de-duplicate, combine, sort and measure lists.',
-    names: ['flatten', 'unique', 'union', 'intersect', 'difference', 'symmetric_difference', 'zip', 'product', 'subelements', 'batch', 'sort', 'max', 'min', 'sum', 'length'] },
-  { id: 'strings', glyph: 'Aa', name: 'Strings and regular expressions', note: 'Split, join, replace and search text.',
-    names: ['regex_replace', 'regex_search', 'regex_findall', 'split', 'join', 'replace', 'quote', 'regex_escape'] },
+    names: ['list', 'flatten', 'unique', 'union', 'intersect', 'difference', 'symmetric_difference', 'zip', 'zip_longest', 'product', 'subelements', 'batch', 'sort', 'reverse', 'max', 'min', 'sum', 'length'] },
+  { id: 'strings', glyph: 'Aa', name: 'Strings and regular expressions', note: 'Change case, trim, split, join, replace and search text.',
+    names: ['regex_replace', 'regex_search', 'regex_findall', 'split', 'join', 'replace', 'trim', 'lower', 'upper', 'capitalize', 'title', 'quote', 'regex_escape'] },
   { id: 'formats', glyph: '64', name: 'JSON, YAML and base64', note: 'Read command output and API responses, and write config files.',
     names: ['b64decode', 'b64encode', 'from_json', 'to_json', 'to_nice_json', 'from_yaml', 'to_yaml', 'to_nice_yaml'] },
   { id: 'paths', glyph: '/', name: 'File paths', note: 'Take paths apart.',
     names: ['basename', 'dirname', 'splitext'] },
-  { id: 'types', glyph: '#', name: 'Numbers and types', note: 'Convert strings to numbers and check what type a value really is.',
-    names: ['int', 'type_debug'] },
+  { id: 'types', glyph: '#', name: 'Numbers, sizes and types', note: 'Convert between strings and numbers, round, read and print sizes, and check what type a value really is.',
+    names: ['int', 'float', 'round', 'string', 'human_readable', 'human_to_bytes', 'type_debug'] },
+  { id: 'results', glyph: 'rc', name: 'Task result tests', note: 'Check a registered result: did the task fail, change something or get skipped?',
+    names: ['failed', 'succeeded', 'changed', 'skipped'] },
   { id: 'tests', glyph: 'is', name: 'Tests', note: 'Yes-or-no checks used with is, in when: and inside select and selectattr.',
-    names: ['version', 'match', 'search', 'defined', 'contains', 'subset', 'truthy'] },
+    names: ['defined', 'equalto', 'in', 'contains', 'subset', 'superset', 'version', 'match', 'search', 'regex', 'truthy', 'falsy', 'number', 'mapping', 'sequence'] },
 ]
 
 const ERROR_GROUPS = [
@@ -185,7 +187,9 @@ function filtersPage({ refPath, filterResults, guides }) {
 
 function testsPage({ refPath, filterResults }) {
   const tests = FILTERS.filter((f) => f.kind === 'test')
-  const g = FILTER_GROUPS.find((x) => x.id === 'tests')
+  const byName = new Map(tests.map((f) => [f.name, f]))
+  const groups = FILTER_GROUPS.filter((x) => x.names.some((n) => byName.has(n)))
+  for (const x of groups) if (!x.names.every((n) => byName.has(n))) throw new Error(`seo: group ${x.id} mixes filters and tests`)
   return {
     file: 'tests/index.html',
     path: '/tests',
@@ -196,8 +200,8 @@ function testsPage({ refPath, filterResults }) {
       'Tests answer yes or no and are used with <code>is</code>: in <code>when:</code> conditions, and inside <code>select</code> and <code>selectattr</code>. For filters, see <a href="/filters">all filters and tests</a>.',
       [],
     ),
-    aside: rail([g], 'tests', { tests: tests.length }),
-    body: `${group(g, tests.length, tests.map((f) => filterRow(f, refPath, filterResults)).join('\n'))}\n${NONE}`,
+    aside: rail(groups, 'tests', Object.fromEntries(groups.map((x) => [x.id, x.names.length]))),
+    body: `${groups.map((x) => group(x, x.names.length, x.names.map((n) => filterRow(byName.get(n), refPath, filterResults)).join('\n'))).join('\n')}\n${NONE}`,
     jsonLd: itemList('Ansible tests', { self: '/tests', items: tests.map((f) => [f.name, refPath(f)]) }),
   }
 }

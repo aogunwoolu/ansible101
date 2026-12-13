@@ -440,9 +440,9 @@
   },
   "ex-1a6nair": {
    "value": [
-    "vim",
     "git",
-    "curl"
+    "curl",
+    "vim"
    ]
   },
   "ex-3dww4m": {
@@ -455,8 +455,8 @@
   },
   "ex-6pmz0u": {
    "value": [
-    "nginx",
-    "git"
+    "git",
+    "nginx"
    ]
   },
   "ex-m5ir8c": {
@@ -695,6 +695,341 @@
   },
   "ex-bnl9yq": {
    "value": false
+  },
+  "ex-1thq9jo": {
+   "value": "web01.example.com"
+  },
+  "ex-d9tdgs": {
+   "value": true
+  },
+  "ex-1f86y": {
+   "value": [
+    "nginx",
+    "redis"
+   ]
+  },
+  "ex-qwmlyc": {
+   "value": "PROD"
+  },
+  "ex-15ff26k": {
+   "value": "API_PORT"
+  },
+  "ex-9lco2s": {
+   "value": [
+    "EU-WEST-1",
+    "US-EAST-1"
+   ]
+  },
+  "ex-11s9ids": {
+   "value": "Nginx is running"
+  },
+  "ex-1wst8dv": {
+   "value": "Use tls on the api"
+  },
+  "ex-1vhqnyo": {
+   "value": "Web Server Config"
+  },
+  "ex-1gbifbx": {
+   "value": "Web-Server Config"
+  },
+  "ex-dw3jx5": {
+   "value": "Set Up The Vpn"
+  },
+  "ex-bw3zy2": {
+   "value": "Db_primary"
+  },
+  "ex-1pq5pxv": {
+   "value": "active"
+  },
+  "ex-1dedzi7": {
+   "value": true
+  },
+  "ex-296675": {
+   "value": false
+  },
+  "ex-bd7o8c": {
+   "value": [
+    "web01",
+    "web02"
+   ]
+  },
+  "ex-1y4n0w1": {
+   "value": 3.14
+  },
+  "ex-1lrast4": {
+   "value": 7.6
+  },
+  "ex-ipq666": {
+   "value": 2
+  },
+  "ex-343rlr": {
+   "value": 4
+  },
+  "ex-34p33r": {
+   "value": 4
+  },
+  "ex-grc4i5": {
+   "value": 4.5
+  },
+  "ex-1nj7cly": {
+   "value": true
+  },
+  "ex-16cjzwf": {
+   "value": 0
+  },
+  "ex-j7ie2q": {
+   "value": -1
+  },
+  "ex-1nxnbyx": {
+   "value": "8080/tcp"
+  },
+  "ex-y39rxh": {
+   "value": "8080/tcp"
+  },
+  "ex-1s7w5d4": {
+   "value": [
+    "80",
+    "443"
+   ]
+  },
+  "ex-1r726hq": {
+   "value": "1.00 GB"
+  },
+  "ex-1xbk90h": {
+   "value": "512.00 Bytes"
+  },
+  "ex-zqjo09": {
+   "value": "1024.00 MB"
+  },
+  "ex-1bi85vt": {
+   "value": "7.64 GB"
+  },
+  "ex-1a0137e": {
+   "value": "976.56 Kb"
+  },
+  "ex-ptw51a": {
+   "value": 10485760
+  },
+  "ex-9aueu5": {
+   "value": 1610612736
+  },
+  "ex-1rl2xz5": {
+   "value": 524288
+  },
+  "ex-1i0ahoo": {
+   "value": true
+  },
+  "ex-zofhlz": {
+   "value": [
+    3,
+    2,
+    1
+   ]
+  },
+  "ex-scyl7z": {
+   "value": "cba"
+  },
+  "ex-se861q": {
+   "value": [
+    "2024-03",
+    "2024-01",
+    "2023-12"
+   ]
+  },
+  "ex-3xwu6y": {
+   "value": [
+    [
+     "web01",
+     "10.0.0.1"
+    ],
+    [
+     "web02",
+     "10.0.0.2"
+    ]
+   ]
+  },
+  "ex-i06wct": {
+   "value": [
+    [
+     "web01",
+     "10.0.0.1"
+    ],
+    [
+     "web02",
+     "10.0.0.2"
+    ],
+    [
+     "web03",
+     null
+    ]
+   ]
+  },
+  "ex-liolep": {
+   "value": [
+    [
+     "web01",
+     "10.0.0.1"
+    ],
+    [
+     "web02",
+     "10.0.0.2"
+    ],
+    [
+     "web03",
+     "unset"
+    ]
+   ]
+  },
+  "ex-1nmdsj1": {
+   "value": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "ex-nx7qb3": {
+   "value": [
+    "http",
+    "https"
+   ]
+  },
+  "ex-knsi2d": {
+   "value": [
+    "abc"
+   ]
+  },
+  "ex-110754v": {
+   "value": true
+  },
+  "ex-yazgj9": {
+   "value": false
+  },
+  "ex-1214jcq": {
+   "value": false
+  },
+  "ex-23zx6d": {
+   "value": true
+  },
+  "ex-1r9lw5b": {
+   "value": false
+  },
+  "ex-p9w4c9": {
+   "value": true
+  },
+  "ex-ya208a": {
+   "value": true
+  },
+  "ex-1hcvv35": {
+   "value": false
+  },
+  "ex-11zk9ap": {
+   "value": true
+  },
+  "ex-5tpoix": {
+   "value": true
+  },
+  "ex-esdgy": {
+   "value": false
+  },
+  "ex-1h67nqo": {
+   "value": "did not run"
+  },
+  "ex-1rkp90d": {
+   "value": [
+    "nginx"
+   ]
+  },
+  "ex-10t03yi": {
+   "value": [
+    "nginx"
+   ]
+  },
+  "ex-5ew3pa": {
+   "value": [
+    80
+   ]
+  },
+  "ex-w53mcz": {
+   "value": [
+    "alice",
+    "carol"
+   ]
+  },
+  "ex-1fghztg": {
+   "value": [
+    "bob"
+   ]
+  },
+  "ex-1w32v7j": {
+   "value": true
+  },
+  "ex-16qges7": {
+   "value": true
+  },
+  "ex-9icim5": {
+   "value": true
+  },
+  "ex-1dkzasj": {
+   "value": true
+  },
+  "ex-1wpsqs0": {
+   "value": false
+  },
+  "ex-aqlefe": {
+   "value": true
+  },
+  "ex-jgr1ca": {
+   "value": false
+  },
+  "ex-19y61b9": {
+   "value": true
+  },
+  "ex-h0s5ss": {
+   "value": true
+  },
+  "ex-1bcns88": {
+   "value": true
+  },
+  "ex-2e4xw4": {
+   "value": false
+  },
+  "ex-dyd5hh": {
+   "value": {
+    "name": "deploy"
+   }
+  },
+  "ex-1gxl3z": {
+   "value": true
+  },
+  "ex-jdol9x": {
+   "value": true
+  },
+  "ex-17kr67u": {
+   "value": true
+  },
+  "ex-xb9dcc": {
+   "value": false
+  },
+  "ex-reyb2g": {
+   "value": true
+  },
+  "ex-ag06c5": {
+   "value": false
+  },
+  "ex-u04qah": {
+   "value": true
+  },
+  "ex-6ucqbc": {
+   "value": true
+  },
+  "ex-1lcpodl": {
+   "value": true
+  },
+  "ex-61li2j": {
+   "value": false
+  },
+  "ex-10pphu": {
+   "value": true
   }
  }
 }

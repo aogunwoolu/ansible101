@@ -21,6 +21,8 @@ function splitArgs(args) {
 }
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+// Ansible's binary size units, largest first (human_readable, human_to_bytes).
+const SIZE_RANGES = ['Y', 'Z', 'E', 'P', 'T', 'G', 'M', 'K'].map((s, i) => [s, 2 ** (10 * (8 - i))]).concat([['B', 1]])
 const toList = (v) => {
   if (Array.isArray(v)) return v
   if (v == null) return []
@@ -105,27 +107,31 @@ const versionTest = (v, [other, op = '==', strict], kw) => {
   return (VERSION_OPS[kw.operator ?? op] ?? VERSION_OPS['=='])(cmp)
 }
 
-const truthyBool = (v) => (typeof v === 'string' ? ['yes', 'true', '1', 'on', 'y'].includes(v.trim().toLowerCase()) : Boolean(v))
+// Python truthiness: empty lists and dicts are false, unlike in JavaScript.
+const pyBool = (v) => (Array.isArray(v) ? v.length > 0 : isObj(v) ? Object.keys(v).length > 0 : Boolean(v))
+const truthyBool = (v) => (typeof v === 'string' ? ['yes', 'true', '1', 'on', 'y'].includes(v.trim().toLowerCase()) : pyBool(v))
 const inSeq = (v, seq) => (Array.isArray(seq) || typeof seq === 'string' ? seq.includes(v) : isObj(seq) && v in seq)
 
 // Every test gets (value, positional args, keyword args).
 const TESTS = {
   none: (v) => v === null,
   string: (v) => typeof v === 'string',
-  number: (v) => typeof v === 'number',
+  // Python's bool is a number; Jinja2's integer test leaves it out.
+  number: (v) => typeof v === 'number' || typeof v === 'boolean',
   integer: (v) => Number.isInteger(v),
   float: (v) => typeof v === 'number' && !Number.isInteger(v),
   boolean: (v) => typeof v === 'boolean',
   mapping: (v) => isObj(v),
-  sequence: (v) => Array.isArray(v) || typeof v === 'string',
+  // Anything with a length and indexing, so strings and dicts count too.
+  sequence: (v) => Array.isArray(v) || typeof v === 'string' || isObj(v),
   iterable: (v) => Array.isArray(v) || typeof v === 'string' || isObj(v),
   odd: (v) => Number.isInteger(v) && Math.abs(v % 2) === 1,
   even: (v) => Number.isInteger(v) && v % 2 === 0,
   divisibleby: (v, [n]) => Number(n) !== 0 && v % n === 0,
   lower: (v) => typeof v === 'string' && v === v.toLowerCase(),
   upper: (v) => typeof v === 'string' && v === v.toUpperCase(),
-  truthy: (v, [cb = false], kw) => ((kw.convert_bool ?? cb) ? truthyBool(v) : Boolean(v)),
-  falsy: (v, [cb = false], kw) => !((kw.convert_bool ?? cb) ? truthyBool(v) : Boolean(v)),
+  truthy: (v, [cb = false], kw) => ((kw.convert_bool ?? cb) ? truthyBool(v) : pyBool(v)),
+  falsy: (v, [cb = false], kw) => !((kw.convert_bool ?? cb) ? truthyBool(v) : pyBool(v)),
   version: versionTest,
   version_compare: versionTest,
   match: reTest(true),
@@ -329,7 +335,9 @@ function getEnv() {
   add('round', (v, [precision = 0, method = 'common']) => {
     const f = 10 ** precision
     const n = Number(v) * f
-    const r = method === 'ceil' ? Math.ceil(n) : method === 'floor' ? Math.floor(n) : Math.round(n)
+    // 'common' is Python's round(): exact halves go to the even neighbour.
+    const half = Math.abs(n % 1) === 0.5
+    const r = method === 'ceil' ? Math.ceil(n) : method === 'floor' ? Math.floor(n) : half ? 2 * Math.round(n / 2) : Math.round(n)
     return r / f
   })
 
@@ -338,6 +346,30 @@ function getEnv() {
   add('lower', (v) => String(v ?? '').toLowerCase())
   add('upper', (v) => String(v ?? '').toUpperCase())
   add('trim', (v) => String(v ?? '').trim())
+  add('capitalize', (v) => { const s = String(v ?? ''); return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() })
+  // Jinja2 starts a new word after whitespace, hyphens and opening brackets.
+  add('title', (v) => String(v ?? '').split(/([-\s({[<]+)/)
+    .map((w) => (/^[-\s({[<]+$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(''))
+  add('human_readable', (v, [isbits = false, unit = null], kw) => {
+    const bits = kw.isbits ?? isbits
+    const want = kw.unit ?? unit
+    const n = Number(v)
+    let [suffix, limit] = SIZE_RANGES[SIZE_RANGES.length - 1]
+    for (const [s, l] of SIZE_RANGES) {
+      if ((want == null && n >= l) || (want != null && String(want).toUpperCase()[0] === s)) { [suffix, limit] = [s, l]; break }
+    }
+    const base = bits ? 'bits' : 'Bytes'
+    return `${(n / limit).toFixed(2)} ${limit === 1 ? base : suffix + base[0]}`
+  })
+  add('human_to_bytes', (v, [defaultUnit = null], kw) => {
+    const m = String(v ?? '').trim().match(/^(\d*\.?\d+)\s*([A-Za-z]+)?$/)
+    if (!m) throw new Error(`human_to_bytes() can't interpret ${v}`)
+    const unit = m[2] ?? kw.default_unit ?? defaultUnit
+    if (!unit) return Math.round(Number(m[1]))
+    const hit = SIZE_RANGES.find(([s]) => s === unit[0].toUpperCase())
+    if (!hit) throw new Error(`human_to_bytes() failed to convert ${v}: unknown unit`)
+    return Math.round(Number(m[1]) * hit[1])
+  })
   add('replace', (v, [from, to = '', count]) => {
     let s = String(v ?? '')
     if (count === undefined) return s.split(from).join(to)
@@ -435,17 +467,17 @@ function getEnv() {
     const filter = env.getFilter(filterName)
     return list.map((x) => filter(x, ...fArgs))
   })
-  add('select', (v, [test, ...tArgs]) => toList(v).filter((x) => (test ? runTest(test, x, tArgs) : Boolean(x))))
-  add('reject', (v, [test, ...tArgs]) => toList(v).filter((x) => !(test ? runTest(test, x, tArgs) : Boolean(x))))
+  add('select', (v, [test, ...tArgs]) => toList(v).filter((x) => (test ? runTest(test, x, tArgs) : pyBool(x))))
+  add('reject', (v, [test, ...tArgs]) => toList(v).filter((x) => !(test ? runTest(test, x, tArgs) : pyBool(x))))
   add('selectattr', (v, [attr, test, ...tArgs]) => toList(v).filter((x) => {
     const a = getAttr(x, attr)
-    return test ? runTest(test, a, tArgs) : Boolean(a)
+    return test ? runTest(test, a, tArgs) : pyBool(a)
   }))
   add('rejectattr', (v, [attr, test, ...tArgs]) => toList(v).filter((x) => {
     const a = getAttr(x, attr)
-    return !(test ? runTest(test, a, tArgs) : Boolean(a))
+    return !(test ? runTest(test, a, tArgs) : pyBool(a))
   }))
-  add('zip', (v, others) => toList(v).map((x, i) => [x, ...others.map((o) => toList(o)[i])]))
+  add('zip', (v, others) => { const ls = others.map(toList); const n = Math.min(toList(v).length, ...ls.map((l) => l.length)); return toList(v).slice(0, n).map((x, i) => [x, ...ls.map((l) => l[i])]) })
   add('zip_longest', (v, others, kw) => {
     const lists = [toList(v), ...others.map(toList)]
     const n = Math.max(...lists.map((l) => l.length))

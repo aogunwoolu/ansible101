@@ -9,9 +9,15 @@ export const REFERENCE_FILTERS = new Set([
   'regex_replace', 'regex_search', 'reject', 'rejectattr', 'replace', 'select', 'selectattr', 'sort', 'split',
   'splitext', 'subelements', 'sum', 'symmetric_difference', 'ternary', 'to_json', 'to_nice_json',
   'to_nice_yaml', 'to_yaml', 'type_debug', 'union', 'unique', 'zip',
+  'lower', 'upper', 'capitalize', 'title', 'trim', 'round', 'float', 'string', 'human_readable',
+  'human_to_bytes', 'reverse', 'zip_longest', 'list',
 ])
 
-export const REFERENCE_TESTS = new Set(['contains', 'defined', 'match', 'search', 'subset', 'truthy', 'version'])
+export const REFERENCE_TESTS = new Set([
+  'contains', 'defined', 'match', 'search', 'subset', 'truthy', 'version',
+  'failed', 'succeeded', 'changed', 'skipped', 'equalto', 'in', 'superset', 'number', 'mapping',
+  'sequence', 'falsy', 'regex',
+])
 
 const ALIASES = { d: 'default', count: 'length' }
 
