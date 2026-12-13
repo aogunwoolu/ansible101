@@ -10,6 +10,7 @@ import { FILTERS } from './filters.js'
 import { ERRORS } from './errors.js'
 import { esc, pre, exampleKey } from './util.js'
 import { REFERENCE_FILTERS, REFERENCE_TESTS } from '../src/lib/referenceNames.js'
+import { buildIndexes } from './indexes.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(here, f), 'utf8'))
@@ -105,40 +106,6 @@ ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
     })
   }
 
-  // ── reference index
-  const group = (kind) => FILTERS.filter((f) => f.kind === kind).sort((a, b) => a.name.localeCompare(b.name))
-    .map((f) => `<a href="${refPath(f)}"><code>${esc(f.name)}</code></a>\n<p>${esc(f.summary)}</p>`).join('\n')
-  pages.push({
-    file: 'filters/index.html',
-    path: '/filters',
-    title: 'Ansible filters and tests: examples with real output | Ansible101',
-    description: `${FILTERS.length} Ansible and Jinja2 filters and tests, each with worked examples whose results come from running them in Ansible: selectattr, map, combine, default, regex_replace, dict2items, version and more.`,
-    body: `<h1>Ansible filters and tests</h1>
-<p class="lede">One page per filter and test, with examples you can copy. Every result was produced by running the example in ansible-core ${esc(versionLabel(filterResults.ansible))}, and each one opens in Ansible101 so you can change it.</p>
-<p>New to filters? Start with the <a href="/guides/ansible-jinja2-filters">Jinja2 filters guide</a>.</p>
-<h2>Filters</h2>
-<div class="list ref">
-${group('filter')}
-</div>
-<h2>Tests</h2>
-<p>Tests answer yes or no and are used with <code>is</code>: <code>x is defined</code>, <code>v is version('2.0', '&gt;=')</code>.</p>
-<div class="list ref">
-${group('test')}
-</div>`,
-  })
-  pages.push({
-    file: 'tests/index.html',
-    path: '/tests',
-    title: 'Ansible tests (is defined, version, match, search) | Ansible101',
-    description: 'Ansible and Jinja2 tests with worked examples and real output: defined, version, match, search, contains, subset and truthy.',
-    body: `<h1>Ansible tests</h1>
-<p class="lede">Tests answer yes or no and are used with <code>is</code>, in <code>when:</code> conditions and inside <code>select</code> and <code>selectattr</code>.</p>
-<div class="list ref">
-${group('test')}
-</div>
-<p><a href="/filters">Filters</a></p>`,
-  })
-
   // ── error pages
   for (const e of ERRORS) {
     const out = errorResults.results[e.slug]
@@ -181,17 +148,14 @@ ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
     })
   }
 
-  pages.push({
-    file: 'errors/index.html',
-    path: '/errors',
-    title: 'Common Ansible errors and how to fix them | Ansible101',
-    description: `${ERRORS.length} common Ansible errors, each reproduced with a real playbook: undefined variables, 'dict object' has no attribute, conflicting action statements, YAML syntax errors, loop requires a list and more.`,
-    body: `<h1>Common Ansible errors</h1>
-<p class="lede">Each page shows the exact output, a playbook that produces it, why it happens and how to fix it.</p>
-<div class="list">
-${ERRORS.map((e) => `<a href="/errors/${e.slug}">${esc(e.title)}</a>\n<p>${esc(e.summary)}</p>`).join('\n')}
-</div>`,
-  })
-
   return pages
+}
+
+export function referenceIndexes({ guides }) {
+  return buildIndexes({
+    guides,
+    refPath,
+    filterResults: readJson('filter-results.json'),
+    errorResults: readJson('error-results.json'),
+  })
 }

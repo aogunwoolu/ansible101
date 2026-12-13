@@ -15,7 +15,8 @@ import path from 'node:path'
 import { encodeState } from '../src/lib/shareUrl.js'
 import { GUIDES, esc } from './guides.js'
 import { SVG_DEFS } from './diagrams.js'
-import { buildReference } from './reference.js'
+import { buildReference, referenceIndexes } from './reference.js'
+import { INDEX_SCRIPT } from './indexes.js'
 
 const SITE = 'https://ansible101.com'
 
@@ -89,8 +90,8 @@ function fontFaces(assetsDir) {
 }
 
 const GUIDE_CSS = `
-:root{--ground:#EDEDE9;--panel:#fff;--panel2:#F6F6F3;--ink:#121212;--ink2:#42423E;--ink3:#686862;--line:#D6D6D0;--line2:#B2B2AB;--sign:#121212;--signink:#fff;--signink2:#B2B2AC;--signal:#0057B8;--signalhover:#00489C;--signalink:#004AA0;--signalsoft:#DCE8F8;color-scheme:light}
-:root[data-theme=dark]{--ground:#141413;--panel:#1E1E1D;--panel2:#252523;--ink:#ECECE7;--ink2:#C4C4BE;--ink3:#969690;--line:#3A3A37;--line2:#565652;--sign:#060606;--signink:#fff;--signink2:#A0A09A;--signal:#1E6CD2;--signalhover:#2E7CE2;--signalink:#84B4F6;--signalsoft:#162C4E;color-scheme:dark}
+:root{--ground:#EDEDE9;--panel:#fff;--panel2:#F6F6F3;--ink:#121212;--ink2:#42423E;--ink3:#686862;--line:#D6D6D0;--line2:#B2B2AB;--sign:#121212;--signink:#fff;--signink2:#B2B2AC;--signal:#0057B8;--signalhover:#00489C;--signalink:#004AA0;--signalsoft:#DCE8F8;--failed:#BE1E1E;color-scheme:light}
+:root[data-theme=dark]{--ground:#141413;--panel:#1E1E1D;--panel2:#252523;--ink:#ECECE7;--ink2:#C4C4BE;--ink3:#969690;--line:#3A3A37;--line2:#565652;--sign:#060606;--signink:#fff;--signink2:#A0A09A;--signal:#1E6CD2;--signalhover:#2E7CE2;--signalink:#84B4F6;--signalsoft:#162C4E;--failed:#B82424;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 'Atkinson Hyperlegible',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--signalink);text-underline-offset:3px}
@@ -171,6 +172,94 @@ td:first-child{color:var(--ink3);white-space:nowrap}
 .crumbs a{color:var(--ink3)}
 .bar .opt{}
 @media (max-width:520px){.bar .opt{display:none}}
+.bar a[aria-current]{color:var(--signink);box-shadow:inset 0 -2px 0 var(--signal);padding:13px 0}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* list pages */
+.band{background:var(--signal);color:#fff}
+.band .in{max-width:1180px;margin:0 auto;padding:0 16px;min-height:64px;display:flex;align-items:center;gap:16px}
+.band nav{font-weight:700;font-size:15px;min-width:0}
+.band nav a{color:#fff;text-decoration:none;opacity:.85}
+.band nav a:hover{opacity:1;text-decoration:underline}
+.band nav a:focus-visible{outline-color:#fff}
+.band nav span[aria-hidden]{opacity:.6}
+.band .num{margin:0 0 0 auto;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.band .num b{font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+.band .num span{font-size:13px;font-weight:700}
+.ixhead{max-width:1180px;margin:0 auto;padding:44px 16px 4px}
+.ixhead h1{font-size:52px;line-height:1;letter-spacing:-.02em;margin:0 0 16px}
+.ixhead .lede{max-width:66ch;margin:0}
+.ixhead .hnote{margin:16px 0 0;font-size:15px;color:var(--ink2)}
+.facts{display:flex;flex-wrap:wrap;margin:24px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:2px;width:fit-content;max-width:100%}
+.facts div{padding:10px 20px 11px;border-right:1px solid var(--line)}
+.facts div:last-child{border-right:0}
+.facts dt{font-size:12.5px;font-weight:700;color:var(--ink3);line-height:1.3}
+.facts dd{margin:2px 0 0;font-size:24px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.layout.wide{max-width:1180px;grid-template-columns:minmax(0,1fr);padding-top:32px}
+@media (min-width:1000px){.layout.wide.has-toc{grid-template-columns:232px minmax(0,1fr);column-gap:40px}}
+body:has(.layout.wide) footer{max-width:1180px}
+.rail{font-size:14px;margin:0 0 24px}
+@media (min-width:1000px){.rail{position:sticky;top:20px;align-self:start;max-height:calc(100vh - 40px);overflow:auto;margin:0}}
+.search{position:relative;display:block;margin:0 0 20px}
+.search svg{position:absolute;left:11px;top:12px;width:16px;height:16px;stroke:var(--ink3);pointer-events:none}
+.search input{width:100%;height:40px;padding:0 34px 0 35px;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:2px;font:inherit;font-size:15px}
+.search input::placeholder{color:var(--ink3)}
+.search input:focus{outline:2px solid var(--signal);outline-offset:-1px;border-color:var(--signal)}
+.search kbd{position:absolute;right:9px;top:10px;font:12px/18px 'JetBrains Mono',monospace;padding:0 6px;border:1px solid var(--line2);border-radius:2px;color:var(--ink3);background:var(--panel2)}
+.search input:focus~kbd,.search input:not(:placeholder-shown)~kbd{display:none}
+@media (hover:none){.search kbd{display:none}}
+.railhead{font-size:12.5px;font-weight:700;color:var(--ink3);margin:0 0 6px}
+.cats{list-style:none;margin:0;padding:0}
+.cats li{margin:0}
+.cats a{display:flex;justify-content:space-between;gap:10px;padding:6px 0 6px 11px;border-left:2px solid var(--line);color:var(--ink2);text-decoration:none;line-height:1.35}
+.cats a:hover{color:var(--ink);border-left-color:var(--ink3)}
+.cats .c{color:var(--ink3);font-variant-numeric:tabular-nums}
+@media (max-width:999px){.railhead{display:none}.cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.cats a{border:1px solid var(--line);background:var(--panel);padding:5px 10px;white-space:nowrap;border-radius:2px}}
+.grp{margin:0 0 32px;scroll-margin-top:16px}
+.grp>h2{display:flex;align-items:center;gap:12px;margin:0;min-height:46px;padding:0 14px 0 9px;background:var(--sign);color:var(--signink);font-size:16px;border-radius:2px 2px 0 0}
+.grp>h2 .n{margin-left:auto;color:var(--signink2);font-size:13px;font-variant-numeric:tabular-nums}
+.pic{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:28px;height:28px;padding:0 4px;background:var(--sign);color:var(--signink);border-radius:2px;font:700 12px/1 'JetBrains Mono',monospace;font-variant-ligatures:none}
+.grp>h2 .pic{background:var(--signink);color:var(--sign)}
+.gnote{margin:0;padding:9px 14px;font-size:14px;color:var(--ink3);background:var(--panel2);border:1px solid var(--line);border-top:0}
+.rows{background:var(--panel);border:1px solid var(--line);border-top:0}
+a.row{display:grid;gap:6px 24px;align-items:center;padding:13px 14px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.rows>a.row:first-child{border-top:0}
+a.row:hover{background:var(--panel2)}
+a.row:focus-visible,a.card:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
+a.row .sm{font-size:14px;line-height:1.45;color:var(--ink2)}
+.frow{grid-template-columns:200px minmax(0,1fr) minmax(0,330px)}
+.frow .nm{font:700 15px/1.3 'JetBrains Mono',monospace;color:var(--ink);overflow-wrap:anywhere}
+a.row:hover .nm,a.row:hover .ttl{color:var(--signalink);text-decoration:underline;text-underline-offset:3px}
+.tag{display:inline-block;margin-left:8px;font:700 11px/16px 'Atkinson Hyperlegible',sans-serif;padding:0 5px;border:1px solid var(--line2);border-radius:2px;color:var(--ink3);vertical-align:2px}
+.ex{display:block;min-width:0;font:12.5px/1.55 'JetBrains Mono',monospace;background:var(--panel2);border:1px solid var(--line);border-radius:2px;padding:6px 10px;font-variant-ligatures:none}
+.ex span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex .out{color:var(--ink2)}
+.ex .out::before{content:'\\2192  ';color:var(--ink3)}
+.erow{grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start}
+.erow .body{display:block;min-width:0}
+.erow .ttl{display:block;font-weight:700;font-size:16px;line-height:1.35;margin:0 0 4px}
+.erow .sm{display:block}
+.chip{display:inline-block;margin:0 0 7px;font-size:12px;font-weight:700;line-height:18px;padding:0 7px;border:2px solid;border-radius:2px}
+.chip.pre{color:var(--ink2);border-color:var(--line2)}
+.chip.run{color:#fff;background:var(--failed);border-color:var(--failed)}
+.chip.warn{color:var(--ink2);border-color:var(--line2);border-style:dashed}
+.term b.warn{color:#FFB074}
+.term{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;background:var(--sign);color:#D6D6D0;border-radius:2px;padding:9px 11px;font:12px/1.55 'JetBrains Mono',monospace;overflow-wrap:anywhere;font-variant-ligatures:none}
+.term b{color:#FF8A80;font-weight:400}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:14px}
+.cards.two{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+a.card{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:18px 18px 14px;color:var(--ink);text-decoration:none}
+a.card:hover{border-color:var(--ink3)}
+a.card:hover .h{color:var(--signalink);text-decoration:underline;text-underline-offset:3px}
+.card .top{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:12.5px;font-weight:700;color:var(--ink3)}
+.card .h{display:block;font-size:19px;font-weight:700;line-height:1.3;margin:0 0 8px;text-wrap:balance}
+.card .d{display:block;flex:1;font-size:14.5px;line-height:1.5;color:var(--ink2);margin:0 0 16px}
+.card .meta{display:flex;flex-wrap:wrap;gap:4px 14px;padding-top:11px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink3)}
+.card.dest .meta{gap:6px}
+.card.dest .meta code{font-size:12px}
+.none{padding:20px;background:var(--panel);border:1px solid var(--line);color:var(--ink2)}
+@media (max-width:860px){.frow,.erow{grid-template-columns:minmax(0,1fr)}.frow .ex{max-width:100%}}
+@media (max-width:640px){.ixhead h1{font-size:36px}.ixhead{padding-top:28px}.band .num b{font-size:30px}.facts div{padding:8px 14px}.facts dd{font-size:20px}}
 footer nav{margin:0 0 8px}
 footer nav a{margin-right:14px}
 footer{max-width:760px;margin:0 auto;padding:24px 16px 48px;border-top:1px solid var(--line);font-size:13px;color:var(--ink3)}
@@ -206,8 +295,12 @@ ${items.map((i) => `<li><a href="#${i.id}">${i.text}</a></li>`).join('\n')}
 // works as plain links without it.
 const TOC_SCRIPT = `<script>(function(){var l=document.querySelectorAll('.toc a');if(!l.length||!('IntersectionObserver' in window))return;var m={};l.forEach(function(a){m[a.getAttribute('href').slice(1)]=a});var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){l.forEach(function(a){a.classList.remove('on')});var a=m[e.target.id];if(a)a.classList.add('on')}})},{rootMargin:'0px 0px -70% 0px'});document.querySelectorAll('main h2[id]').forEach(function(h){o.observe(h)})})()</script>`
 
-function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = 'og.jpg', crumbs = null }) {
+function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = 'og.jpg', crumbs = null, hero = '', aside = '', wide = false }) {
   const url = `${SITE}${p}`
+  const section = p.match(/^\/(guides|filters|tests|errors)/)?.[1]
+  const here = (s) => (section === s || (s === 'filters' && section === 'tests') ? ' aria-current="page"' : '')
+  const side = aside || toc
+  const layoutCls = ['layout', side ? 'has-toc' : '', wide ? 'wide' : ''].filter(Boolean).join(' ')
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -233,20 +326,21 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replaceA
 <body>
 <header class="bar">
   <a class="name" href="/">Ansible101</a>
-  <a href="/guides">Guides</a>
-  <a class="opt" href="/filters">Filters</a>
-  <a class="opt" href="/errors">Errors</a>
+  <a href="/guides"${here('guides')}>Guides</a>
+  <a class="opt" href="/filters"${here('filters')}>Filters</a>
+  <a class="opt" href="/errors"${here('errors')}>Errors</a>
   <a class="open" href="/">Open the app</a>
 </header>
-${SVG_DEFS}
-<div class="layout${toc ? ' has-toc' : ''}">
-${toc}
+${hero ? '' : SVG_DEFS}
+${hero}
+<div class="${layoutCls}">
+${side}
 <main>
 ${crumbs ? `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Ansible101</a> / ${crumbs.map(([t, u], i) => i === crumbs.length - 1 ? esc(t) : `<a href="${u}">${esc(t)}</a>`).join(' / ')}</nav>` : ''}
 ${body}
 </main>
 </div>
-${toc ? TOC_SCRIPT : ''}
+${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}
 <footer>
   <nav aria-label="Sections"><a href="/guides">Guides</a><a href="/filters">Filters and tests</a><a href="/errors">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
   Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
@@ -305,27 +399,12 @@ ${guideBody}
         }))
       }
 
-      write('guides/index.html', guidePage({
-        title: 'Ansible guides | Ansible101',
-        description: 'Short, specific answers to common Ansible questions: variable precedence, passing variables between plays, skipped tasks, the 2.19 upgrade, --limit patterns, delegate_to, default(omit), Jinja2 filters and run order.',
-        path: '/guides',
-        fonts,
-        body: `<h1>Ansible guides</h1>
-<p class="lede">Short answers to the questions that come up when a playbook doesn't do what you expected. Each one links to a worked example you can change.</p>
-<div class="list">
-${GUIDES.map((g) => `<a href="/guides/${g.slug}">${esc(g.title)}</a>\n<p>${esc(g.description)}</p>`).join('\n')}
-</div>
-<h2>Reference</h2>
-<div class="list">
-<a href="/filters">Filters and tests</a>
-<p>One page per filter and test, such as selectattr, combine, regex_replace and version, with examples run in real Ansible.</p>
-<a href="/errors">Common errors</a>
-<p>The exact message, a playbook that causes it, and the fix: undefined variables, 'dict object' has no attribute, YAML syntax errors and more.</p>
-</div>`,
-      }))
+      // List pages: /guides, /filters, /tests, /errors.
+      const indexPages = referenceIndexes({ guides: GUIDES })
+      for (const pg of indexPages) write(pg.file, guidePage({ ...pg, fonts, wide: true }))
 
       // Filter/test and error reference.
-      const refPages = buildReference({ guides: GUIDES, exampleUrl })
+      const refPages = [...buildReference({ guides: GUIDES, exampleUrl }), ...indexPages.filter((pg) => pg.path !== '/guides')]
       for (const pg of refPages) {
         const crumbLd = pg.crumbs ? {
           '@context': 'https://schema.org',
@@ -333,7 +412,7 @@ ${GUIDES.map((g) => `<a href="/guides/${g.slug}">${esc(g.title)}</a>\n<p>${esc(g
           itemListElement: [['Ansible101', '/'], ...pg.crumbs].map(([name, u], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${u}` })),
         } : null
         const article = { '@context': 'https://schema.org', '@type': 'TechArticle', headline: pg.title.replace(/ \| Ansible101$/, ''), description: pg.description, url: `${SITE}${pg.path}`, isPartOf: { '@type': 'WebSite', name: 'Ansible101', url: SITE } }
-        write(pg.file, guidePage({ ...pg, fonts, jsonLd: crumbLd ? [article, crumbLd] : article }))
+        if (!pg.hero) write(pg.file, guidePage({ ...pg, fonts, jsonLd: crumbLd ? [article, crumbLd] : article }))
       }
 
       const urls = [
