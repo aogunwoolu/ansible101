@@ -7,6 +7,252 @@ import { pre, c } from './util.js'
 
 export const EXTRA_GUIDES = [
   {
+    slug: 'ansible-tags',
+    title: 'Ansible tags: --tags, --skip-tags, always, never, and tags on imports and includes',
+    description: 'How Ansible tags work: running part of a playbook with --tags and --skip-tags, the special always and never tags, why tags on import_tasks reach every task but tags on include_tasks don\'t, and how to list what will run.',
+    cta: 'Open this playbook in Ansible101 to see every task in run order with its tags.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  tasks:
+    - name: Install packages
+      ansible.builtin.apt:
+        name: [nginx, git]
+      tags: packages
+
+    - name: Write nginx config
+      ansible.builtin.template:
+        src: nginx.conf.j2
+        dest: /etc/nginx/nginx.conf
+      tags: [config, nginx]
+
+    - name: Check config syntax
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      tags: always
+
+    - name: Dump all variables
+      ansible.builtin.debug:
+        var: hostvars[inventory_hostname]
+      tags: [never, debug]
+`,
+    },
+    body: `
+<p>Tags let you run part of a playbook. Put ${c('tags:')} on tasks, blocks, roles or plays, then choose at run time:</p>
+${pre(`
+ansible-playbook site.yml --tags config            # only tasks tagged config
+ansible-playbook site.yml --tags "config,packages" # either tag
+ansible-playbook site.yml --skip-tags packages     # everything except
+`)}
+
+<h2>See what will run before running it</h2>
+${pre(`
+ansible-playbook site.yml --list-tags
+ansible-playbook site.yml --tags config --list-tasks
+`)}
+<p><code>--list-tasks</code> with your <code>--tags</code> shows exactly which tasks are selected, and is the fastest way to debug a tag that doesn't do what you expect.</p>
+
+<h2>The special tags</h2>
+<table>
+<thead><tr><th>Tag</th><th>Behaviour</th></tr></thead>
+<tbody>
+<tr><td>always</td><td>Runs whatever <code>--tags</code> you pick. Only <code>--skip-tags always</code> stops it.</td></tr>
+<tr><td>never</td><td>Never runs, unless you ask for one of its other tags. <code>tags: [never, debug]</code> runs only with <code>--tags debug</code>.</td></tr>
+<tr><td>tagged / untagged</td><td>As <code>--tags</code> values: every task with any tag, or every task with none.</td></tr>
+<tr><td>all</td><td>The default: every task except those tagged <code>never</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Tags on imports reach every task; tags on includes don't</h2>
+<p>This is the part that catches people out. <code>import_tasks</code>, <code>import_role</code> and <code>roles:</code> are expanded when the playbook loads, so a tag on them is copied to every task inside.</p>
+<p><code>include_tasks</code> and <code>include_role</code> are worked out while the play runs. A tag on them applies only to the include itself: with <code>--tags</code>, the file gets included, and then the tasks inside are skipped unless they carry the tag too. Use <code>apply</code> to pass the tag down:</p>
+${pre(`
+# --tags app runs the include AND every task in app.yml
+- ansible.builtin.include_tasks:
+    file: app.yml
+    apply:
+      tags: app
+  tags: app
+
+# --tags app runs the include, but nothing inside it
+- ansible.builtin.include_tasks: app.yml
+  tags: app
+`)}
+<p>The tag is needed in both places: on the include so it is selected, and under <code>apply</code> so its tasks are. See <a href="/guides/ansible-playbook-execution-order">execution order</a> for more on import versus include.</p>
+
+<h2>Things to watch for</h2>
+<ul>
+<li><strong>Facts are gathered regardless of tags</strong> (the fact-gathering step is tagged <code>always</code>). Skip it with <code>--skip-tags always</code> only if no task needs facts.</li>
+<li><strong>Handlers run if a selected task notifies them,</strong> whatever their own tags.</li>
+<li><strong>Skipping a task skips its <code>register</code>.</strong> A later task that reads the result will fail with an undefined variable. Tag them together, or tag the setup task <code>always</code>.</li>
+<li><strong>Tags on a block or role add to the tags of the tasks inside,</strong> they don't replace them.</li>
+</ul>
+`,
+  },
+
+  {
+    slug: 'ansible-check-mode-diff',
+    title: 'Ansible --check and --diff: dry runs and what they can\'t tell you',
+    description: 'How ansible-playbook --check and --diff work, why command and shell tasks are skipped in check mode, how to force a task to run with check_mode: false, using ansible_check_mode, and the limits of a dry run.',
+    cta: 'Open this playbook in Ansible101 to see the run order, which tasks depend on earlier results, and where check mode would leave a gap.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  tasks:
+    - name: Read the current release
+      ansible.builtin.command: cat /opt/app/RELEASE
+      register: current
+      changed_when: false
+      check_mode: false
+
+    - name: Write the config
+      ansible.builtin.template:
+        src: app.conf.j2
+        dest: /etc/app/app.conf
+      notify: Restart app
+
+    - name: Run migrations
+      ansible.builtin.command: /opt/app/bin/migrate
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart app
+      ansible.builtin.service:
+        name: app
+        state: restarted
+`,
+    },
+    body: `
+<p>${c('--check')} runs the playbook without changing anything: each module reports what it would do. ${c('--diff')} shows the changes to files line by line. Together they are the usual way to review a run before doing it.</p>
+${pre(`
+ansible-playbook site.yml --check --diff
+ansible-playbook site.yml --check --diff --limit web01    # one host first
+`)}
+<p>A file that would change shows as <code>changed</code> with a diff underneath, and is left as it was.</p>
+
+<h2>Why command and shell tasks are skipped</h2>
+<p>Ansible can't know what an arbitrary command would do, so <code>command</code> and <code>shell</code> skip themselves in check mode, with the message <em>Command would have run if not in check mode</em>. Their registered result has <code>skipped: true</code> and an empty <code>stdout</code>, which can make later tasks behave differently than in a real run.</p>
+<p>For a command that only reads, let it run in check mode too:</p>
+${pre(`
+- name: Read the current release
+  ansible.builtin.command: cat /opt/app/RELEASE
+  register: current
+  changed_when: false
+  check_mode: false      # runs even with --check
+`)}
+<p>With <code>creates:</code> or <code>removes:</code>, a command can tell in check mode whether it would run, and reports that instead of skipping.</p>
+
+<h2>Doing something different in check mode</h2>
+<p><code>ansible_check_mode</code> is true during <code>--check</code>. Use it to skip steps that make no sense in a dry run, or that would fail without an earlier step having really happened:</p>
+${pre(`
+- name: Run migrations
+  ansible.builtin.command: /opt/app/bin/migrate
+  when: not ansible_check_mode
+`)}
+<p>The opposite setting, <code>check_mode: true</code> on a task, makes it always run in check mode, even in a real run.</p>
+
+<h2>What a dry run can't tell you</h2>
+<ul>
+<li><strong>Tasks that depend on earlier changes.</strong> If a task installs a package and the next one configures it, the second may fail in check mode because the package isn't really there.</li>
+<li><strong>Anything from skipped commands.</strong> Registered values are empty, so conditions based on them may pick the other branch.</li>
+<li><strong>Modules without check mode support</strong> skip or ignore it; the module documentation lists support for each one.</li>
+<li><strong>Handlers</strong> are reported as they would run, but nothing restarts, so a broken config isn't caught by a restart failing.</li>
+</ul>
+<p>Ansible101 works from the other direction: it reads the playbook without touching any host and shows the run order, which tasks a <code>when:</code> would skip, and where each variable comes from.</p>
+
+<h2>Diff without check</h2>
+<p><code>--diff</code> also works on a real run, showing what changed. Turn it off for a task that handles secrets with <code>diff: false</code>, so passwords in templates don't end up in the log.</p>
+`,
+  },
+
+  {
+    slug: 'ansible-facts',
+    title: 'Ansible facts: gather_facts, ansible_facts and how to use them',
+    description: 'What Ansible facts are, how to see them with the setup module, ansible_facts[\'x\'] versus ansible_x, speeding up with gather_subset and fact caching, using another host\'s facts, and custom facts in facts.d.',
+    cta: 'Open this playbook in Ansible101: the Variables view shows facts with the mock values the app uses, and which tasks read them.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: all
+  gather_facts: true
+  tasks:
+    - name: Install on Debian family
+      ansible.builtin.apt:
+        name: nginx
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Install on Red Hat family
+      ansible.builtin.dnf:
+        name: nginx
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Size the worker count
+      ansible.builtin.debug:
+        msg: "workers: {{ ansible_facts['processor_vcpus'] }}"
+`,
+    },
+    body: `
+<p>Facts are what Ansible finds out about each host before the first task: the OS and version, IP addresses, CPU count, memory, disks and more. The <code>setup</code> module collects them, and <code>gather_facts: true</code> (the default) runs it at the start of each play.</p>
+
+<h2>See what facts a host has</h2>
+${pre(`
+ansible web01 -m ansible.builtin.setup
+ansible web01 -m ansible.builtin.setup -a 'filter=ansible_distribution*'
+`)}
+<p>Or in a play: <code>- ansible.builtin.debug: var=ansible_facts</code>. The commonly used ones:</p>
+<table>
+<thead><tr><th>Fact</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>os_family</td><td>Debian, RedHat, Suse, Darwin</td></tr>
+<tr><td>distribution, distribution_version, distribution_major_version</td><td>Ubuntu, 22.04, 22</td></tr>
+<tr><td>hostname, fqdn</td><td>web01, web01.example.com</td></tr>
+<tr><td>default_ipv4.address</td><td>The address on the default route</td></tr>
+<tr><td>processor_vcpus, memtotal_mb</td><td>4, 7821</td></tr>
+<tr><td>mounts</td><td>A list with mount, size_total, size_available for each filesystem</td></tr>
+<tr><td>env</td><td>The remote user's environment variables</td></tr>
+</tbody>
+</table>
+
+<h2>ansible_facts['x'] or ansible_x?</h2>
+<p>Both work by default. <code>ansible_facts['distribution']</code> is the same value as <code>ansible_distribution</code>; the second form exists because of the <code>inject_facts_as_vars</code> setting, which is on by default. Prefer <code>ansible_facts</code>: it can't be confused with a variable of the same name, and it keeps working if that setting is turned off.</p>
+
+<h2>When facts aren't there</h2>
+<ul>
+<li><strong><code>gather_facts: false</code></strong> means no facts for that play, unless an earlier play already gathered them for the same host: facts stay with the host for the rest of the run.</li>
+<li><strong>A fact that doesn't apply</strong> to the host, like <code>default_ipv4</code> on a machine without a default route, is simply missing. Guard with <code>| default(...)</code>; see <a href="/errors/dict-object-has-no-attribute">'dict object' has no attribute</a>.</li>
+<li><strong>Another host's facts</strong> are only there if that host was in a play that gathered them. Read them through <code>hostvars['db01']['ansible_facts']</code>.</li>
+</ul>
+
+<h2>Making it faster</h2>
+<p>Gathering can take seconds per host. Three ways to cut it:</p>
+${pre(`
+# Only the basic set: no hardware, mounts or network details
+- hosts: all
+  gather_subset: [min]
+
+# Or turn it off and gather only where needed
+- hosts: all
+  gather_facts: false
+  tasks:
+    - ansible.builtin.setup:
+        gather_subset: [network]
+`)}
+<p>Fact caching keeps facts between runs, so later runs can skip gathering:</p>
+${pre(`
+# ansible.cfg
+[defaults]
+gathering = smart
+fact_caching = jsonfile
+fact_caching_connection = ~/.ansible/facts
+fact_caching_timeout = 86400
+`)}
+
+<h2>Your own facts</h2>
+<p>Files on a host in <code>/etc/ansible/facts.d/</code> ending in <code>.fact</code> appear under <code>ansible_local</code>. A file can be JSON or INI, or an executable that prints JSON. <code>/etc/ansible/facts.d/app.fact</code> becomes <code>ansible_local.app</code>.</p>
+<p>For a value worked out during a run, <code>set_fact</code> is simpler. With <code>cacheable: true</code> it is stored in the fact cache too.</p>
+`,
+  },
+
+  {
     slug: 'ansible-handlers',
     title: 'Ansible handlers: notify, flush_handlers, and why a handler didn\'t run',
     description: 'When Ansible handlers run, in what order, and the usual reasons one doesn\'t: the task didn\'t change, a later task failed, the name doesn\'t match, or the play ended first. With flush_handlers, listen and --force-handlers.',
