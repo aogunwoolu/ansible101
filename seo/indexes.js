@@ -59,13 +59,13 @@ const ERROR_GROUPS = [
 
 const GUIDE_TOPICS = [
   { id: 'variables', glyph: '=', name: 'Variables',
-    slugs: ['ansible-variable-precedence', 'ansible-pass-variables-between-plays', 'ansible-facts', 'ansible-default-omit'] },
+    slugs: ['ansible-variable-precedence', 'ansible-pass-variables-between-plays', 'ansible-magic-variables', 'ansible-facts', 'ansible-default-omit', 'ansible-vault'] },
   { id: 'flow', glyph: '>', name: 'Run order, conditions and hosts',
-    slugs: ['ansible-playbook-execution-order', 'ansible-when-task-skipped', 'ansible-handlers', 'ansible-tags', 'ansible-check-mode-diff', 'ansible-delegate-to', 'ansible-limit-host-patterns'] },
+    slugs: ['ansible-playbook-execution-order', 'ansible-when-task-skipped', 'ansible-handlers', 'ansible-tags', 'ansible-check-mode-diff', 'ansible-delegate-to', 'ansible-rolling-updates-serial', 'ansible-limit-host-patterns'] },
   { id: 'tasks', glyph: '>_', name: 'Loops, results and errors',
     slugs: ['ansible-loops', 'ansible-register-variables', 'ansible-error-handling'] },
   { id: 'jinja', glyph: '|', name: 'Jinja2 and templating',
-    slugs: ['ansible-jinja2-filters'] },
+    slugs: ['ansible-jinja2-filters', 'ansible-template-module-jinja2'] },
   { id: 'upgrading', glyph: '^', name: 'Upgrading',
     slugs: ['ansible-core-2-19-upgrade'] },
 ]

@@ -7,6 +7,358 @@ import { pre, c } from './util.js'
 
 export const EXTRA_GUIDES = [
   {
+    slug: 'ansible-magic-variables',
+    title: 'Ansible magic variables: inventory_hostname, hostvars, groups and friends',
+    description: 'The variables Ansible sets for you: inventory_hostname vs ansible_hostname vs ansible_host, hostvars, groups, group_names, ansible_play_hosts and ansible_play_batch, playbook_dir, role_path and ansible_version, with what each holds.',
+    cta: 'Open this playbook in Ansible101 to see which tasks read hostvars and groups, and the values for each host.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  tasks:
+    - name: Write the upstream list
+      ansible.builtin.copy:
+        dest: /etc/nginx/conf.d/upstream.conf
+        content: |
+          upstream app {
+          {% for h in groups['app'] %}
+            server {{ hostvars[h]['ansible_host'] }}:8080;
+          {% endfor %}
+          }
+
+    - name: Say which host this is
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} is in {{ group_names }}"
+`,
+    },
+    body: `
+<p>Ansible sets some variables itself. You can read them anywhere, and you shouldn't set them. The ones people mix up most are the three host names.</p>
+
+<h2>Three names for a host</h2>
+<table>
+<thead><tr><th>Variable</th><th>Holds</th><th>Comes from</th></tr></thead>
+<tbody>
+<tr><td>inventory_hostname</td><td>The name in your inventory, like <code>web01</code></td><td>The inventory. Always set.</td></tr>
+<tr><td>ansible_host</td><td>The address Ansible connects to, like <code>10.0.0.11</code></td><td>The inventory. Falls back to the inventory name if not set.</td></tr>
+<tr><td>ansible_hostname</td><td>The hostname the machine reports about itself</td><td>Facts. Only there if facts were gathered.</td></tr>
+</tbody>
+</table>
+<p><code>inventory_hostname</code> is the one to use as a key: in <code>hostvars</code>, in <code>when:</code>, in <code>delegate_to</code>. <code>ansible_hostname</code> can be anything the machine was named and is missing with <code>gather_facts: false</code>. <code>inventory_hostname_short</code> is the inventory name up to the first dot.</p>
+
+<h2>Other hosts: hostvars and groups</h2>
+<table>
+<thead><tr><th>Variable</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td>hostvars</td><td>Every host's variables, by inventory name: <code>hostvars['db01']['ansible_host']</code></td></tr>
+<tr><td>groups</td><td>Every group and its hosts: <code>groups['web']</code> is a list of names. <code>groups['all']</code> is every host.</td></tr>
+<tr><td>group_names</td><td>The groups the current host is in, like <code>['web', 'production']</code>.</td></tr>
+</tbody>
+</table>
+${pre(`
+# Every web server's address, from any host
+"{{ groups['web'] | map('extract', hostvars, 'ansible_host') | list }}"
+
+# Run a task only on hosts in a group
+when: "'db' in group_names"
+`)}
+<p>Inventory variables are always in <code>hostvars</code>. Facts and <code>set_fact</code> values for another host are only there once that host has gathered or set them in this run. See <a href="/filters/extract">extract</a> and <a href="/guides/ansible-pass-variables-between-plays">passing variables between plays</a>.</p>
+
+<h2>The current play</h2>
+<table>
+<thead><tr><th>Variable</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td>ansible_play_hosts</td><td>Hosts in this play that haven't failed or become unreachable.</td></tr>
+<tr><td>ansible_play_hosts_all</td><td>Every host the play started with.</td></tr>
+<tr><td>ansible_play_batch</td><td>Hosts in the current batch. With <code>serial</code>, a subset; see <a href="/guides/ansible-rolling-updates-serial">rolling updates</a>.</td></tr>
+<tr><td>ansible_check_mode</td><td>True with <code>--check</code>. See <a href="/guides/ansible-check-mode-diff">check mode</a>.</td></tr>
+</tbody>
+</table>
+
+<h2>Paths and versions</h2>
+<table>
+<thead><tr><th>Variable</th><th>Holds</th></tr></thead>
+<tbody>
+<tr><td>playbook_dir</td><td>The directory of the playbook being run.</td></tr>
+<tr><td>inventory_dir, inventory_file</td><td>Where this host's inventory came from.</td></tr>
+<tr><td>role_path</td><td>Inside a role: the role's directory.</td></tr>
+<tr><td>ansible_version</td><td>The Ansible version: <code>ansible_version.full</code> is like <code>2.17.7</code>.</td></tr>
+<tr><td>ansible_facts</td><td>The gathered facts. See <a href="/guides/ansible-facts">facts</a>.</td></tr>
+</tbody>
+</table>
+<p>Setting a variable with one of these names doesn't change what Ansible does, and makes playbooks confusing. Ansible warns about some names: see <a href="/errors/found-variable-using-reserved-name">reserved variable names</a>.</p>
+`,
+  },
+
+  {
+    slug: 'ansible-rolling-updates-serial',
+    title: 'Ansible rolling updates: serial, max_fail_percentage, throttle and run_once',
+    description: 'How to update a few hosts at a time in Ansible: serial with numbers, percentages and lists, stopping with max_fail_percentage, why run_once runs once per batch, throttle, order, and taking hosts out of a load balancer.',
+    cta: 'Open this playbook in Ansible101 to see the tasks each batch runs, in order, including the delegated load balancer steps.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  serial: [1, "25%", "100%"]
+  max_fail_percentage: 0
+  tasks:
+    - name: Take the host out of the load balancer
+      ansible.builtin.command: /usr/local/bin/lb-disable {{ inventory_hostname }}
+      delegate_to: lb01
+
+    - name: Deploy the new release
+      ansible.builtin.copy:
+        src: app-{{ release }}.tar.gz
+        dest: /opt/app/
+
+    - name: Restart the app
+      ansible.builtin.service:
+        name: app
+        state: restarted
+
+    - name: Wait until it answers
+      ansible.builtin.uri:
+        url: http://{{ ansible_host }}:8080/health
+      register: health
+      until: health.status == 200
+      retries: 20
+      delay: 3
+
+    - name: Put it back
+      ansible.builtin.command: /usr/local/bin/lb-enable {{ inventory_hostname }}
+      delegate_to: lb01
+`,
+    },
+    body: `
+<p>By default a play runs each task on every host before moving to the next task. For a deploy, that means every server restarts at once. <code>serial</code> splits the hosts into batches and runs the <strong>whole play</strong> on one batch before starting the next.</p>
+
+<h2>serial</h2>
+${pre(`
+serial: 2               # two hosts at a time
+serial: "25%"           # a quarter of the hosts at a time
+serial: [1, 2, "50%"]   # one host, then two, then half of all hosts per batch until done
+`)}
+<p>A list is the usual choice for production: a single canary host first, then growing batches. The last value repeats until every host is done. With five hosts, <code>[1, 2, "50%"]</code> runs batches of 1, 2 and 2.</p>
+<p>Each batch shows as its own <code>PLAY</code> header in the output, and facts are gathered per batch.</p>
+
+<h2>Stopping a bad rollout</h2>
+<p>Without more settings, a failed host drops out and the next batches carry on. Two settings stop the rollout instead:</p>
+<ul>
+<li><strong><code>max_fail_percentage: 0</code></strong> stops the play as soon as any host in a batch fails. A higher number allows that share of a batch to fail. The check is "more than", so 25 allows exactly a quarter.</li>
+<li><strong><code>any_errors_fatal: true</code></strong> stops everything on the first failure, in any batch.</li>
+</ul>
+<p>Put a health check at the end of the play, so a broken release fails on the first batch and the rest are never touched.</p>
+
+<h2>run_once runs once per batch</h2>
+<p><code>run_once: true</code> runs a task on the first host of the <em>batch</em>, not of the play. With <code>serial</code>, a database migration marked <code>run_once</code> runs once in every batch. Move one-off steps to their own play before the rolling one:</p>
+${pre(`
+- hosts: web[0]
+  tasks:
+    - name: Migrate the database
+      ansible.builtin.command: /opt/app/bin/migrate
+
+- hosts: web
+  serial: 2
+  tasks:
+    # ... rolling restart
+`)}
+
+<h2>Related settings</h2>
+<table>
+<thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>throttle: 1</td><td>On a task or block: at most this many hosts run it at the same time. The play still moves through all hosts together.</td></tr>
+<tr><td>forks</td><td>How many hosts Ansible works on in parallel overall (default 5). <code>serial</code> larger than <code>forks</code> still only runs <code>forks</code> at once.</td></tr>
+<tr><td>order</td><td>Host order within the play: <code>inventory</code> (default), <code>sorted</code>, <code>reverse_sorted</code>, <code>reverse_inventory</code>, <code>shuffle</code>.</td></tr>
+<tr><td>ansible_play_batch</td><td>The hosts in the current batch, for templates and messages.</td></tr>
+</tbody>
+</table>
+
+<h2>The load balancer steps</h2>
+<p>Taking a host out of the pool and back runs on the load balancer, not the web server, so those tasks use <code>delegate_to</code>. They still run once per web host, with that web host's variables. See <a href="/guides/ansible-delegate-to">delegate_to</a> for what changes and what doesn't.</p>
+`,
+  },
+
+  {
+    slug: 'ansible-template-module-jinja2',
+    title: 'Ansible templates: the template module, whitespace, loops and ansible_managed',
+    description: 'How to write Jinja2 templates for the Ansible template module: where the .j2 files go, if and for blocks, the trim_blocks and lstrip_blocks whitespace rules that leave stray spaces, ansible_managed, and validating a config before it\'s installed.',
+    cta: 'Try the expressions from your templates in Ansible101\'s Jinja2 tester, with your own variables, before running anything.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  vars:
+    app_port: 8080
+    backends: [10.0.0.11, 10.0.0.12]
+  tasks:
+    - name: Write the nginx site
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: /etc/nginx/conf.d/site.conf
+        mode: '0644'
+        validate: nginx -t -c %s
+      notify: Reload nginx
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+`,
+    },
+    body: `
+<p>The <code>template</code> module renders a Jinja2 file on the machine running Ansible, with the host's variables, and copies the result to the host. It's how most config files are written.</p>
+${pre(`
+- name: Write the nginx site
+  ansible.builtin.template:
+    src: site.conf.j2           # looked up in templates/
+    dest: /etc/nginx/conf.d/site.conf
+    owner: root
+    mode: '0644'
+`)}
+<p>Ansible looks for <code>src</code> in a <code>templates/</code> directory next to the playbook, or in the role's <code>templates/</code> inside a role. If it isn't found, you get <a href="/errors/could-not-find-or-access">Could not find or access</a> with the list of paths it tried.</p>
+
+<h2>What goes in a template</h2>
+${pre(`
+# {{ ansible_managed }}
+upstream app {
+{% for b in backends %}
+    server {{ b }}:{{ app_port }};
+{% endfor %}
+}
+server {
+    listen 80;
+{% if enable_tls | default(false) %}
+    listen 443 ssl;
+{% endif %}
+}
+`)}
+<ul>
+<li><code>{{ }}</code> prints a value. Filters work as in playbooks: <code>{{ name | upper }}</code>.</li>
+<li><code>{% %}</code> is a statement: <code>if</code>, <code>for</code>, <code>set</code>. Every block needs its end tag, or you get <a href="/errors/unexpected-end-of-template">Unexpected end of template</a>.</li>
+<li><code>{# #}</code> is a comment that doesn't appear in the output.</li>
+</ul>
+
+<h2>Whitespace: where stray spaces and blank lines come from</h2>
+<p>The template module turns on <code>trim_blocks</code> by default: the newline after a <code>{% %}</code> tag is removed, so a line holding only a tag doesn't leave a blank line. But the spaces <em>before</em> the tag stay. An indented tag leaves its indentation glued to the start of the next line:</p>
+${pre(`
+# Template                     # Output with the defaults
+  {% if true %}
+indented-if                    →   indented-if
+  {% endif %}
+end                            →   end
+`)}
+<p>Three ways to fix it:</p>
+${pre(`
+# 1. Strip leading space before tags too, for the whole file
+- ansible.builtin.template:
+    src: site.conf.j2
+    dest: /etc/nginx/conf.d/site.conf
+    lstrip_blocks: true
+
+# 2. Or as the first line of the template
+#jinja2: lstrip_blocks: True
+
+# 3. Or per tag: a dash removes whitespace on that side
+  {%- if true %}
+`)}
+<p>With <code>trim_blocks: false</code> every tag line also leaves an empty line behind. If a generated file has odd blank lines or indentation, these settings are the first thing to check.</p>
+
+<h2>ansible_managed</h2>
+<p><code>{{ ansible_managed }}</code> prints a marker string, <em>Ansible managed</em> by default, so people know not to edit the file by hand. Put it in a comment with the file's own comment syntax. You can change the text with <code>ansible_managed</code> in the <code>[defaults]</code> section of <code>ansible.cfg</code>.</p>
+
+<h2>Check the result before it's installed</h2>
+<p><code>validate</code> runs a command against the rendered file before it replaces the real one; <code>%s</code> is the temporary file's path. If the command fails, the old file stays:</p>
+${pre(`
+validate: nginx -t -c %s
+validate: visudo -cf %s
+validate: /usr/sbin/sshd -t -f %s
+`)}
+<p>Run with <code>--check --diff</code> to see the change without writing it. See <a href="/guides/ansible-check-mode-diff">check mode and diff</a>.</p>
+
+<h2>Try expressions first</h2>
+<p>A wrong filter in a template only shows up when the task runs. Paste the expression into Ansible101's <a href="/jinja">Jinja2 tester</a> with your variables to see the value after each step. The <a href="/filters">filters reference</a> has examples run in real Ansible.</p>
+`,
+  },
+
+  {
+    slug: 'ansible-vault',
+    title: 'Ansible Vault: encrypting secrets, encrypt_string, vault IDs and passwords',
+    description: 'How to use Ansible Vault: encrypt a whole file or a single value with encrypt_string, view and edit encrypted files, pass the password at run time or from a file, use several passwords with vault IDs, and keep variable names searchable.',
+    cta: 'Open a playbook in Ansible101 to see where each variable, including encrypted ones, is set.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: db
+  vars_files:
+    - vars/db.yml
+    - vars/db_vault.yml
+  tasks:
+    - name: Create the app database user
+      ansible.builtin.debug:
+        msg: "user {{ db_user }} with password from vault"
+`,
+    },
+    body: `
+<p>Ansible Vault encrypts files or single values with a password, so secrets can live in the same repository as the playbooks. Ansible decrypts them in memory when it needs them, given the password.</p>
+
+<h2>Encrypting</h2>
+${pre(`
+# A whole file
+ansible-vault create group_vars/prod/vault.yml
+ansible-vault encrypt group_vars/prod/vault.yml
+
+# One value, to paste into a normal YAML file
+ansible-vault encrypt_string 'hunter2' --name 'db_password'
+`)}
+<p><code>encrypt_string</code> prints a block you paste in place of the value:</p>
+${pre(`
+db_password: !vault |
+          $ANSIBLE_VAULT;1.1;AES256
+          6539313437303430336363623536...
+`)}
+
+<h2>Reading and changing</h2>
+${pre(`
+ansible-vault view group_vars/prod/vault.yml
+ansible-vault edit group_vars/prod/vault.yml
+ansible-vault decrypt group_vars/prod/vault.yml      # back to plain text on disk
+ansible-vault rekey group_vars/prod/vault.yml        # change the password
+`)}
+<p>For a single encrypted value, there's no <code>view</code>; print it with <code>ansible localhost -m debug -a var=db_password -e @file.yml --ask-vault-pass</code>.</p>
+
+<h2>Giving Ansible the password</h2>
+${pre(`
+ansible-playbook site.yml --ask-vault-pass
+ansible-playbook site.yml --vault-password-file ~/.vault_pass
+export ANSIBLE_VAULT_PASSWORD_FILE=~/.vault_pass
+`)}
+<p>A password file must not be committed. It can also be an executable script that prints the password, which is how you read it from a password manager or a CI secret store. Without a password, a run fails at the first task that needs a secret with <a href="/errors/vault-no-secrets">no vault secrets found</a>; with the wrong one, <a href="/errors/vault-decryption-failed">Decryption failed</a>.</p>
+
+<h2>Several passwords: vault IDs</h2>
+<p>Use a different password per environment by labelling them:</p>
+${pre(`
+ansible-vault encrypt_string --vault-id prod@prompt 's3cret' --name db_password
+ansible-playbook site.yml --vault-id dev@~/.vault_dev --vault-id prod@prompt
+`)}
+<p>The label is written into the encrypted data's header, and Ansible tries the matching password first.</p>
+
+<h2>Keep variable names findable</h2>
+<p>An encrypted file hides its variable names too, so <code>grep db_password</code> finds nothing. A common layout keeps a plain file that refers to the encrypted one:</p>
+${pre(`
+# group_vars/prod/vars.yml   (plain)
+db_password: "{{ vault_db_password }}"
+
+# group_vars/prod/vault.yml  (encrypted)
+vault_db_password: hunter2
+`)}
+<p>Anyone reading the plain file can see that the value comes from Vault, and where to look.</p>
+
+<h2>Things to watch</h2>
+<ul>
+<li><strong>Output isn't hidden.</strong> A decrypted value printed by <code>debug</code>, or shown in <code>--diff</code>, is in the log. Use <code>no_log: true</code> on tasks that handle secrets.</li>
+<li><strong>Vault protects files at rest,</strong> not the machines Ansible writes the secrets to.</li>
+<li><strong>Re-encrypting a file changes all of it</strong>, so diffs of encrypted files aren't useful in code review. The plain/vault split above keeps most changes reviewable.</li>
+</ul>
+`,
+  },
+  {
     slug: 'ansible-tags',
     title: 'Ansible tags: --tags, --skip-tags, always, never, and tags on imports and includes',
     description: 'How Ansible tags work: running part of a playbook with --tags and --skip-tags, the special always and never tags, why tags on import_tasks reach every task but tags on include_tasks don\'t, and how to list what will run.',
