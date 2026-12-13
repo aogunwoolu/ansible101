@@ -242,7 +242,8 @@ a.row:hover .nm,a.row:hover .ttl{color:var(--signalink);text-decoration:underlin
 .chip{display:inline-block;margin:0 0 7px;font-size:12px;font-weight:700;line-height:18px;padding:0 7px;border:2px solid;border-radius:2px}
 .chip.pre{color:var(--ink2);border-color:var(--line2)}
 .chip.run{color:#fff;background:var(--failed);border-color:var(--failed)}
-.chip.warn{color:var(--ink2);border-color:var(--line2);border-style:dashed}
+.chip.warn,.chip.warnrun{color:var(--ink2);border-color:var(--line2);border-style:dashed}
+.chip.unreach{color:#fff;background:var(--ink2);border-color:var(--ink2)}
 .term b.warn{color:#FFB074}
 .term{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;background:var(--sign);color:#D6D6D0;border-radius:2px;padding:9px 11px;font:12px/1.55 'JetBrains Mono',monospace;overflow-wrap:anywhere;font-variant-ligatures:none}
 .term b{color:#FF8A80;font-weight:400}

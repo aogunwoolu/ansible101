@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
 import { FILTERS } from './filters.js'
 import { ERRORS } from './errors.js'
-import { esc, pre, exampleKey } from './util.js'
+import { esc, pre, exampleKey, collapseRepeats } from './util.js'
 import { REFERENCE_FILTERS, REFERENCE_TESTS } from '../src/lib/referenceNames.js'
 import { buildIndexes } from './indexes.js'
 
@@ -110,7 +110,7 @@ ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
   for (const e of ERRORS) {
     const out = errorResults.results[e.slug]
     if (!out) throw new Error(`seo: no recorded output for error ${e.slug}. Run npm run verify:errors`)
-    const shown = out.split('\n').filter((l) => !/^PLAY RECAP|^localhost\s+:/.test(l)).join('\n').trim()
+    const shown = collapseRepeats(out.split('\n').filter((l) => !/^PLAY RECAP|^[\w.-]+\s+: ok=/.test(l)).join('\n').trim())
     // A fatal line carries the message as JSON with \n escapes; print it readably too.
     let decoded = ''
     const fatal = shown.match(/FAILED! => (\{.*\})$/m)

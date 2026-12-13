@@ -42,15 +42,19 @@ const FILTER_GROUPS = [
 
 const ERROR_GROUPS = [
   { id: 'variables', glyph: '{{', name: 'Variables and templates', note: 'A value is missing, has the wrong shape or a template can\'t be read.',
-    slugs: ['undefined-variable', 'dict-object-has-no-attribute', 'list-object-has-no-attribute', 'missing-quotes-around-template', 'template-error-expected-token', 'unexpected-templating-type-error', 'conditional-check-failed', 'loop-requires-a-list'] },
+    slugs: ['undefined-variable', 'dict-object-has-no-attribute', 'list-object-has-no-attribute', 'none-has-no-attribute', 'item-is-undefined', 'recursive-loop-detected', 'missing-quotes-around-template', 'template-error-expected-token', 'unexpected-templating-type-error', 'conditional-check-failed', 'loop-requires-a-list'] },
   { id: 'yaml', glyph: ':', name: 'YAML syntax', note: 'The file isn\'t valid YAML, so Ansible stops before anything runs.',
-    slugs: ['mapping-values-not-allowed', 'did-not-find-expected-key', 'did-not-find-expected-indicator'] },
-  { id: 'tasks', glyph: '>_', name: 'Tasks and modules', note: 'A task is written wrongly, uses a module Ansible can\'t find, or its command fails.',
-    slugs: ['conflicting-action-statements', 'couldnt-resolve-module-action', 'not-a-valid-attribute-for-a-play', 'unsupported-parameters', 'missing-required-arguments', 'non-zero-return-code'] },
-  { id: 'inventory', glyph: '@', name: 'Inventory and hosts', note: 'Ansible can\'t read the inventory or no host matches.',
-    slugs: ['could-not-match-supplied-host-pattern', 'unable-to-parse-inventory'] },
-  { id: 'files', glyph: '/', name: 'Files and roles', note: 'A file, template or role isn\'t where Ansible looks for it.',
-    slugs: ['could-not-find-or-access', 'role-not-found'] },
+    slugs: ['mapping-values-not-allowed', 'did-not-find-expected-key', 'did-not-find-expected-indicator', 'found-tab-character'] },
+  { id: 'tasks', glyph: '>_', name: 'Plays, tasks and modules', note: 'A play or task is written wrongly, uses a module Ansible can\'t find, or its command fails.',
+    slugs: ['hosts-field-required', 'not-a-valid-attribute-for-a-play', 'vars-must-be-a-dictionary', 'no-module-action-detected', 'conflicting-action-statements', 'couldnt-resolve-module-action', 'unsupported-parameters', 'missing-required-arguments', 'invalid-variable-name-in-register', 'non-zero-return-code', 'assertion-failed'] },
+  { id: 'connection', glyph: '<>', name: 'Connections and SSH', note: 'Ansible can\'t reach or log in to a host.',
+    slugs: ['host-unreachable', 'sshpass-required'] },
+  { id: 'inventory', glyph: '@', name: 'Inventory and hosts', note: 'Ansible can\'t read the inventory, a group name is a problem, or no host matches.',
+    slugs: ['could-not-match-supplied-host-pattern', 'unable-to-parse-inventory', 'invalid-characters-in-group-names'] },
+  { id: 'vault', glyph: '**', name: 'Vault', note: 'Encrypted variables and files that can\'t be decrypted.',
+    slugs: ['vault-no-secrets', 'vault-decryption-failed'] },
+  { id: 'files', glyph: '/', name: 'Files and roles', note: 'A playbook, file, directory or role isn\'t where Ansible looks for it.',
+    slugs: ['playbook-could-not-be-found', 'could-not-find-or-access', 'destination-directory-does-not-exist', 'role-not-found'] },
 ]
 
 const GUIDE_TOPICS = [
@@ -211,12 +215,16 @@ function testsPage({ refPath, filterResults }) {
 /** The line a person would recognise from their terminal, and when it happens. */
 function errorGist(out) {
   const lines = out.split('\n')
-  const fatal = out.match(/^fatal: \[[^\]]+\]: FAILED! => (\{.*\})$/m)
+  // The result is JSON on one line, or pretty-printed over several.
+  const fatal = out.match(/^fatal: \[([^\]]+)\]: (FAILED|UNREACHABLE)! => (\{.*\}|\{\n[\s\S]*?\n\})$/m)
   if (fatal) {
     let msg = ''
-    try { msg = JSON.parse(fatal[1]).msg } catch { /* keep raw */ }
-    if (typeof msg !== 'string' || !msg) msg = fatal[1]
-    return { stage: 'run', prefix: 'fatal: [localhost]: FAILED!', text: msg.split('\n')[0] }
+    try { msg = JSON.parse(fatal[3]).msg } catch { /* keep raw */ }
+    if (typeof msg !== 'string' || !msg) msg = fatal[3]
+    // Nested template errors wrap the real message many times; show the innermost.
+    const inner = msg.lastIndexOf('original message: ')
+    if (inner >= 0) msg = msg.slice(inner + 'original message: '.length)
+    return { stage: fatal[2] === 'UNREACHABLE' ? 'unreach' : 'run', prefix: `fatal: [${fatal[1]}]: ${fatal[2]}!`, text: msg.split('\n')[0] }
   }
   const at = lines.findIndex((l) => /^(ERROR!|\[ERROR\])/.test(l))
   if (at >= 0) {
@@ -233,12 +241,16 @@ function errorGist(out) {
   if (w >= 0) {
     const parts = [lines[w].slice('[WARNING]:'.length).trim()]
     for (let i = w + 1; i < lines.length && lines[i].trim() && !lines[i].startsWith('['); i += 1) parts.push(lines[i].trim())
-    return { stage: 'warn', prefix: '[WARNING]:', text: parts.join(' ') }
+    const stage = out.includes('skipping: no hosts matched') ? 'warn' : 'warnrun'
+    return { stage, prefix: '[WARNING]:', text: parts.join(' ') }
   }
   return { stage: 'pre', prefix: '', text: lines.find((l) => l.trim()) ?? '' }
 }
 
-const STAGE_LABEL = { pre: 'Stops before any task runs', run: 'Fails a task', warn: 'Warning, then nothing runs' }
+const STAGE_LABEL = {
+  pre: 'Stops before any task runs', run: 'Fails a task', unreach: 'Host unreachable',
+  warn: 'Warning, then nothing runs', warnrun: 'Warning, the play still runs',
+}
 
 function errorsPage({ errorResults }) {
   checkGroups('error', ERROR_GROUPS, 'slugs', ERRORS.map((e) => e.slug))
@@ -254,7 +266,7 @@ function errorsPage({ errorResults }) {
 <span class="body"><span class="chip ${g.stage}">${STAGE_LABEL[g.stage]}</span>
 <span class="ttl">${esc(e.title)}</span>
 <span class="sm">${esc(e.summary)}</span></span>
-<span class="term" aria-label="What Ansible prints">${g.prefix ? `<b${g.stage === 'warn' ? ' class="warn"' : ''}>${esc(g.prefix)}</b> ` : ''}${esc(clip(g.text, 180))}</span>
+<span class="term" aria-label="What Ansible prints">${g.prefix ? `<b${g.stage.startsWith('warn') ? ' class="warn"' : ''}>${esc(g.prefix)}</b> ` : ''}${esc(clip(g.text, 180))}</span>
 </a>`
   }
   const sections = ERROR_GROUPS.map((g) => group(g, g.slugs.length, g.slugs.map((s) => row(bySlug.get(s))).join('\n'))).join('\n')

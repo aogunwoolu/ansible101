@@ -44,7 +44,7 @@ for (const err of ERRORS) {
   const args = (err.args ?? ['-i', 'inventory.ini', 'site.yml']).map(shq).join(' ')
   // Run from a copy under /tmp so paths in messages are short and stable.
   const work = `/tmp/a101-errors/project`
-  const raw = sh(`rm -rf /tmp/a101-errors && mkdir -p ${work} && cp -r ${shq(unixDir)}/. ${work} && cd ${work} && ANSIBLE_NOCOLOR=1 ANSIBLE_FORCE_COLOR=0 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_DEPRECATION_WARNINGS=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook ${args} 2>&1`)
+  const raw = sh(`rm -rf /tmp/a101-errors && mkdir -p ${work} && cp -r ${shq(unixDir)}/. ${work} && find ${work} -type f -exec chmod 644 {} + && cd ${work} && ANSIBLE_NOCOLOR=1 ANSIBLE_FORCE_COLOR=0 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_DEPRECATION_WARNINGS=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook ${args} 2>&1`)
   const output = raw
     .replaceAll(work, '/home/user/project')
     .replace(/\/home\/[a-z0-9_-]+\/\.ansible/g, '/home/user/.ansible')

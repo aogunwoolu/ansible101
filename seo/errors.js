@@ -17,10 +17,11 @@
  *   related  other error slugs and guide/filter links
  */
 import { pre } from './util.js'
+import { MORE_ERRORS } from './errors-more.js'
 
 const INV = 'localhost ansible_connection=local\n'
 
-export const ERRORS = [
+const BASE_ERRORS = [
   {
     slug: 'undefined-variable',
     title: "The task includes an option with an undefined variable",
@@ -780,3 +781,5 @@ when: (result.stdout | default('')) is search('ready')
     related: ['couldnt-resolve-module-action', '/guides/ansible-playbook-execution-order'],
   },
 ]
+
+export const ERRORS = [...BASE_ERRORS, ...MORE_ERRORS]
