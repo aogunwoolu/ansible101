@@ -13,6 +13,7 @@ import {
   shot, precedenceLadder, limitPipeline, importVsInclude, jinjaPipeline, runOrder,
 } from './diagrams.js'
 import { MORE_GUIDES } from './guides-more.js'
+import { EXTRA_GUIDES } from './guides-extra.js'
 
 export { esc }
 
@@ -416,5 +417,5 @@ const ORDER = [
   'ansible-jinja2-filters',
   'ansible-playbook-execution-order',
 ]
-export const GUIDES = [...BASE_GUIDES, ...MORE_GUIDES]
+export const GUIDES = [...BASE_GUIDES, ...MORE_GUIDES, ...EXTRA_GUIDES]
   .sort((a, b) => ORDER.indexOf(a.slug) - ORDER.indexOf(b.slug))

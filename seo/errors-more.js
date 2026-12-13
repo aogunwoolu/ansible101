@@ -611,6 +611,57 @@ head -1 secrets.yml     # $ANSIBLE_VAULT;1.2;AES256;prod  shows the vault ID, if
     related: ['vault-no-secrets'],
   },
   {
+    slug: 'handler-not-found',
+    title: "The requested handler was not found in either the main handlers list nor in the listening handlers list",
+    summary: "Why Ansible says the requested handler was not found: notify must match a handler's name or listen topic exactly, including case. How to find the mismatch.",
+    expect: "The requested handler 'Restart nginx' was not found",
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Write the config
+      ansible.builtin.command: echo changed
+      notify: Restart nginx
+  handlers:
+    - name: restart nginx
+      ansible.builtin.debug:
+        msg: restarting
+`,
+    },
+    body: `
+<p>A task notified a handler by a name that no handler has. Here the task says <code>Restart nginx</code> and the handler is called <code>restart nginx</code>: the match is exact, so case counts. Ansible only checks when the notification happens, so the error appears on the first run where that task reports a change, which can be long after the typo was made.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>Case or spelling.</strong> Compare the two strings character by character, including trailing spaces.</li>
+<li><strong>A variable in the handler's name.</strong> Handler names are worked out before the tasks run, so they can't depend on facts or <code>set_fact</code> values. Keep handler names plain.</li>
+<li><strong>The handler lives in a role that isn't part of this play,</strong> or in a file that isn't imported.</li>
+<li><strong>It was renamed</strong> and some <code>notify:</code> lines weren't updated.</li>
+</ul>
+
+<h2>Fix</h2>
+<p>Make the names identical, or give the handler a <code>listen</code> topic and notify that. Topics let several handlers react to one notification, and let you rename handlers without touching every task:</p>
+${pre(`
+handlers:
+  - name: Restart nginx
+    ansible.builtin.service:
+      name: nginx
+      state: restarted
+    listen: nginx config changed
+
+tasks:
+  - name: Write the config
+    ansible.builtin.template:
+      src: nginx.conf.j2
+      dest: /etc/nginx/nginx.conf
+    notify: nginx config changed
+`)}
+<p>See <a href="/guides/ansible-handlers">the handlers guide</a> for when handlers run and the other reasons one doesn't.</p>
+`,
+    related: ['couldnt-resolve-module-action', '/tests/changed'],
+  },
+  {
     slug: 'invalid-characters-in-group-names',
     title: 'Invalid characters were found in group names but not replaced',
     summary: "What Ansible's warning Invalid characters were found in group names but not replaced means, why hyphens in group names cause trouble in templates, and how to fix it.",

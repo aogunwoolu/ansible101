@@ -1,0 +1,477 @@
+/**
+ * Guides on the everyday mechanics people search for: handlers, loops,
+ * error handling and registered results. Behaviour described here was
+ * checked by running the examples in ansible-core 2.17.
+ */
+import { pre, c } from './util.js'
+
+export const EXTRA_GUIDES = [
+  {
+    slug: 'ansible-handlers',
+    title: 'Ansible handlers: notify, flush_handlers, and why a handler didn\'t run',
+    description: 'When Ansible handlers run, in what order, and the usual reasons one doesn\'t: the task didn\'t change, a later task failed, the name doesn\'t match, or the play ended first. With flush_handlers, listen and --force-handlers.',
+    cta: 'Open this playbook in Ansible101 to see each task in run order with the handlers it notifies.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  tasks:
+    - name: Write nginx config
+      ansible.builtin.template:
+        src: nginx.conf.j2
+        dest: /etc/nginx/nginx.conf
+      notify: Reload nginx
+
+    - name: Write site config
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: /etc/nginx/conf.d/site.conf
+      notify: Reload nginx
+
+    - name: Apply config changes now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Check the site answers
+      ansible.builtin.uri:
+        url: http://localhost/
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+`,
+    },
+    body: `
+<p>A handler is a task that only runs when another task tells it to, with ${c('notify')}, <strong>and</strong> that task reported a change. However many tasks notify it, it runs once, at the end of the section of the play.</p>
+
+<h2>The rules</h2>
+<ul>
+<li><strong>Only on change.</strong> A task that comes back <code>ok</code> doesn't notify anything. A <code>command</code> with <code>changed_when: false</code> never does.</li>
+<li><strong>Once per host,</strong> however many tasks notify it.</li>
+<li><strong>At the end of a section,</strong> not straight away. Handlers run after <code>pre_tasks</code>, after the roles and <code>tasks</code>, and after <code>post_tasks</code>.</li>
+<li><strong>In the order they are written</strong> under <code>handlers:</code>, not the order they were notified.</li>
+<li><strong>Per host.</strong> A handler runs on the hosts whose task changed, not on every host in the play.</li>
+</ul>
+
+<h2>Why a handler didn't run</h2>
+<h3>The task didn't change anything</h3>
+<p>Run with <code>-v</code> and look at the task's status. If it's <code>ok</code>, the file or package was already as asked, and the handler correctly had nothing to do. If you change a template and re-run after a failure, the second run sees no change, so the handler is never notified: see the next point.</p>
+
+<h3>A later task failed on that host</h3>
+<p>When a task fails, that host stops, and the handlers it was waiting for are dropped. The config was written but the service never restarted. Two fixes:</p>
+${pre(`
+# Run pending handlers even after a failure, for one run
+ansible-playbook site.yml --force-handlers
+
+# Or always, for this play
+- hosts: web
+  force_handlers: true
+`)}
+<p>Or flush them right after the tasks that matter, before anything risky runs (below).</p>
+
+<h3>The name doesn't match</h3>
+<p><code>notify</code> must match the handler's <code>name</code> exactly, including case. <code>notify: restart nginx</code> doesn't find <code>Restart nginx</code>, and the play stops with <a href="/errors/handler-not-found">The requested handler was not found</a>. Use <code>listen</code> to give a handler a stable topic name that several handlers can share:</p>
+${pre(`
+handlers:
+  - name: Restart nginx
+    ansible.builtin.service: { name: nginx, state: restarted }
+    listen: web config changed
+
+  - name: Clear the page cache
+    ansible.builtin.file: { path: /var/cache/app, state: absent }
+    listen: web config changed
+
+tasks:
+  - ansible.builtin.template: { src: site.conf.j2, dest: /etc/nginx/conf.d/site.conf }
+    notify: web config changed
+`)}
+
+<h3>The play ended before the end of its section</h3>
+<p>Handlers wait for the end of <code>pre_tasks</code>, <code>tasks</code> or <code>post_tasks</code>. A <code>meta: end_play</code> before that point means they never get their turn. Flush first if they must run.</p>
+
+<h2>Running handlers now: flush_handlers</h2>
+<p>${c('meta: flush_handlers')} runs every handler notified so far, at that point in the play. Use it when a later task needs the restart to have happened, such as a health check:</p>
+${pre(`
+- name: Write config
+  ansible.builtin.template:
+    src: app.conf.j2
+    dest: /etc/app/app.conf
+  notify: Restart app
+
+- ansible.builtin.meta: flush_handlers
+
+- name: Wait for the app to answer
+  ansible.builtin.uri:
+    url: http://localhost:8080/health
+  register: health
+  until: health.status == 200
+  retries: 10
+  delay: 3
+`)}
+<p>A handler notified again after a flush runs again at the next flush or at the end of the section.</p>
+
+<h2>Handler or when: result is changed?</h2>
+<p>A handler collects notifications from many tasks and runs once. For a follow-up that belongs to exactly one task and must happen straight after it, register the result and use <a href="/tests/changed"><code>when: result is changed</code></a> on the next task instead.</p>
+`,
+  },
+
+  {
+    slug: 'ansible-loops',
+    title: 'Ansible loops: loop, with_items, dictionaries, nested loops and loop_control',
+    description: 'How to loop in Ansible: loop vs with_items, looping over a dictionary with dict2items, nested loops with product and subelements, loop_control (label, index_var, loop_var, extended), register in a loop, and until retries.',
+    cta: 'Open this playbook in Ansible101 to see each looped task and the variables its items come from.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: all
+  gather_facts: false
+  vars:
+    packages: [nginx, redis]
+    ports:
+      http: 80
+      https: 443
+    users:
+      - name: alice
+        groups: [admin, web]
+      - name: bob
+        groups: [web]
+  tasks:
+    - name: Install packages
+      ansible.builtin.debug:
+        msg: "install {{ item }}"
+      loop: "{{ packages }}"
+
+    - name: Open ports
+      ansible.builtin.debug:
+        msg: "{{ item.key }} on {{ item.value }}"
+      loop: "{{ ports | dict2items }}"
+
+    - name: Add users to groups
+      ansible.builtin.debug:
+        msg: "{{ item.0.name }} -> {{ item.1 }}"
+      loop: "{{ users | subelements('groups') }}"
+      loop_control:
+        label: "{{ item.0.name }} {{ item.1 }}"
+`,
+    },
+    body: `
+<p>${c('loop:')} runs a task once per item in a list, with the current item in ${c('item')}. It takes a list and nothing else, so most looping questions come down to turning your data into the right list first.</p>
+${pre(`
+- name: Install packages
+  ansible.builtin.apt:
+    name: "{{ item }}"
+  loop:
+    - nginx
+    - redis
+`)}
+<p>Many modules take a list directly, which is faster than a loop because it's one call: <code>apt: name: [nginx, redis]</code>. Loop when the module can't.</p>
+
+<h2>loop or with_items?</h2>
+<p><code>loop</code> is the current form. The <code>with_*</code> keywords still work, but they each do a little extra, which is where surprises come from. The one people hit most: <code>with_items</code> flattens one level of nesting and <code>loop</code> doesn't.</p>
+${pre(`
+with_items: [[1, 2], [3]]   # items: 1, 2, 3
+loop: [[1, 2], [3]]         # items: [1, 2], [3]
+loop: "{{ [[1, 2], [3]] | flatten(levels=1) }}"   # same as with_items
+`)}
+<table>
+<thead><tr><th>Old</th><th>With loop</th></tr></thead>
+<tbody>
+<tr><td>with_items</td><td>${c('loop: "{{ x | flatten(levels=1) }}"')}, or just ${c('loop: "{{ x }}"')} for a flat list</td></tr>
+<tr><td>with_dict</td><td>${c('loop: "{{ d | dict2items }}"')}</td></tr>
+<tr><td>with_nested</td><td>${c('loop: "{{ a | product(b) | list }}"')}</td></tr>
+<tr><td>with_subelements</td><td>${c("loop: \"{{ users | subelements('groups') }}\"")}</td></tr>
+<tr><td>with_sequence</td><td>${c('loop: "{{ range(1, 6) | list }}"')}</td></tr>
+<tr><td>with_fileglob</td><td>${c("loop: \"{{ query('fileglob', 'files/*.conf') }}\"")}</td></tr>
+</tbody>
+</table>
+
+<h2>Looping over a dictionary</h2>
+<p>A dictionary isn't a list, so <code>loop: "{{ ports }}"</code> fails with <a href="/errors/loop-requires-a-list">Invalid data passed to 'loop', it requires a list</a>. Turn it into a list of key and value pairs with <a href="/filters/dict2items">dict2items</a>:</p>
+${pre(`
+vars:
+  ports:
+    http: 80
+    https: 443
+tasks:
+  - ansible.builtin.debug:
+      msg: "{{ item.key }} listens on {{ item.value }}"
+    loop: "{{ ports | dict2items }}"
+`)}
+
+<h2>Nested loops</h2>
+<p>Every combination of two lists: <a href="/filters/product">product</a>. Each item's own sub-list, such as each user's groups: <a href="/filters/subelements">subelements</a>.</p>
+${pre(`
+# Every user on every host
+loop: "{{ users | product(groups['web']) | list }}"
+# item.0 is the user, item.1 the host
+
+# Each user with each of their own groups
+loop: "{{ users | subelements('groups') }}"
+# item.0 is the user, item.1 one of their groups
+`)}
+<p>For anything deeper, put the inner loop in its own file and loop over <code>include_tasks</code>, giving the outer loop its own variable name so the two don't clash:</p>
+${pre(`
+- ansible.builtin.include_tasks: user.yml
+  loop: "{{ users }}"
+  loop_control:
+    loop_var: user      # user.yml can loop with item as usual
+`)}
+
+<h2>loop_control</h2>
+<table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>label</td><td>What to print for each item instead of the whole item. Keeps the output readable, and keeps secrets out of it.</td></tr>
+<tr><td>loop_var</td><td>Use another name than <code>item</code>.</td></tr>
+<tr><td>index_var</td><td>A variable holding the position, starting at 0.</td></tr>
+<tr><td>extended</td><td>Adds <code>ansible_loop</code> with <code>index</code> (from 1), <code>first</code>, <code>last</code>, <code>length</code>, <code>previtem</code> and <code>nextitem</code>.</td></tr>
+<tr><td>pause</td><td>Seconds to wait between items.</td></tr>
+</tbody>
+</table>
+${pre(`
+- ansible.builtin.debug:
+    msg: "{{ ansible_loop.index }} of {{ ansible_loop.length }}: {{ item.name }}"
+  loop: "{{ users }}"
+  loop_control:
+    extended: true
+    label: "{{ item.name }}"
+`)}
+
+<h2>register inside a loop</h2>
+<p>A looped task registers one result for the whole loop. The per-item results are in a list under <code>results</code>, each with the <code>item</code> it ran for. Reading <code>out.stdout</code> directly gives <a href="/errors/dict-object-has-no-attribute">'dict object' has no attribute 'stdout'</a>.</p>
+${pre(`
+- ansible.builtin.command: "systemctl is-active {{ item }}"
+  loop: [nginx, redis]
+  register: out
+  changed_when: false
+  failed_when: false
+
+- ansible.builtin.debug:
+    msg: "{{ out.results | map(attribute='stdout') | list }}"
+
+- ansible.builtin.debug:
+    msg: "{{ item.item }} is {{ item.stdout }}"
+  loop: "{{ out.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+`)}
+
+<h2>Retrying until something works</h2>
+<p><code>until</code> is a different kind of loop: it repeats one task until a condition is true, or gives up after <code>retries</code> tries with <code>delay</code> seconds between them.</p>
+${pre(`
+- name: Wait for the app
+  ansible.builtin.uri:
+    url: http://localhost:8080/health
+  register: health
+  until: health.status == 200
+  retries: 20
+  delay: 3
+`)}
+<p>The registered result has an <code>attempts</code> count. If the condition never comes true, the task fails with the last result.</p>
+`,
+  },
+
+  {
+    slug: 'ansible-error-handling',
+    title: 'Ansible error handling: block, rescue, always, ignore_errors and failed_when',
+    description: 'How to handle failures in Ansible: block with rescue and always, ignore_errors, failed_when and changed_when for commands, any_errors_fatal and max_fail_percentage, with what each does to the rest of the play.',
+    cta: 'Open this playbook in Ansible101 to see the block, its rescue and always tasks in run order.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  tasks:
+    - name: Deploy the new release
+      block:
+        - name: Switch the symlink
+          ansible.builtin.file:
+            src: /opt/app/releases/{{ release }}
+            dest: /opt/app/current
+            state: link
+
+        - name: Restart the app
+          ansible.builtin.service:
+            name: app
+            state: restarted
+      rescue:
+        - name: Switch back
+          ansible.builtin.file:
+            src: /opt/app/releases/{{ previous_release }}
+            dest: /opt/app/current
+            state: link
+      always:
+        - name: Tell the team
+          ansible.builtin.debug:
+            msg: "Deploy of {{ release }} finished on {{ inventory_hostname }}"
+`,
+    },
+    body: `
+<p>By default a failed task stops that host: no more tasks run on it, the other hosts carry on, and the recap counts it under <code>failed</code>. Everything below changes either what counts as a failure, or what happens after one.</p>
+
+<h2>Deciding what counts as a failure</h2>
+<h3>failed_when</h3>
+<p>Replaces the module's own idea of failure with a condition. Most useful on <code>command</code> and <code>shell</code>, which only look at the return code:</p>
+${pre(`
+- name: Run the migration
+  ansible.builtin.command: /opt/app/bin/migrate
+  register: migrate
+  failed_when: migrate.rc != 0 or 'ERROR' in migrate.stdout
+`)}
+<p>Several conditions in a list must all be true for the task to fail. <code>failed_when: false</code> means it never fails.</p>
+
+<h3>changed_when</h3>
+<p><code>command</code> and <code>shell</code> always report <code>changed</code>, which makes handlers fire every run. Say when they really changed something:</p>
+${pre(`
+- ansible.builtin.command: systemctl is-active nginx
+  register: state
+  changed_when: false          # a read-only check
+
+- ansible.builtin.command: /opt/app/bin/migrate
+  register: migrate
+  changed_when: "'No migrations to apply' not in migrate.stdout"
+`)}
+
+<h2>Carrying on after a failure</h2>
+<h3>ignore_errors</h3>
+<p>The task still fails, and shows as failed with <code>...ignoring</code> after it, but the host carries on. The recap counts it under <code>ignored</code>. Register the result and check it later with <a href="/tests/failed"><code>is failed</code></a>:</p>
+${pre(`
+- name: Try the fast path
+  ansible.builtin.command: /opt/app/bin/quick-sync
+  register: quick
+  ignore_errors: true
+
+- name: Fall back
+  ansible.builtin.command: /opt/app/bin/full-sync
+  when: quick is failed
+`)}
+<p><code>ignore_errors</code> covers anything that fails the task, including an undefined variable in its options. It doesn't cover a host that can't be reached (use <code>ignore_unreachable: true</code>) or a syntax error, which stops the playbook before any task runs.</p>
+
+<h3>block, rescue and always</h3>
+<p>For more than one task, group them. If any task in the <code>block</code> fails, the rest of the block is skipped and the <code>rescue</code> tasks run. <code>always</code> runs whatever happened.</p>
+${pre(`
+- name: Deploy
+  block:
+    - ansible.builtin.command: /opt/app/bin/deploy {{ release }}
+    - ansible.builtin.command: /opt/app/bin/smoke-test
+  rescue:
+    - ansible.builtin.debug:
+        msg: "{{ ansible_failed_task.name }} failed: {{ ansible_failed_result.msg }}"
+    - ansible.builtin.command: /opt/app/bin/rollback
+  always:
+    - ansible.builtin.file:
+        path: /tmp/deploy.lock
+        state: absent
+`)}
+<ul>
+<li>If the rescue tasks succeed, the host counts as <strong>rescued</strong>, not failed, and the play carries on with the next task.</li>
+<li>In <code>rescue</code>, <code>ansible_failed_task</code> is the task that failed and <code>ansible_failed_result</code> is its result.</li>
+<li>To still fail the host after cleaning up, end the rescue with <code>ansible.builtin.fail</code>.</li>
+<li><code>when</code>, <code>become</code>, <code>tags</code> and other keywords on a block apply to every task inside it.</li>
+</ul>
+
+<h2>Stopping everything</h2>
+<table>
+<thead><tr><th>Setting</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td>${c('any_errors_fatal: true')}</td><td>One host failing stops the play on all hosts. For changes that must be all or nothing.</td></tr>
+<tr><td>${c('max_fail_percentage: 20')}</td><td>Stop when more than this share of hosts in a batch has failed. Used with <code>serial</code> for rolling updates.</td></tr>
+<tr><td>${c('ansible.builtin.fail')}</td><td>Fail on purpose, with a message, usually with <code>when:</code>.</td></tr>
+<tr><td>${c('ansible.builtin.assert')}</td><td>Fail unless conditions hold, with a readable message. See <a href="/errors/assertion-failed">Assertion failed</a>.</td></tr>
+</tbody>
+</table>
+
+<h2>Which one to use</h2>
+<ul>
+<li>A command whose return code doesn't mean what Ansible thinks: <strong>failed_when</strong> and <strong>changed_when</strong>.</li>
+<li>One task that may fail, with a fallback: <strong>ignore_errors</strong> plus <code>when: result is failed</code>.</li>
+<li>Several steps that need undoing or cleaning up: <strong>block</strong>, <strong>rescue</strong>, <strong>always</strong>.</li>
+<li>Bad input that should stop the run before anything changes: <strong>assert</strong> at the top of the play.</li>
+</ul>
+`,
+  },
+
+  {
+    slug: 'ansible-register-variables',
+    title: 'Ansible register: what a registered result contains and how to use it',
+    description: 'What register saves in Ansible: stdout, stdout_lines, rc, changed and failed for commands, results for loops, json for uri, and what\'s missing when the task was skipped. How to print it and use it in when and set_fact.',
+    cta: 'Open this playbook in Ansible101 to see where each registered variable is set and which tasks read it.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: all
+  tasks:
+    - name: Get the app version
+      ansible.builtin.command: /opt/app/bin/app --version
+      register: version_out
+      changed_when: false
+
+    - name: Show the whole result
+      ansible.builtin.debug:
+        var: version_out
+
+    - name: Upgrade old versions
+      ansible.builtin.debug:
+        msg: "upgrading from {{ version_out.stdout }}"
+      when: version_out.stdout is version('2.0', '<')
+`,
+    },
+    body: `
+<p>${c('register: name')} saves the task's result in a variable on that host. The result is a dictionary, and what's in it depends on the module. The quickest way to find out is to print it once:</p>
+${pre(`
+- ansible.builtin.command: uptime
+  register: up
+  changed_when: false
+
+- ansible.builtin.debug:
+    var: up
+`)}
+
+<h2>What's in a result</h2>
+<p>Every result has <code>changed</code> and usually <code>failed</code>. On top of that, the common shapes:</p>
+<table>
+<thead><tr><th>Module</th><th>Useful keys</th></tr></thead>
+<tbody>
+<tr><td>command, shell</td><td><code>stdout</code>, <code>stdout_lines</code>, <code>stderr</code>, <code>stderr_lines</code>, <code>rc</code>, <code>cmd</code>, <code>start</code>, <code>end</code>, <code>delta</code></td></tr>
+<tr><td>uri</td><td><code>status</code>, <code>json</code> (when the response is JSON), <code>content</code> (with <code>return_content: true</code>), response headers</td></tr>
+<tr><td>stat</td><td><code>stat.exists</code>, <code>stat.isdir</code>, <code>stat.mode</code>, <code>stat.checksum</code> and more</td></tr>
+<tr><td>slurp</td><td><code>content</code>, base64-encoded: use <a href="/filters/b64decode">b64decode</a></td></tr>
+<tr><td>find</td><td><code>files</code> (a list, each with <code>path</code>), <code>matched</code></td></tr>
+<tr><td>any task with a loop</td><td><code>results</code>: one result per item, each with its <code>item</code></td></tr>
+<tr><td>a skipped task</td><td>only <code>changed</code>, <code>skipped</code> and <code>skip_reason</code></td></tr>
+</tbody>
+</table>
+
+<h2>Using it</h2>
+${pre(`
+# In a condition
+when: up.rc == 0
+when: "'active' in svc.stdout"
+when: conf.stat.exists
+
+# One line at a time
+loop: "{{ ls_out.stdout_lines }}"
+
+# Parse JSON output
+- ansible.builtin.set_fact:
+    app_version: "{{ (info.stdout | from_json).version }}"
+
+# From a loop: every item's output
+"{{ out.results | map(attribute='stdout') | list }}"
+`)}
+<p>See <a href="/filters/from_json">from_json</a>, <a href="/filters/map">map</a> and <a href="/tests/search">search</a> for the usual next steps.</p>
+
+<h2>The things that catch people out</h2>
+<h3>A skipped task still registers</h3>
+<p>If <code>when:</code> skipped the task, the variable exists but has no <code>stdout</code> or <code>rc</code>. Reading them fails with <a href="/errors/dict-object-has-no-attribute">'dict object' has no attribute 'stdout'</a>. Test <a href="/tests/skipped"><code>is skipped</code></a> first, or give the later task the same <code>when:</code>.</p>
+
+<h3>A loop changes the shape</h3>
+<p>With a loop, the per-item data is under <code>results</code>, so <code>out.stdout</code> doesn't exist. See <a href="/errors/list-object-has-no-attribute">'list object' has no attribute</a> for the related mistake.</p>
+
+<h3>A failed task stops before you can read it</h3>
+<p>If the task fails, the host stops and nothing reads the result. Add <code>ignore_errors: true</code> or <code>failed_when:</code> to keep going, then check <a href="/tests/failed"><code>is failed</code></a>. See <a href="/guides/ansible-error-handling">error handling</a>.</p>
+
+<h3>stdout is text</h3>
+<p>Even when it looks like a number. Compare with <code>| int</code>, or with the <code>version</code> test for versions: <code>'10' &lt; '9'</code> is true as text.</p>
+
+<h2>How long it lasts</h2>
+<p>A registered variable belongs to the host, for the rest of the run, including later plays that run on the same host. Other hosts read it with <code>hostvars['web01'].up</code>. See <a href="/guides/ansible-pass-variables-between-plays">passing variables between plays</a>.</p>
+`,
+  },
+]
