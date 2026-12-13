@@ -42,19 +42,19 @@ const FILTER_GROUPS = [
 
 const ERROR_GROUPS = [
   { id: 'variables', glyph: '{{', name: 'Variables and templates', note: 'A value is missing, has the wrong shape or a template can\'t be read.',
-    slugs: ['undefined-variable', 'dict-object-has-no-attribute', 'list-object-has-no-attribute', 'none-has-no-attribute', 'item-is-undefined', 'recursive-loop-detected', 'missing-quotes-around-template', 'template-error-expected-token', 'unexpected-templating-type-error', 'conditional-check-failed', 'loop-requires-a-list'] },
+    slugs: ['undefined-variable', 'dict-object-has-no-attribute', 'list-object-has-no-attribute', 'none-has-no-attribute', 'str-object-has-no-attribute', 'item-is-undefined', 'recursive-loop-detected', 'missing-quotes-around-template', 'template-error-expected-token', 'unexpected-end-of-template', 'unexpected-templating-type-error', 'conditional-check-failed', 'conditional-jinja2-delimiters', 'loop-requires-a-list', 'found-variable-using-reserved-name'] },
   { id: 'yaml', glyph: ':', name: 'YAML syntax', note: 'The file isn\'t valid YAML, so Ansible stops before anything runs.',
-    slugs: ['mapping-values-not-allowed', 'did-not-find-expected-key', 'did-not-find-expected-indicator', 'found-tab-character'] },
+    slugs: ['mapping-values-not-allowed', 'did-not-find-expected-key', 'did-not-find-expected-indicator', 'found-tab-character', 'found-unknown-escape-character', 'found-a-duplicate-dict-key'] },
   { id: 'tasks', glyph: '>_', name: 'Plays, tasks and modules', note: 'A play or task is written wrongly, uses a module Ansible can\'t find, or its command fails.',
     slugs: ['hosts-field-required', 'not-a-valid-attribute-for-a-play', 'vars-must-be-a-dictionary', 'no-module-action-detected', 'conflicting-action-statements', 'couldnt-resolve-module-action', 'unsupported-parameters', 'missing-required-arguments', 'invalid-variable-name-in-register', 'non-zero-return-code', 'assertion-failed', 'handler-not-found'] },
   { id: 'connection', glyph: '<>', name: 'Connections and SSH', note: 'Ansible can\'t reach or log in to a host.',
-    slugs: ['host-unreachable', 'sshpass-required'] },
+    slugs: ['host-unreachable', 'sshpass-required', 'sudo-password-required'] },
   { id: 'inventory', glyph: '@', name: 'Inventory and hosts', note: 'Ansible can\'t read the inventory, a group name is a problem, or no host matches.',
     slugs: ['could-not-match-supplied-host-pattern', 'unable-to-parse-inventory', 'invalid-characters-in-group-names'] },
   { id: 'vault', glyph: '**', name: 'Vault', note: 'Encrypted variables and files that can\'t be decrypted.',
     slugs: ['vault-no-secrets', 'vault-decryption-failed'] },
   { id: 'files', glyph: '/', name: 'Files and roles', note: 'A playbook, file, directory or role isn\'t where Ansible looks for it.',
-    slugs: ['playbook-could-not-be-found', 'could-not-find-or-access', 'destination-directory-does-not-exist', 'role-not-found'] },
+    slugs: ['playbook-could-not-be-found', 'could-not-find-or-access', 'destination-directory-does-not-exist', 'file-lookup-not-found', 'role-not-found'] },
 ]
 
 const GUIDE_TOPICS = [
@@ -221,7 +221,12 @@ function errorGist(out) {
   const fatal = out.match(/^fatal: \[([^\]]+)\]: (FAILED|UNREACHABLE)! => (\{.*\}|\{\n[\s\S]*?\n\})$/m)
   if (fatal) {
     let msg = ''
-    try { msg = JSON.parse(fatal[3]).msg } catch { /* keep raw */ }
+    try {
+      const r = JSON.parse(fatal[3])
+      msg = r.msg
+      // A module that crashed says so; the reason is in its stderr.
+      if (typeof msg === 'string' && msg.startsWith('MODULE FAILURE') && r.module_stderr) msg = `MODULE FAILURE: ${r.module_stderr.trim()}`
+    } catch { /* keep raw */ }
     if (typeof msg !== 'string' || !msg) msg = fatal[3]
     // Nested template errors wrap the real message many times; show the innermost.
     const inner = msg.lastIndexOf('original message: ')

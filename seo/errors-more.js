@@ -28,6 +28,355 @@ const VAULT_PLAY = `- hosts: all
 
 export const MORE_ERRORS = [
   {
+    slug: 'conditional-jinja2-delimiters',
+    title: 'conditional statements should not include jinja2 templating delimiters',
+    summary: "Why Ansible warns that conditional statements should not include jinja2 templating delimiters such as {{ }}: when: is already a template. Remove the braces; in ansible-core 2.19 it matters more.",
+    expect: 'conditional statements should not include jinja2 templating',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  vars:
+    run_migrations: true
+  tasks:
+    - name: Run migrations
+      ansible.builtin.debug:
+        msg: migrating
+      when: "{{ run_migrations }}"
+`,
+    },
+    body: `
+<p><code>when:</code>, <code>failed_when:</code>, <code>changed_when:</code> and <code>until:</code> are already Jinja2 expressions. Ansible evaluates them as if they were inside <code>{{ }}</code>, so adding the braces yourself templates the value twice. Ansible 2.17 warns and carries on.</p>
+
+<h2>Fix</h2>
+${pre(`
+when: run_migrations
+when: run_migrations | bool          # if it can come from -e as a string
+when: env == 'prod' and not skip_db
+`)}
+<p>The same goes for the items under <code>assert</code>'s <code>that:</code>.</p>
+
+<h2>Why it's worth fixing</h2>
+<ul>
+<li><strong>Double templating can change the meaning.</strong> The value is templated into text first, and that text is then evaluated as an expression. A string value that happens to look like an expression gets evaluated.</li>
+<li><strong>It's a security problem with outside data.</strong> If the value comes from a command or an API, someone who controls that text controls the condition.</li>
+<li><strong>ansible-core 2.19 stops accepting it.</strong> Templates in conditionals are no longer evaluated as before. See the <a href="/guides/ansible-core-2-19-upgrade">2.19 upgrade guide</a>.</li>
+</ul>
+<p>If you need a variable to hold a whole condition, that is the one case the braces seemed to solve. Write the expression out in the <code>when:</code> instead, or compute a boolean with <code>set_fact</code> first.</p>
+`,
+    related: ['conditional-check-failed', '/filters/bool', '/guides/ansible-when-task-skipped', '/guides/ansible-core-2-19-upgrade'],
+  },
+  {
+    slug: 'file-lookup-not-found',
+    title: "The 'file' lookup had an issue accessing the file",
+    summary: "Why Ansible's file lookup can't find a file: lookups run on the control node and search relative to the playbook or role, not the remote host. How to see the paths searched.",
+    expect: "The 'file' lookup had an issue accessing the file 'files/motd.txt'",
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Show the message of the day
+      ansible.builtin.debug:
+        msg: "{{ lookup('ansible.builtin.file', 'files/motd.txt') }}"
+`,
+    },
+    body: `
+<p>Lookups run on the machine running Ansible, not on the managed host. <code>lookup('file', ...)</code> reads a local file, searched for relative to the playbook (or the role, inside a role). The file wasn't in any of the places Ansible looked.</p>
+
+<h2>See where it looked</h2>
+${pre('ansible-playbook site.yml -vvvvv')}
+<p>The output lists every path tried. Inside a role, a bare name like <code>motd.txt</code> is looked for in the role's <code>files/</code> directory first; outside a role, relative to the playbook's directory and its <code>files/</code> directory.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>The file is on the remote host.</strong> Lookups can't read it. Use <code>ansible.builtin.slurp</code> and <a href="/filters/b64decode">b64decode</a>, or <code>command: cat</code> with <code>register</code>.</li>
+<li><strong>The path is relative to the wrong place.</strong> Running <code>ansible-playbook</code> from another directory doesn't change where lookups search, but moving the playbook does.</li>
+<li><strong>A typo or the wrong case</strong> in the file name.</li>
+</ul>
+
+<h2>Fixes</h2>
+${pre(`
+# Path from the playbook's directory
+msg: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/files/motd.txt') }}"
+
+# Don't fail if it's missing
+msg: "{{ lookup('ansible.builtin.file', 'motd.txt', errors='ignore') | default('none', true) }}"
+
+# A file on the managed host
+- ansible.builtin.slurp:
+    src: /etc/motd
+  register: motd
+- ansible.builtin.debug:
+    msg: "{{ motd.content | b64decode }}"
+`)}
+`,
+    related: ['could-not-find-or-access', 'playbook-could-not-be-found', '/filters/b64decode'],
+  },
+  {
+    slug: 'sudo-password-required',
+    title: 'sudo: a password is required (MODULE FAILURE)',
+    summary: "Why an Ansible task with become: true fails with sudo: a password is required, Missing sudo password or MODULE FAILURE, and how to pass the become password safely.",
+    expect: 'sudo: a password is required',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Check who we run as
+      ansible.builtin.command: whoami
+      become: true
+`,
+    },
+    body: `
+<p>The task uses <code>become: true</code>, so Ansible runs it through <code>sudo</code>. The user Ansible logs in as needs a password for sudo, and none was given. Here it shows up as <em>MODULE FAILURE</em> with the real reason in <code>module_stderr</code>; over SSH the same problem is often reported as <em>Missing sudo password</em>.</p>
+
+<h2>Give Ansible the password</h2>
+${pre(`
+# Type it at the start of the run
+ansible-playbook site.yml --ask-become-pass     # short form: -K
+`)}
+<p>Or set <code>ansible_become_password</code> for the hosts that need it, encrypted with Vault so it isn't in plain text:</p>
+${pre(`
+# group_vars/web/vault.yml, encrypted with ansible-vault
+ansible_become_password: "the password"
+`)}
+<p>Then run with <code>--ask-vault-pass</code>. See <a href="/errors/vault-no-secrets">no vault secrets found</a> for the ways to pass that one.</p>
+
+<h2>Or don't need one</h2>
+<p>For a dedicated automation user, allow passwordless sudo on the managed hosts, for example in <code>/etc/sudoers.d/ansible</code>, edited with <code>visudo -f</code>:</p>
+${pre('deploy ALL=(ALL) NOPASSWD: ALL')}
+<p>Narrow it to the commands you need if your security policy requires it, though Ansible's modules run through Python, so command-level limits are hard to get right.</p>
+
+<h2>Check the basics</h2>
+<ul>
+<li><strong>Is the user allowed to sudo at all?</strong> Log in as them and run <code>sudo -v</code>.</li>
+<li><strong>The password is the login user's,</strong> not root's (unless <code>become_method</code> is <code>su</code>).</li>
+<li><strong>Does the task need root?</strong> Put <code>become: true</code> only on the tasks that do, not the whole play.</li>
+</ul>
+`,
+    related: ['host-unreachable', 'sshpass-required', 'vault-no-secrets'],
+  },
+  {
+    slug: 'str-object-has-no-attribute',
+    title: "'AnsibleUnsafeText object' has no attribute ('str object' has no attribute)",
+    summary: "Why Ansible says 'AnsibleUnsafeText object', 'AnsibleUnicode object' or 'str object' has no attribute: the value is text, usually JSON in stdout that was never parsed. Fix it with from_json.",
+    expect: "'ansible.utils.unsafe_proxy.AnsibleUnsafeText object' has no attribute 'version'",
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Ask the app for its status
+      ansible.builtin.command:
+        argv: [echo, '{"version": "1.2.0", "healthy": true}']
+      register: info
+      changed_when: false
+
+    - name: Show the version
+      ansible.builtin.debug:
+        msg: "{{ info.stdout.version }}"
+`,
+    },
+    body: `
+<p>The value before the dot is a string, and strings don't have your keys. Most often it is command output that contains JSON: <code>stdout</code> is always text, even when the text is JSON.</p>
+<p>The class name in the message depends on where the string came from. Task results such as <code>stdout</code> are <em>AnsibleUnsafeText</em>, Ansible's marker for text that must not be templated again. A string written in a YAML file is reported as <em>'ansible.parsing.yaml.objects.AnsibleUnicode object' has no attribute</em> instead. Elsewhere it can be plain <em>'str object'</em>. All three are strings, and the cause and fixes are the same.</p>
+
+<h2>Fix: parse it first</h2>
+${pre(`
+msg: "{{ (info.stdout | from_json).version }}"
+
+# Parse once, use many times
+- ansible.builtin.set_fact:
+    app_info: "{{ info.stdout | from_json }}"
+- ansible.builtin.debug:
+    msg: "{{ app_info.version }}, healthy: {{ app_info.healthy }}"
+`)}
+<p>The brackets matter: <code>info.stdout | from_json.version</code> applies the filter to the wrong thing.</p>
+
+<h2>Other causes</h2>
+<ul>
+<li><strong>YAML output:</strong> use <a href="/filters/from_yaml">from_yaml</a>.</li>
+<li><strong>The uri module</strong> already parses JSON responses into <code>result.json</code>. Use that, not <code>result.content</code>.</li>
+<li><strong>A variable set from <code>-e key=value</code></strong> is a string. Pass structured data as JSON: <code>-e '{"app": {"version": "1.2"}}'</code>.</li>
+<li><strong>Looping over a string</strong>, so <code>item</code> is one character or one name rather than a dictionary.</li>
+</ul>
+`,
+    example: {
+      path: '/jinja',
+      yaml: '{{ (info.stdout | from_json).version }}',
+      facts: { info: { stdout: '{"version": "1.2.0", "healthy": true}' } },
+    },
+    related: ['dict-object-has-no-attribute', 'list-object-has-no-attribute', '/filters/from_json', '/guides/ansible-register-variables'],
+  },
+  {
+    slug: 'found-unknown-escape-character',
+    title: 'found unknown escape character',
+    summary: "Fix the YAML error found unknown escape character in Ansible: a backslash inside double quotes, usually a regex like \\d or a Windows path. Use single quotes or double the backslash.",
+    expect: 'found unknown escape character',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  vars:
+    host: "web01"
+  tasks:
+    - name: Strip the number
+      ansible.builtin.debug:
+        msg: "{{ host | regex_replace('\\d+', '') }}"
+`,
+    },
+    body: `
+<p>In a YAML string in double quotes, a backslash starts an escape sequence like <code>\\n</code> or <code>\\t</code>. <code>\\d</code> isn't one, so the file doesn't load. It comes up with regular expressions (<code>\\d</code>, <code>\\s</code>, <code>\\w</code>, <code>\\.</code>) and Windows paths (<code>C:\\Users</code>).</p>
+
+<h2>Fixes</h2>
+${pre(`
+# 1. Double the backslash inside double quotes
+msg: "{{ host | regex_replace('\\\\d+', '') }}"
+
+# 2. Use a character class and avoid the backslash
+msg: "{{ host | regex_replace('[0-9]+', '') }}"
+
+# 3. Single quotes in YAML don't process escapes
+#    (then use double quotes inside the expression)
+msg: '{{ host | regex_replace("\\d+", "") }}'
+
+# A Windows path
+dest: 'C:\\Temp\\app.conf'
+`)}
+<p>Inside single-quoted YAML a backslash is just a backslash. The only special thing there is the single quote itself, written as two: <code>'it''s'</code>.</p>
+<p>The <a href="/filters/regex_replace">regex_replace</a> and <a href="/filters/regex_search">regex_search</a> pages show the escaping that works, checked in Ansible.</p>
+`,
+    related: ['missing-quotes-around-template', 'mapping-values-not-allowed', '/filters/regex_replace', '/filters/regex_escape'],
+  },
+  {
+    slug: 'found-a-duplicate-dict-key',
+    title: 'found a duplicate dict key. Using last defined value only',
+    summary: "Why Ansible warns found a duplicate dict key ... Using last defined value only: the same key appears twice in one mapping, and the first value is silently dropped.",
+    expect: 'found a duplicate dict key (name)',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install nginx
+      name: Install the web server
+      ansible.builtin.debug:
+        msg: installing
+`,
+    },
+    body: `
+<p>The same key appears twice in one mapping. YAML keeps only the last one, so the first value is thrown away. Here the task has two <code>name:</code> lines and runs as <code>Install the web server</code>. The play still runs, which is why this is easy to ignore, but the dropped value is often something you meant to keep.</p>
+
+<h2>Where it happens</h2>
+<ul>
+<li><strong>A task with two module options of the same name</strong>, after copying a line and editing only one.</li>
+<li><strong>Two <code>when:</code> lines</strong> on one task: only the last condition applies. Combine them in a list, which means all must be true.</li>
+<li><strong>A vars file</strong> that sets the same variable twice, sometimes hundreds of lines apart.</li>
+<li><strong>Two module names in one task</strong> gives a different error: <a href="/errors/conflicting-action-statements">conflicting action statements</a>.</li>
+</ul>
+
+<h2>Fix</h2>
+${pre(`
+- name: Install nginx
+  ansible.builtin.debug:
+    msg: installing
+  when:
+    - ansible_os_family == "Debian"
+    - install_web | bool
+`)}
+<p>The warning gives the file, line and column of the mapping and the key that's duplicated. <code>yamllint</code> reports these as errors, which catches them before a run.</p>
+`,
+    related: ['conflicting-action-statements', 'mapping-values-not-allowed'],
+  },
+  {
+    slug: 'found-variable-using-reserved-name',
+    title: 'Found variable using reserved name',
+    summary: "Why Ansible warns Found variable using reserved name: port, name, environment and other playbook keywords can't safely be used as variable names. Rename them.",
+    expect: 'Found variable using reserved name: port',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  vars:
+    port: 8080
+  tasks:
+    - name: Show the port
+      ansible.builtin.debug:
+        msg: "Listening on {{ port }}"
+`,
+    },
+    body: `
+<p>Some names are playbook keywords: <code>port</code>, <code>name</code>, <code>environment</code>, <code>serial</code>, <code>become</code>, <code>tags</code>, <code>vars</code> and others that you can put on a play, block or task. A variable with one of those names can clash with the keyword. Ansible warns and carries on, and in simple cases like this one the value still works.</p>
+
+<h2>Why rename it anyway</h2>
+<ul>
+<li><strong><code>port</code> is the keyword for the connection port.</strong> Setting it as a variable is confusing at best, and it's easy to end up affecting the connection rather than your app.</li>
+<li><strong><code>environment</code> is the keyword for environment variables</strong> of a task. A variable called <code>environment</code> holding <code>prod</code> invites mistakes.</li>
+<li><strong>The warning repeats on every run</strong> and hides warnings that matter.</li>
+</ul>
+
+<h2>Fix</h2>
+<p>Prefix variables with what they belong to. In roles, prefix with the role name; that also avoids clashes between roles.</p>
+${pre(`
+vars:
+  app_port: 8080
+  app_env: prod
+  nginx_worker_processes: 4
+`)}
+`,
+    related: ['invalid-variable-name-in-register', 'invalid-characters-in-group-names', '/guides/ansible-variable-precedence'],
+  },
+  {
+    slug: 'unexpected-end-of-template',
+    title: 'Unexpected end of template. Jinja was looking for the following tags',
+    summary: "Fix Ansible's template error Unexpected end of template. Jinja was looking for the following tags: 'endif' or 'endfor': a block in a .j2 template isn't closed.",
+    expect: 'Unexpected end of template',
+    files: {
+      'inventory.ini': INV,
+      'templates/nginx.conf.j2': `server {
+  listen {{ http_port }};
+{% if enable_tls %}
+  listen 443 ssl;
+}
+`,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  vars:
+    http_port: 80
+    enable_tls: true
+  tasks:
+    - name: Write the nginx config
+      ansible.builtin.template:
+        src: nginx.conf.j2
+        dest: /tmp/nginx.conf
+`,
+    },
+    body: `
+<p>A <code>{% if %}</code>, <code>{% for %}</code> or other block in the template is opened but never closed, so Jinja2 reached the end of the file still waiting for it. The message names the tags it would have accepted and the block that's still open.</p>
+
+<h2>Fix</h2>
+${pre(`
+server {
+  listen {{ http_port }};
+{% if enable_tls %}
+  listen 443 ssl;
+{% endif %}
+}
+`)}
+<p>Every <code>{% if %}</code> needs <code>{% endif %}</code>, every <code>{% for %}</code> needs <code>{% endfor %}</code>, every <code>{% block %}</code> or <code>{% macro %}</code> its <code>end</code> tag.</p>
+
+<h2>Finding the open block in a long template</h2>
+<ul>
+<li><strong>The message doesn't give a line number</strong> for the missing end tag. Count the openers and closers: <code>grep -c '{%-\\? *if ' t.j2</code> against <code>grep -c 'endif' t.j2</code>.</li>
+<li><strong>Look for a typo in the end tag:</strong> <code>{% end if %}</code> or <code>{% endfi %}</code> doesn't close anything, and produces a different error about an unknown tag.</li>
+<li><strong>Check for <code>{%</code> in the file's own content,</strong> for example in a config format that uses the same characters. Wrap that part in <code>{% raw %}...{% endraw %}</code>.</li>
+</ul>
+<p>The task output also shows the start of the template text after <code>String:</code>, which tells you which file it was when a role has several.</p>
+`,
+    related: ['template-error-expected-token', 'could-not-find-or-access', 'missing-quotes-around-template'],
+  },
+  {
     slug: 'host-unreachable',
     title: 'UNREACHABLE! Failed to connect to the host via ssh',
     summary: 'What UNREACHABLE and "Failed to connect to the host via ssh" mean in Ansible, how to read the reason after ssh:, and how to fix connection refused, timed out, permission denied and host key errors.',
