@@ -17,6 +17,7 @@ import { GUIDES, esc } from './guides.js'
 import { SVG_DEFS } from './diagrams.js'
 import { buildReference, referenceIndexes } from './reference.js'
 import { INDEX_SCRIPT } from './indexes.js'
+import { buildModulePages } from './modules-pages.js'
 
 const SITE = 'https://ansible101.com'
 
@@ -158,6 +159,9 @@ td:first-child{color:var(--ink3);white-space:nowrap}
 @media (max-width:640px){table{display:block;overflow-x:auto}h1{font-size:26px}}
 .try{margin:28px 0;padding:16px;background:var(--signalsoft);border:1px solid var(--signal);border-radius:2px}
 .try p{margin:0 0 12px}
+.verdict{font-size:14px;font-weight:700;margin:-6px 0 10px}
+.verdict.ok{color:var(--ink2)}
+.verdict.warn{color:var(--ink)}
 .btn{display:inline-block;background:var(--signal);color:#fff;font-weight:700;text-decoration:none;padding:9px 14px;border-radius:2px}
 .btn:hover{background:var(--signalhover)}
 .list a{font-weight:700;font-size:18px}
@@ -235,6 +239,7 @@ a.row:hover .nm,a.row:hover .ttl{color:var(--signalink);text-decoration:underlin
 .ex{display:block;min-width:0;font:12.5px/1.55 'JetBrains Mono',monospace;background:var(--panel2);border:1px solid var(--line);border-radius:2px;padding:6px 10px;font-variant-ligatures:none}
 .ex span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ex .out{color:var(--ink2)}
+.ex.prose .in{font-family:'Atkinson Hyperlegible',system-ui,sans-serif;font-size:13.5px}
 .ex .out::before{content:'\\2192  ';color:var(--ink3)}
 .erow{grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start}
 .erow .body{display:block;min-width:0}
@@ -288,7 +293,7 @@ const TOC_SCRIPT = `<script>(function(){var l=document.querySelectorAll('.toc a'
 
 function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = 'og.jpg', crumbs = null, hero = '', aside = '', wide = false }) {
   const url = `${SITE}${p}`
-  const section = p.match(/^\/(guides|filters|tests|errors)/)?.[1]
+  const section = p.match(/^\/(guides|filters|tests|errors|modules)/)?.[1]
   const here = (s) => (section === s || (s === 'filters' && section === 'tests') ? ' aria-current="page"' : '')
   const side = aside || toc
   const layoutCls = ['layout', side ? 'has-toc' : '', wide ? 'wide' : ''].filter(Boolean).join(' ')
@@ -319,6 +324,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replaceA
   <a class="name" href="/">Ansible101</a>
   <a href="/guides"${here('guides')}>Guides</a>
   <a class="opt" href="/filters"${here('filters')}>Filters</a>
+  <a class="opt" href="/modules"${here('modules')}>Modules</a>
   <a class="opt" href="/errors"${here('errors')}>Errors</a>
   <a class="open" href="/">Open the app</a>
 </header>
@@ -333,7 +339,7 @@ ${body}
 </div>
 ${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}
 <footer>
-  <nav aria-label="Sections"><a href="/guides">Guides</a><a href="/filters">Filters and tests</a><a href="/errors">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
+  <nav aria-label="Sections"><a href="/guides">Guides</a><a href="/modules">Modules</a><a href="/filters">Filters and tests</a><a href="/errors">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
   Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
   <a href="https://github.com/aogunwoolu/ansible101">Source on GitHub</a>.<br />
   Ansible® is a trademark of Red Hat, LLC. Ansible101 is not affiliated with Red Hat.
@@ -395,7 +401,9 @@ ${guideBody}
       for (const pg of indexPages) write(pg.file, guidePage({ ...pg, fonts, wide: true }))
 
       // Filter/test and error reference.
-      const refPages = [...buildReference({ guides: GUIDES, exampleUrl }), ...indexPages.filter((pg) => pg.path !== '/guides')]
+      const modulePages = buildModulePages({ exampleUrl })
+      for (const pg of modulePages.filter((x) => x.hero)) write(pg.file, guidePage({ ...pg, fonts }))
+      const refPages = [...buildReference({ guides: GUIDES, exampleUrl }), ...indexPages.filter((pg) => pg.path !== '/guides'), ...modulePages]
       for (const pg of refPages) {
         const crumbLd = pg.crumbs ? {
           '@context': 'https://schema.org',

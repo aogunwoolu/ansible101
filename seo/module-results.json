@@ -1,0 +1,201 @@
+{
+ "ansible": "ansible [core 2.17.7]",
+ "results": {
+  "copy#0": {
+   "first": "TASK [Write the app config] ****************************************************\n--- before\n+++ after: /etc/app/app.conf\n@@ -0,0 +1,2 @@\n+port=8080\n+workers=4\n\nchanged: [localhost]",
+   "second": "TASK [Write the app config] ****************************************************\nok: [localhost]"
+  },
+  "copy#1": {
+   "first": "TASK [Install the login message] ***********************************************\n--- before\n+++ after: /home/user/project/files/motd\n@@ -0,0 +1 @@\n+Managed by Ansible. Changes here will be overwritten.\n\nchanged: [localhost]",
+   "second": "TASK [Install the login message] ***********************************************\nok: [localhost]"
+  },
+  "copy#2": {
+   "first": "TASK [Update the app config] ***************************************************\n--- before: /etc/app/app.conf\n+++ after: /etc/app/app.conf\n@@ -1,4 +1,4 @@\n # app.conf\n-port=8080\n+port=9090\n workers=2\n log_level=info\n\nchanged: [localhost]",
+   "second": "TASK [Update the app config] ***************************************************\nok: [localhost]"
+  },
+  "template#0": {
+   "first": "TASK [Write the upstream list] *************************************************\n--- before\n+++ after: /home/deploy/.ansible/tmp/ansible-local-6015vg79rnni/tmpo1_7jyzr/upstream.conf.j2\n@@ -0,0 +1,4 @@\n+upstream app {\n+    server 10.0.0.11:8080;\n+    server 10.0.0.12:8080;\n+}\n\nchanged: [localhost]",
+   "second": "TASK [Write the upstream list] *************************************************\nok: [localhost]"
+  },
+  "template#1": {
+   "first": "TASK [Write the site] **********************************************************\n--- before\n+++ after: /home/deploy/.ansible/tmp/ansible-local-61764e6wlnzc/tmpq7ob_0lk/site.conf.j2\n@@ -0,0 +1,4 @@\n+server {\n+    listen 80;\n+    listen 443 ssl;\n+}\n\nchanged: [localhost]",
+   "second": "TASK [Write the site] **********************************************************\nok: [localhost]"
+  },
+  "file#0": {
+   "first": "TASK [Create the release directory] ********************************************\n--- before\n+++ after\n@@ -1,4 +1,4 @@\n {\n     \"path\": \"/opt/app/releases/1.4.2\",\n-    \"state\": \"absent\"\n+    \"state\": \"directory\"\n }\n\nchanged: [localhost]",
+   "second": "TASK [Create the release directory] ********************************************\nok: [localhost]"
+  },
+  "file#1": {
+   "first": "TASK [Switch to the new release] ***********************************************\n--- before\n+++ after\n@@ -1,4 +1,4 @@\n {\n     \"path\": \"/opt/app/current\",\n-    \"state\": \"absent\"\n+    \"state\": \"link\"\n }\n\nchanged: [localhost]",
+   "second": "TASK [Switch to the new release] ***********************************************\nok: [localhost]"
+  },
+  "file#2": {
+   "first": "TASK [Remove the old config] ***************************************************\n--- before\n+++ after\n@@ -1,4 +1,4 @@\n {\n     \"path\": \"/etc/app/old.conf\",\n-    \"state\": \"file\"\n+    \"state\": \"absent\"\n }\n\nchanged: [localhost]",
+   "second": "TASK [Remove the old config] ***************************************************\nok: [localhost]"
+  },
+  "file#3": {
+   "first": "TASK [Mark the host as set up] *************************************************\n--- before\n+++ after\n@@ -1,6 +1,6 @@\n {\n-    \"atime\": 1797367051.772235,\n-    \"mtime\": 1797367051.772235,\n+    \"atime\": 1797367051.7763405,\n+    \"mtime\": 1797367051.7763405,\n     \"path\": \"/var/lib/app/.setup-done\",\n-    \"state\": \"absent\"\n+    \"state\": \"touch\"\n }\n\nchanged: [localhost]",
+   "second": "TASK [Mark the host as set up] *************************************************\n--- before\n+++ after\n@@ -1,6 +1,6 @@\n {\n-    \"atime\": 1797367051.776352,\n-    \"mtime\": 1797367051.776352,\n+    \"atime\": 1797367053.6942759,\n+    \"mtime\": 1797367053.6942759,\n     \"path\": \"/var/lib/app/.setup-done\",\n-    \"state\": \"file\"\n+    \"state\": \"touch\"\n }\n\nchanged: [localhost]"
+  },
+  "lineinfile#0": {
+   "first": "TASK [Set the worker count] ****************************************************\n--- before: /etc/app/app.conf (content)\n+++ after: /etc/app/app.conf (content)\n@@ -1,4 +1,4 @@\n # app.conf\n port=8080\n-workers=2\n+workers=4\n log_level=info\n\nchanged: [localhost]",
+   "second": "TASK [Set the worker count] ****************************************************\nok: [localhost]"
+  },
+  "lineinfile#1": {
+   "first": "TASK [Turn on metrics after the port line] *************************************\n--- before: /etc/app/app.conf (content)\n+++ after: /etc/app/app.conf (content)\n@@ -1,4 +1,5 @@\n # app.conf\n port=8080\n+metrics=true\n workers=2\n log_level=info\n\nchanged: [localhost]",
+   "second": "TASK [Turn on metrics after the port line] *************************************\nok: [localhost]"
+  },
+  "lineinfile#2": {
+   "first": "TASK [Remove the old server] ***************************************************\n--- before: /etc/hosts.app (content)\n+++ after: /etc/hosts.app (content)\n@@ -1,3 +1,2 @@\n 10.0.0.11 web01\n-10.0.0.99 old-web\n 10.0.0.12 web02\n\nchanged: [localhost]",
+   "second": "TASK [Remove the old server] ***************************************************\nok: [localhost]"
+  },
+  "lineinfile#3": {
+   "first": "TASK [Add a line to a missing file] ********************************************\nfatal: [localhost]: FAILED! => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"msg\": \"Destination /etc/app/extra.conf does not exist !\", \"rc\": 257}",
+   "second": "TASK [Add a line to a missing file] ********************************************\nfatal: [localhost]: FAILED! => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"msg\": \"Destination /etc/app/extra.conf does not exist !\", \"rc\": 257}"
+  },
+  "blockinfile#0": {
+   "first": "TASK [Add the app servers] *****************************************************\n--- before: /etc/hosts.app (content)\n+++ after: /etc/hosts.app (content)\n@@ -1 +1,5 @@\n 127.0.0.1 localhost\n+# BEGIN ANSIBLE MANAGED BLOCK\n+10.0.0.11 web01\n+10.0.0.12 web02\n+# END ANSIBLE MANAGED BLOCK\n\nchanged: [localhost]",
+   "second": "TASK [Add the app servers] *****************************************************\nok: [localhost]"
+  },
+  "blockinfile#1": {
+   "first": "TASK [Add the database servers] ************************************************\n--- before: /etc/hosts.app (content)\n+++ after: /etc/hosts.app (content)\n@@ -1 +1,4 @@\n 127.0.0.1 localhost\n+# BEGIN ANSIBLE MANAGED: databases\n+10.0.1.21 db01\n+# END ANSIBLE MANAGED: databases\n\nchanged: [localhost]",
+   "second": "TASK [Add the database servers] ************************************************\nok: [localhost]"
+  },
+  "replace#0": {
+   "first": "TASK [Point at the new database] ***********************************************\n--- before: /etc/app/app.conf\n+++ after: /etc/app/app.conf\n@@ -1,2 +1,2 @@\n-db_host=db-old.internal\n-replica=db-old.internal\n+db_host=db01.internal\n+replica=db01.internal\n\nchanged: [localhost]",
+   "second": "TASK [Point at the new database] ***********************************************\nok: [localhost]"
+  },
+  "replace#1": {
+   "first": "TASK [Rename the _ms settings] *************************************************\n--- before: /etc/app/app.conf\n+++ after: /etc/app/app.conf\n@@ -1,2 +1,2 @@\n-timeout_ms=500\n-retry_ms=200\n+timeout_millis=500\n+retry_millis=200\n\nchanged: [localhost]",
+   "second": "TASK [Rename the _ms settings] *************************************************\nok: [localhost]"
+  },
+  "stat#0": {
+   "first": "TASK [Look at the config] ******************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"stat\": {\"atime\": 1797367099.9879522, \"attr_flags\": \"e\", \"attributes\": [\"extents\"], \"block_size\": 4096, \"blocks\": 8, \"charset\": \"us-ascii\", \"checksum\": \"6c7740f1850954590723672d1bf9055ee25e303f\", \"ctime\": 1797367099.9919522, \"dev\": 2096, \"device_type\": 0, \"executable\": false, \"exists\": true, \"gid\": 1000, \"gr_name\": \"deploy\", \"inode\": 299872, \"isblk\": false, \"ischr\": false, \"isdir\": false, \"isfifo\": false, \"isgid\": false, \"islnk\": false, \"isreg\": true, \"issock\": false, \"isuid\": false, \"mimetype\": \"text/plain\", \"mode\": \"0644\", \"mtime\": 1797367099.9904041, \"nlink\": 1, \"path\": \"/etc/app/app.conf\", \"pw_name\": \"deploy\", \"readable\": true, \"rgrp\": true, \"roth\": true, \"rusr\": true, \"size\": 46, \"uid\": 1000, \"version\": \"2899355854\", \"wgrp\": false, \"woth\": false, \"writeable\": true, \"wusr\": true, \"xgrp\": false, \"xoth\": false, \"xusr\": false}}\n\nTASK [Report it] ***************************************************************\nok: [localhost] => {\n    \"msg\": \"exists=True size=46 mode=0644\"\n}",
+   "second": "TASK [Look at the config] ******************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"stat\": {\"atime\": 1797367102.2719388, \"attr_flags\": \"e\", \"attributes\": [\"extents\"], \"block_size\": 4096, \"blocks\": 8, \"charset\": \"us-ascii\", \"checksum\": \"6c7740f1850954590723672d1bf9055ee25e303f\", \"ctime\": 1797367099.9919522, \"dev\": 2096, \"device_type\": 0, \"executable\": false, \"exists\": true, \"gid\": 1000, \"gr_name\": \"deploy\", \"inode\": 299872, \"isblk\": false, \"ischr\": false, \"isdir\": false, \"isfifo\": false, \"isgid\": false, \"islnk\": false, \"isreg\": true, \"issock\": false, \"isuid\": false, \"mimetype\": \"text/plain\", \"mode\": \"0644\", \"mtime\": 1797367099.9904041, \"nlink\": 1, \"path\": \"/etc/app/app.conf\", \"pw_name\": \"deploy\", \"readable\": true, \"rgrp\": true, \"roth\": true, \"rusr\": true, \"size\": 46, \"uid\": 1000, \"version\": \"2899355854\", \"wgrp\": false, \"woth\": false, \"writeable\": true, \"wusr\": true, \"xgrp\": false, \"xoth\": false, \"xusr\": false}}\n\nTASK [Report it] ***************************************************************\nok: [localhost] => {\n    \"msg\": \"exists=True size=46 mode=0644\"\n}"
+  },
+  "stat#1": {
+   "first": "TASK [Look for a lock file] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"stat\": {\"exists\": false}}\n\nTASK [Report it] ***************************************************************\nok: [localhost] => {\n    \"msg\": \"exists=False\"\n}",
+   "second": "TASK [Look for a lock file] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"stat\": {\"exists\": false}}\n\nTASK [Report it] ***************************************************************\nok: [localhost] => {\n    \"msg\": \"exists=False\"\n}"
+  },
+  "find#0": {
+   "first": "TASK [Find the app's logs] *****************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"examined\": 3, \"files\": [{\"atime\": 1797367110.7503407, \"ctime\": 1797367110.7518888, \"dev\": 2096, \"gid\": 1000, \"gr_name\": \"deploy\", \"inode\": 299876, \"isblk\": false, \"ischr\": false, \"isdir\": false, \"isfifo\": false, \"isgid\": false, \"islnk\": false, \"isreg\": true, \"issock\": false, \"isuid\": false, \"mode\": \"0644\", \"mtime\": 1797367110.750417, \"nlink\": 1, \"path\": \"/var/log/app/app.log.1\", \"pw_name\": \"deploy\", \"rgrp\": true, \"roth\": true, \"rusr\": true, \"size\": 2, \"uid\": 1000, \"wgrp\": false, \"woth\": false, \"wusr\": true, \"xgrp\": false, \"xoth\": false, \"xusr\": false}, {\"atime\": 1797367110.7504895, \"ctime\": 1797367110.7518888, \"dev\": 2096, \"gid\": 1000, \"gr_name\": \"deploy\", \"inode\": 299878, \"isblk\": false, \"ischr\": false, \"isdir\": false, \"isfifo\": false, \"isgid\": false, \"islnk\": false, \"isreg\": true, \"issock\": false, \"isuid\": false, \"mode\": \"0644\", \"mtime\": 1797367110.7505214, \"nlink\": 1, \"path\": \"/var/log/app/app.log\", \"pw_name\": \"deploy\", \"rgrp\": true, \"roth\": true, \"rusr\": true, \"size\": 2, \"uid\": 1000, \"wgrp\": false, \"woth\": false, \"wusr\": true, \"xgrp\": false, \"xoth\": false, \"xusr\": false}], \"matched\": 2, \"msg\": \"All paths examined\", \"skipped_paths\": {}}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"msg\": [\n        \"/var/log/app/app.log\",\n        \"/var/log/app/app.log.1\"\n    ]\n}",
+   "second": "TASK [Find the app's logs] *****************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"examined\": 3, \"files\": [{\"atime\": 1797367110.7503407, \"ctime\": 1797367110.7518888, \"dev\": 2096, \"gid\": 1000, \"gr_name\": \"deploy\", \"inode\": 299876, \"isblk\": false, \"ischr\": false, \"isdir\": false, \"isfifo\": false, \"isgid\": false, \"islnk\": false, \"isreg\": true, \"issock\": false, \"isuid\": false, \"mode\": \"0644\", \"mtime\": 1797367110.750417, \"nlink\": 1, \"path\": \"/var/log/app/app.log.1\", \"pw_name\": \"deploy\", \"rgrp\": true, \"roth\": true, \"rusr\": true, \"size\": 2, \"uid\": 1000, \"wgrp\": false, \"woth\": false, \"wusr\": true, \"xgrp\": false, \"xoth\": false, \"xusr\": false}, {\"atime\": 1797367110.7504895, \"ctime\": 1797367110.7518888, \"dev\": 2096, \"gid\": 1000, \"gr_name\": \"deploy\", \"inode\": 299878, \"isblk\": false, \"ischr\": false, \"isdir\": false, \"isfifo\": false, \"isgid\": false, \"islnk\": false, \"isreg\": true, \"issock\": false, \"isuid\": false, \"mode\": \"0644\", \"mtime\": 1797367110.7505214, \"nlink\": 1, \"path\": \"/var/log/app/app.log\", \"pw_name\": \"deploy\", \"rgrp\": true, \"roth\": true, \"rusr\": true, \"size\": 2, \"uid\": 1000, \"wgrp\": false, \"woth\": false, \"wusr\": true, \"xgrp\": false, \"xoth\": false, \"xusr\": false}], \"matched\": 2, \"msg\": \"All paths examined\", \"skipped_paths\": {}}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"msg\": [\n        \"/var/log/app/app.log\",\n        \"/var/log/app/app.log.1\"\n    ]\n}"
+  },
+  "slurp#0": {
+   "first": "TASK [Read the installed version] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"content\": \"MS40LjIK\", \"encoding\": \"base64\", \"source\": \"/etc/app/version\"}\n\nTASK [Use it] ******************************************************************\nok: [localhost] => {\n    \"msg\": \"Installed: 1.4.2\"\n}",
+   "second": "TASK [Read the installed version] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"content\": \"MS40LjIK\", \"encoding\": \"base64\", \"source\": \"/etc/app/version\"}\n\nTASK [Use it] ******************************************************************\nok: [localhost] => {\n    \"msg\": \"Installed: 1.4.2\"\n}"
+  },
+  "fetch#0": {
+   "first": "TASK [Collect the app log] *****************************************************\nchanged: [localhost]",
+   "second": "TASK [Collect the app log] *****************************************************\nok: [localhost]"
+  },
+  "unarchive#0": {
+   "first": "TASK [Unpack the release] ******************************************************\nchanged: [localhost]",
+   "second": "TASK [Unpack the release] ******************************************************\nskipping: [localhost]"
+  },
+  "ini_file#0": {
+   "first": "TASK [Point at the new database] ***********************************************\n--- before: /etc/app/app.ini (content)\n+++ after: /etc/app/app.ini (content)\n@@ -2,4 +2,4 @@\n port = 8080\n \n [database]\n-host = db-old.internal\n+host = db01.internal\n\nchanged: [localhost]",
+   "second": "TASK [Point at the new database] ***********************************************\nok: [localhost]"
+  },
+  "ini_file#1": {
+   "first": "TASK [Turn on metrics] *********************************************************\n--- before: /etc/app/app.ini (content)\n+++ after: /etc/app/app.ini (content)\n@@ -1,2 +1,4 @@\n [server]\n port = 8080\n+[metrics]\n+enabled = true\n\nchanged: [localhost]",
+   "second": "TASK [Turn on metrics] *********************************************************\nok: [localhost]"
+  },
+  "command#0": {
+   "first": "TASK [Check the operating system] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": [\"uname\", \"-s\"], \"delta\": \"0:00:00.003542\", \"end\": \"2026-12-15 20:39:09.008643\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:09.005101\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"Linux\", \"stdout_lines\": [\"Linux\"]}",
+   "second": "TASK [Check the operating system] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": [\"uname\", \"-s\"], \"delta\": \"0:00:00.003466\", \"end\": \"2026-12-15 20:39:10.970793\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:10.967327\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"Linux\", \"stdout_lines\": [\"Linux\"]}"
+  },
+  "command#1": {
+   "first": "TASK [Initialise the data directory] *******************************************\nchanged: [localhost]",
+   "second": "TASK [Initialise the data directory] *******************************************\nok: [localhost]"
+  },
+  "command#2": {
+   "first": "TASK [Print a message with spaces] *********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": [\"echo\", \"two  spaces kept\"], \"delta\": \"0:00:00.003836\", \"end\": \"2026-12-15 20:39:18.039830\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:18.035994\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"two  spaces kept\", \"stdout_lines\": [\"two  spaces kept\"]}",
+   "second": "TASK [Print a message with spaces] *********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": [\"echo\", \"two  spaces kept\"], \"delta\": \"0:00:01.005686\", \"end\": \"2026-12-15 20:39:21.157199\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:20.151513\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"two  spaces kept\", \"stdout_lines\": [\"two  spaces kept\"]}"
+  },
+  "command#3": {
+   "first": "TASK [Run a check that fails] **************************************************\nfatal: [localhost]: FAILED! => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": true, \"cmd\": [\"ls\", \"/var/lib/missing\"], \"delta\": \"0:00:00.004112\", \"end\": \"2026-12-15 20:39:23.136094\", \"msg\": \"non-zero return code\", \"rc\": 2, \"start\": \"2026-12-15 20:39:23.131982\", \"stderr\": \"ls: cannot access '/var/lib/missing': No such file or directory\", \"stderr_lines\": [\"ls: cannot access '/var/lib/missing': No such file or directory\"], \"stdout\": \"\", \"stdout_lines\": []}",
+   "second": "TASK [Run a check that fails] **************************************************\nfatal: [localhost]: FAILED! => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": true, \"cmd\": [\"ls\", \"/var/lib/missing\"], \"delta\": \"0:00:00.004084\", \"end\": \"2026-12-15 20:39:25.077139\", \"msg\": \"non-zero return code\", \"rc\": 2, \"start\": \"2026-12-15 20:39:25.073055\", \"stderr\": \"ls: cannot access '/var/lib/missing': No such file or directory\", \"stderr_lines\": [\"ls: cannot access '/var/lib/missing': No such file or directory\"], \"stdout\": \"\", \"stdout_lines\": []}"
+  },
+  "shell#0": {
+   "first": "TASK [Count errors in the log] *************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": \"grep -c ERROR /var/log/app/app.log\", \"delta\": \"0:00:00.004846\", \"end\": \"2026-12-15 20:39:27.359424\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:27.354578\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"2\", \"stdout_lines\": [\"2\"]}",
+   "second": "TASK [Count errors in the log] *************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": \"grep -c ERROR /var/log/app/app.log\", \"delta\": \"0:00:00.005234\", \"end\": \"2026-12-15 20:39:30.033157\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:30.027923\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"2\", \"stdout_lines\": [\"2\"]}"
+  },
+  "shell#1": {
+   "first": "TASK [Use a bash array] ********************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": \"set -o pipefail\\nitems=(web01 web02)\\necho \\\"hosts: ${items[*]}\\\"\\n\", \"delta\": \"0:00:00.005620\", \"end\": \"2026-12-15 20:39:32.456396\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:32.450776\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"hosts: web01 web02\", \"stdout_lines\": [\"hosts: web01 web02\"]}",
+   "second": "TASK [Use a bash array] ********************************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"cmd\": \"set -o pipefail\\nitems=(web01 web02)\\necho \\\"hosts: ${items[*]}\\\"\\n\", \"delta\": \"0:00:00.004069\", \"end\": \"2026-12-15 20:39:34.421588\", \"msg\": \"\", \"rc\": 0, \"start\": \"2026-12-15 20:39:34.417519\", \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"hosts: web01 web02\", \"stdout_lines\": [\"hosts: web01 web02\"]}"
+  },
+  "script#0": {
+   "first": "TASK [Run the report script] ***************************************************\nchanged: [localhost] => {\"changed\": true, \"rc\": 0, \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"report for nightly on Linux\\n\", \"stdout_lines\": [\"report for nightly on Linux\"]}",
+   "second": "TASK [Run the report script] ***************************************************\nchanged: [localhost] => {\"changed\": true, \"rc\": 0, \"stderr\": \"\", \"stderr_lines\": [], \"stdout\": \"report for nightly on Linux\\n\", \"stdout_lines\": [\"report for nightly on Linux\"]}"
+  },
+  "uri#0": {
+   "first": "TASK [Ask the app for its status] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"content_length\": \"37\", \"content_type\": \"application/json\", \"cookies\": {}, \"cookies_string\": \"\", \"date\": \"Tue, 15 Dec 2026 20:39:39 GMT\", \"elapsed\": 0, \"json\": {\"healthy\": true, \"version\": \"1.4.2\"}, \"last_modified\": \"Tue, 15 Dec 2026 20:39:36 GMT\", \"msg\": \"OK (37 bytes)\", \"redirected\": false, \"server\": \"SimpleHTTP/0.6 Python/3.10.12\", \"status\": 200, \"url\": \"http://localhost:8765/status.json\"}\n\nTASK [Use a field from it] *****************************************************\nok: [localhost] => {\n    \"msg\": \"version 1.4.2, healthy True\"\n}",
+   "second": "TASK [Ask the app for its status] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"content_length\": \"37\", \"content_type\": \"application/json\", \"cookies\": {}, \"cookies_string\": \"\", \"date\": \"Tue, 15 Dec 2026 20:39:41 GMT\", \"elapsed\": 0, \"json\": {\"healthy\": true, \"version\": \"1.4.2\"}, \"last_modified\": \"Tue, 15 Dec 2026 20:39:36 GMT\", \"msg\": \"OK (37 bytes)\", \"redirected\": false, \"server\": \"SimpleHTTP/0.6 Python/3.10.12\", \"status\": 200, \"url\": \"http://localhost:8765/status.json\"}\n\nTASK [Use a field from it] *****************************************************\nok: [localhost] => {\n    \"msg\": \"version 1.4.2, healthy True\"\n}"
+  },
+  "uri#1": {
+   "first": "TASK [Call an endpoint that doesn't exist] *************************************\nfatal: [localhost]: FAILED! => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"connection\": \"close\", \"content_length\": \"469\", \"content_type\": \"text/html;charset=utf-8\", \"date\": \"Tue, 15 Dec 2026 20:39:44 GMT\", \"elapsed\": 0, \"msg\": \"Status code was 404 and not [200]: HTTP Error 404: File not found\", \"redirected\": false, \"server\": \"SimpleHTTP/0.6 Python/3.10.12\", \"status\": 404, \"url\": \"http://localhost:8765/missing\"}",
+   "second": "TASK [Call an endpoint that doesn't exist] *************************************\nfatal: [localhost]: FAILED! => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"connection\": \"close\", \"content_length\": \"469\", \"content_type\": \"text/html;charset=utf-8\", \"date\": \"Tue, 15 Dec 2026 20:39:46 GMT\", \"elapsed\": 0, \"msg\": \"Status code was 404 and not [200]: HTTP Error 404: File not found\", \"redirected\": false, \"server\": \"SimpleHTTP/0.6 Python/3.10.12\", \"status\": 404, \"url\": \"http://localhost:8765/missing\"}"
+  },
+  "uri#2": {
+   "first": "TASK [Check whether the page exists] *******************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"body\": \"<!DOCTYPE HTML PUBLIC \\\"-//W3C//DTD HTML 4.01//EN\\\"\\n        \\\"http://www.w3.org/TR/html4/strict.dtd\\\">\\n<html>\\n    <head>\\n        <meta http-equiv=\\\"Content-Type\\\" content=\\\"text/html;charset=utf-8\\\">\\n        <title>Error response</title>\\n    </head>\\n    <body>\\n        <h1>Error response</h1>\\n        <p>Error code: 404</p>\\n        <p>Message: File not found.</p>\\n        <p>Error code explanation: HTTPStatus.NOT_FOUND - Nothing matches the given URI.</p>\\n    </body>\\n</html>\\n\", \"changed\": false, \"connection\": \"close\", \"content_length\": \"469\", \"content_type\": \"text/html;charset=utf-8\", \"date\": \"Tue, 15 Dec 2026 20:39:49 GMT\", \"elapsed\": 0, \"msg\": \"HTTP Error 404: File not found\", \"redirected\": false, \"server\": \"SimpleHTTP/0.6 Python/3.10.12\", \"status\": 404, \"url\": \"http://localhost:8765/missing\"}",
+   "second": "TASK [Check whether the page exists] *******************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"body\": \"<!DOCTYPE HTML PUBLIC \\\"-//W3C//DTD HTML 4.01//EN\\\"\\n        \\\"http://www.w3.org/TR/html4/strict.dtd\\\">\\n<html>\\n    <head>\\n        <meta http-equiv=\\\"Content-Type\\\" content=\\\"text/html;charset=utf-8\\\">\\n        <title>Error response</title>\\n    </head>\\n    <body>\\n        <h1>Error response</h1>\\n        <p>Error code: 404</p>\\n        <p>Message: File not found.</p>\\n        <p>Error code explanation: HTTPStatus.NOT_FOUND - Nothing matches the given URI.</p>\\n    </body>\\n</html>\\n\", \"changed\": false, \"connection\": \"close\", \"content_length\": \"469\", \"content_type\": \"text/html;charset=utf-8\", \"date\": \"Tue, 15 Dec 2026 20:39:51 GMT\", \"elapsed\": 0, \"msg\": \"HTTP Error 404: File not found\", \"redirected\": false, \"server\": \"SimpleHTTP/0.6 Python/3.10.12\", \"status\": 404, \"url\": \"http://localhost:8765/missing\"}"
+  },
+  "get_url#0": {
+   "first": "TASK [Download the installer] **************************************************\nchanged: [localhost]",
+   "second": "TASK [Download the installer] **************************************************\nok: [localhost]"
+  },
+  "wait_for#0": {
+   "first": "TASK [Wait for the app to listen] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"elapsed\": 0, \"match_groupdict\": {}, \"match_groups\": [], \"path\": null, \"port\": 8765, \"search_regex\": null, \"state\": \"started\"}",
+   "second": "TASK [Wait for the app to listen] **********************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"elapsed\": 0, \"match_groupdict\": {}, \"match_groups\": [], \"path\": null, \"port\": 8765, \"search_regex\": null, \"state\": \"started\"}"
+  },
+  "wait_for#1": {
+   "first": "TASK [Wait until the app says it's ready] **************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"elapsed\": 0, \"gid\": 1000, \"group\": \"deploy\", \"match_groupdict\": {}, \"match_groups\": [], \"mode\": \"0644\", \"owner\": \"deploy\", \"path\": \"/var/log/app/app.log\", \"port\": null, \"search_regex\": \"Ready to accept connections\", \"size\": 36, \"state\": \"file\", \"uid\": 1000}",
+   "second": "TASK [Wait until the app says it's ready] **************************************\nok: [localhost] => {\"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"changed\": false, \"elapsed\": 0, \"gid\": 1000, \"group\": \"deploy\", \"match_groupdict\": {}, \"match_groups\": [], \"mode\": \"0644\", \"owner\": \"deploy\", \"path\": \"/var/log/app/app.log\", \"port\": null, \"search_regex\": \"Ready to accept connections\", \"size\": 36, \"state\": \"file\", \"uid\": 1000}"
+  },
+  "git#0": {
+   "first": "TASK [Check out release v1.0] **************************************************\n>> Newly checked out 93232267bc5e350f2a7c417916c4742cfd11c742\nchanged: [localhost] => {\"after\": \"93232267bc5e350f2a7c417916c4742cfd11c742\", \"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"before\": null, \"changed\": true}",
+   "second": "TASK [Check out release v1.0] **************************************************\nok: [localhost] => {\"after\": \"93232267bc5e350f2a7c417916c4742cfd11c742\", \"ansible_facts\": {\"discovered_interpreter_python\": \"/usr/bin/python3.10\"}, \"before\": \"93232267bc5e350f2a7c417916c4742cfd11c742\", \"changed\": false, \"remote_url_changed\": false}"
+  },
+  "set_fact#0": {
+   "first": "TASK [Work out the release path] ***********************************************\nok: [localhost] => {\"ansible_facts\": {\"release_dir\": \"/opt/app/releases/1.4.2\"}, \"changed\": false}\n\nTASK [Use it] ******************************************************************\nok: [localhost] => {\n    \"release_dir\": \"/opt/app/releases/1.4.2\"\n}",
+   "second": "TASK [Work out the release path] ***********************************************\nok: [localhost] => {\"ansible_facts\": {\"release_dir\": \"/opt/app/releases/1.4.2\"}, \"changed\": false}\n\nTASK [Use it] ******************************************************************\nok: [localhost] => {\n    \"release_dir\": \"/opt/app/releases/1.4.2\"\n}"
+  },
+  "set_fact#1": {
+   "first": "TASK [Start with two packages] *************************************************\nok: [localhost] => {\"ansible_facts\": {\"packages\": [\"nginx\", \"git\"]}, \"changed\": false}\n\nTASK [Add one more] ************************************************************\nok: [localhost] => {\"ansible_facts\": {\"packages\": [\"nginx\", \"git\", \"jq\"]}, \"changed\": false}\n\nTASK [Show the list] ***********************************************************\nok: [localhost] => {\n    \"packages\": [\n        \"nginx\",\n        \"git\",\n        \"jq\"\n    ]\n}",
+   "second": "TASK [Start with two packages] *************************************************\nok: [localhost] => {\"ansible_facts\": {\"packages\": [\"nginx\", \"git\"]}, \"changed\": false}\n\nTASK [Add one more] ************************************************************\nok: [localhost] => {\"ansible_facts\": {\"packages\": [\"nginx\", \"git\", \"jq\"]}, \"changed\": false}\n\nTASK [Show the list] ***********************************************************\nok: [localhost] => {\n    \"packages\": [\n        \"nginx\",\n        \"git\",\n        \"jq\"\n    ]\n}"
+  },
+  "debug#0": {
+   "first": "TASK [Show the config] *********************************************************\nok: [localhost] => {\n    \"app\": {\n        \"port\": 8080,\n        \"workers\": 4\n    }\n}",
+   "second": "TASK [Show the config] *********************************************************\nok: [localhost] => {\n    \"app\": {\n        \"port\": 8080,\n        \"workers\": 4\n    }\n}"
+  },
+  "debug#1": {
+   "first": "TASK [Say where we are] ********************************************************\nok: [localhost] => {\n    \"msg\": \"Deploying 1.4.2 to localhost\"\n}",
+   "second": "TASK [Say where we are] ********************************************************\nok: [localhost] => {\n    \"msg\": \"Deploying 1.4.2 to localhost\"\n}"
+  },
+  "debug#2": {
+   "first": "TASK [Detail for troubleshooting] **********************************************\nskipping: [localhost]",
+   "second": "TASK [Detail for troubleshooting] **********************************************\nskipping: [localhost]"
+  },
+  "assert#0": {
+   "first": "TASK [Check the settings] ******************************************************\nok: [localhost]",
+   "second": "TASK [Check the settings] ******************************************************\nok: [localhost]"
+  },
+  "assert#1": {
+   "first": "TASK [Check the settings] ******************************************************\nfatal: [localhost]: FAILED! => {\n    \"assertion\": \"workers > 0\",\n    \"changed\": false,\n    \"evaluated_to\": false,\n    \"msg\": \"workers must be above 0, got 0\"\n}",
+   "second": "TASK [Check the settings] ******************************************************\nfatal: [localhost]: FAILED! => {\n    \"assertion\": \"workers > 0\",\n    \"changed\": false,\n    \"evaluated_to\": false,\n    \"msg\": \"workers must be above 0, got 0\"\n}"
+  },
+  "fail#0": {
+   "first": "TASK [Stop unless confirmed] ***************************************************\nfatal: [localhost]: FAILED! => {\"changed\": false, \"msg\": \"This play changes production. Re-run with -e confirm=yes\"}",
+   "second": "TASK [Stop unless confirmed] ***************************************************\nfatal: [localhost]: FAILED! => {\"changed\": false, \"msg\": \"This play changes production. Re-run with -e confirm=yes\"}"
+  },
+  "include_vars#0": {
+   "first": "TASK [Load the environment's settings] *****************************************\nok: [localhost] => {\"ansible_facts\": {\"app_debug\": true, \"app_replicas\": 2}, \"ansible_included_var_files\": [\"/home/user/project/vars/staging.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"msg\": \"replicas=2 debug=True\"\n}",
+   "second": "TASK [Load the environment's settings] *****************************************\nok: [localhost] => {\"ansible_facts\": {\"app_debug\": true, \"app_replicas\": 2}, \"ansible_included_var_files\": [\"/home/user/project/vars/staging.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"msg\": \"replicas=2 debug=True\"\n}"
+  },
+  "include_vars#1": {
+   "first": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}",
+   "second": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}"
+  }
+ }
+}

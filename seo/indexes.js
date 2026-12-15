@@ -11,6 +11,7 @@
  */
 import { FILTERS } from './filters.js'
 import { ERRORS } from './errors.js'
+import { MODULES } from './modules.js'
 import { createRequire } from 'node:module'
 import { esc, exampleKey } from './util.js'
 
@@ -87,19 +88,19 @@ function checkGroups(kind, groups, key, all) {
 
 const versionLabel = (s) => (s.match(/core ([\d.]+)/) ?? [])[1] ?? s
 const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim()
-const searchText = (...parts) => esc(parts.join(' ').toLowerCase().replace(/\s+/g, ' '))
-const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+export const searchText = (...parts) => esc(parts.join(' ').toLowerCase().replace(/\s+/g, ' '))
+export const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 
 const SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
 
-function band(crumbs, count, unit) {
+export function band(crumbs, count, unit) {
   return `<div class="band"><div class="in">
 <nav aria-label="Breadcrumb"><a href="/">Ansible101</a><span aria-hidden="true"> / </span>${crumbs.map(([t, u], i) => (i === crumbs.length - 1 ? `<span aria-current="page">${esc(t)}</span>` : `<a href="${u}">${esc(t)}</a><span aria-hidden="true"> / </span>`)).join('')}</nav>
 <p class="num"><b data-ixcount>${count}</b><span>${esc(unit)}</span></p>
 </div></div>`
 }
 
-function head(title, lede, extra = '') {
+export function head(title, lede, extra = '') {
   return `<header class="ixhead">
 <h1>${esc(title)}</h1>
 <p class="lede">${lede}</p>
@@ -112,12 +113,12 @@ const require = createRequire(import.meta.url)
 const Lucide = require('lucide-react')
 const { createElement } = require('react')
 const { renderToStaticMarkup } = require('react-dom/server')
-function iconSvg(name) {
+export function iconSvg(name) {
   if (!Lucide[name]) throw new Error(`seo: no Lucide icon called ${name}`)
   return renderToStaticMarkup(createElement(Lucide[name], { size: 16, strokeWidth: 2, 'aria-hidden': true }))
 }
 
-function rail(groups, label, counts) {
+export function rail(groups, label, counts) {
   return `<aside class="rail">
 <label class="search"><span class="vh">Search ${esc(label)}</span>${SEARCH_ICON}<input type="search" data-ixq placeholder="Search ${esc(label)}" autocomplete="off" spellcheck="false" /><kbd aria-hidden="true">/</kbd></label>
 <p class="railhead">Sections</p>
@@ -127,7 +128,7 @@ ${groups.map((g) => `<li><a href="#${g.id}"><span>${esc(g.name)}</span><span cla
 </aside>`
 }
 
-function group(g, count, inner, cls = 'rows') {
+export function group(g, count, inner, cls = 'rows') {
   return `<section class="grp" id="${g.id}" data-ixgroup>
 <h2><span class="pic" aria-hidden="true">${iconSvg(g.icon)}</span>${esc(g.name)}<span class="n">${count}</span></h2>
 ${g.note ? `<p class="gnote">${esc(g.note)}</p>` : ''}
@@ -137,9 +138,9 @@ ${inner}
 </section>`
 }
 
-const NONE = '<p class="none" data-ixnone hidden>Nothing matches. Try a shorter word, or <a href="/guides">browse the guides</a>.</p>'
+export const NONE = '<p class="none" data-ixnone hidden>Nothing matches. Try a shorter word, or <a href="/guides">browse the guides</a>.</p>'
 
-function itemList(name, urls) {
+export function itemList(name, urls) {
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -317,7 +318,12 @@ function guidesPage({ guides }) {
 </a>`
   }
   const sections = GUIDE_TOPICS.map((t) => group(t, t.slugs.length, t.slugs.map((s) => row(bySlug.get(s), t)).join('\n'))).join('\n')
-  const reference = group({ id: 'reference', icon: 'BookOpen', name: 'Reference', note: 'Look things up by name, with output from real Ansible.' }, 2, `
+  const reference = group({ id: 'reference', icon: 'BookOpen', name: 'Reference', note: 'Look things up by name, with output from real Ansible.' }, 3, `
+<a class="row grow" href="/modules" data-ix="${searchText('modules reference', MODULES.map((m) => m.name).join(' '))}">
+<span class="ttl">Modules</span>
+<span class="sm">copy, template, lineinfile, command, uri and more, each example run twice in Ansible to show what changes and whether it's idempotent.</span>
+<span class="meta">${MODULES.length} pages</span>
+</a>
 <a class="row grow" href="/filters" data-ix="${searchText('filters and tests reference', FILTERS.map((f) => f.name).join(' '))}">
 <span class="ttl">Filters and tests</span>
 <span class="sm">One page per filter and test, such as selectattr, combine, regex_replace and version, with every example run in Ansible.</span>
@@ -338,7 +344,7 @@ function guidesPage({ guides }) {
       'Ansible guides',
       'Short answers to the questions that come up when a playbook doesn\'t do what you expected. Each one ends with a worked example that opens in Ansible101, so you can change it and see what happens.',
     ),
-    aside: rail([...GUIDE_TOPICS, { id: 'reference', name: 'Reference' }], 'guides', { ...counts, reference: 2 }),
+    aside: rail([...GUIDE_TOPICS, { id: 'reference', name: 'Reference' }], 'guides', { ...counts, reference: 3 }),
     body: `<h2 class="vh">All guides</h2>\n${sections}\n${reference}\n${NONE}`,
     jsonLd: itemList('Ansible guides', { self: '/guides', items: guides.map((g) => [g.title, `/guides/${g.slug}`]) }),
   }
