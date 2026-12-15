@@ -232,12 +232,12 @@ export default function ResolveView({
             <span className="text-xs text-ink2">In groups:</span>
             {resolution.hostGroups.length === 0 && <span className="text-xs text-ink3 italic">only all</span>}
             {resolution.hostGroups.map((g) => (
-              <span key={g} className="text-xs px-1.5 rounded-full bg-panel2 border border-line text-ok">{g}</span>
+              <span key={g} className="text-xs px-1.5 rounded-sm bg-panel2 border border-line text-ok">{g}</span>
             ))}
             <span className="ml-2 text-xs text-ink2">Targeted by:</span>
             {resolution.plays.length === 0 && <span className="text-xs text-changed italic">no play</span>}
             {resolution.plays.map((p, i) => (
-              <span key={i} className="text-xs px-1.5 rounded-full bg-panel2 border border-line text-signalink">{p}</span>
+              <span key={i} className="text-xs px-1.5 rounded-sm bg-panel2 border border-line text-signalink">{p}</span>
             ))}
           </div>
         )}

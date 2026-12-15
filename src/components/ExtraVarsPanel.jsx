@@ -33,7 +33,7 @@ export default function ExtraVarsPanel({
         <div className="px-3 pb-3 flex flex-col gap-3">
           {/* @file picks */}
           <div>
-            <p className="text-xs tracking-widest text-ink3 mb-1">-e @file</p>
+            <p className="font-mono text-xs text-ink3 mb-1">-e @file</p>
             <div className="flex flex-col gap-1">
               {picked.map((f) => (
                 <div key={f} className="flex items-center gap-2 rounded bg-panel2 border border-line px-2 py-1">
@@ -68,7 +68,7 @@ export default function ExtraVarsPanel({
 
           {/* key=value rows */}
           <div>
-            <p className="text-xs tracking-widest text-ink3 mb-1">-e key=value</p>
+            <p className="font-mono text-xs text-ink3 mb-1">-e key=value</p>
             <div className="flex flex-col gap-1">
               {pairs.map((p, i) => (
                 <div key={i} className="flex items-center gap-1.5">

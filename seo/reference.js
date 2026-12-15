@@ -80,13 +80,13 @@ ${pre(out.text)}
     if (f.examples.some((ex) => ex.unordered)) notes.push('The order of the result isn\'t guaranteed: Ansible may use a set internally. Add <code>| sort</code> if the order matters, for example in a template whose output you compare.')
     const related = (f.related ?? []).map(linkTo).filter(Boolean)
 
-    const body = `<p class="kicker">Ansible ${kindWord} · ${esc(f.source)}</p>
-<h1>${esc(f.name)}</h1>
+    const body = `<h1>${esc(f.name)}</h1>
 <p class="lede">${esc(f.summary)}</p>
 ${pre(f.syntax)}
+<p class="note">Source: ${esc(f.source)}</p>
 ${f.intro}
 <h2>Examples</h2>
-<p class="note">Each result below is what Ansible (ansible-core ${esc(versionLabel(filterResults.ansible))}) returned for the example, not a hand-written answer. Expressions are written as they appear inside double quotes in a YAML file.</p>
+<p class="note">Each result below is what ansible-core ${esc(versionLabel(filterResults.ansible))} returned for the example. Expressions are written as they appear inside double quotes in a YAML file.</p>
 ${examples}
 ${notes.length ? `<h2>Things to know</h2>\n<ul>\n${notes.map((n) => `<li>${n}</li>`).join('\n')}\n</ul>` : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
@@ -123,8 +123,7 @@ ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
     const files = Object.entries(e.files).filter(([n]) => n !== 'inventory.ini')
     const cmd = `ansible-playbook ${(e.args ?? ['-i', 'inventory.ini', 'site.yml']).join(' ')}`
     const related = (e.related ?? []).map(linkTo).filter(Boolean)
-    const body = `<p class="kicker">Ansible error</p>
-<h1>${esc(e.title)}</h1>
+    const body = `<h1>${esc(e.title)}</h1>
 <p class="lede">${esc(e.summary)}</p>
 <h2>What Ansible prints</h2>
 <p class="note">Reproduced with ansible-core ${esc(versionLabel(errorResults.ansible))} by running <code>${esc(cmd)}</code> on the playbook below. Other versions word some messages slightly differently.</p>

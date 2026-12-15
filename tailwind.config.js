@@ -33,6 +33,8 @@ export default {
         mono: ['JetBrains Mono', 'ui-monospace', 'Consolas', 'monospace'],
       },
       borderRadius: { DEFAULT: '2px', sm: '2px', md: '3px' },
+      // DESIGN.md: only floating things get a shadow, and always this one.
+      boxShadow: { lg: '0 12px 28px -10px rgb(0 0 0 / 0.4)' },
       fontSize: {
         xs: ['12px', '16px'],
         sm: ['13px', '18px'],

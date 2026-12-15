@@ -11,6 +11,7 @@
  */
 import { FILTERS } from './filters.js'
 import { ERRORS } from './errors.js'
+import { createRequire } from 'node:module'
 import { esc, exampleKey } from './util.js'
 
 const SITE = 'https://ansible101.com'
@@ -18,55 +19,55 @@ const SITE = 'https://ansible101.com'
 // ── groups ────────────────────────────────────────────────────────────────
 
 const FILTER_GROUPS = [
-  { id: 'defaults', glyph: '?:', name: 'Defaults and conditions', note: 'Fallback values, required values and picking between two values.',
+  { id: 'defaults', icon: 'CircleHelp', name: 'Defaults and conditions', note: 'Fallback values, required values and picking between two values.',
     names: ['default', 'mandatory', 'ternary', 'bool'] },
-  { id: 'selecting', glyph: '[?]', name: 'Picking items from lists', note: 'Keep, drop or pull out fields from a list of items, usually a list of dictionaries.',
+  { id: 'selecting', icon: 'ListFilter', name: 'Picking items from lists', note: 'Keep, drop or pull out fields from a list of items, usually a list of dictionaries.',
     names: ['selectattr', 'rejectattr', 'map', 'select', 'reject', 'extract', 'first', 'last'] },
-  { id: 'dicts', glyph: '{}', name: 'Dictionaries', note: 'Merge dictionaries and turn them into lists you can loop over, and back.',
+  { id: 'dicts', icon: 'Braces', name: 'Dictionaries', note: 'Merge dictionaries and turn them into lists you can loop over, and back.',
     names: ['combine', 'dict2items', 'items2dict'] },
-  { id: 'lists', glyph: '[]', name: 'Lists and sets', note: 'Flatten, de-duplicate, combine, sort and measure lists.',
+  { id: 'lists', icon: 'List', name: 'Lists and sets', note: 'Flatten, de-duplicate, combine, sort and measure lists.',
     names: ['list', 'flatten', 'unique', 'union', 'intersect', 'difference', 'symmetric_difference', 'zip', 'zip_longest', 'product', 'subelements', 'batch', 'sort', 'reverse', 'max', 'min', 'sum', 'length'] },
-  { id: 'strings', glyph: 'Aa', name: 'Strings and regular expressions', note: 'Change case, trim, split, join, replace and search text.',
+  { id: 'strings', icon: 'Type', name: 'Strings and regular expressions', note: 'Change case, trim, split, join, replace and search text.',
     names: ['regex_replace', 'regex_search', 'regex_findall', 'split', 'join', 'replace', 'trim', 'lower', 'upper', 'capitalize', 'title', 'quote', 'regex_escape'] },
-  { id: 'formats', glyph: '64', name: 'JSON, YAML and base64', note: 'Read command output and API responses, and write config files.',
+  { id: 'formats', icon: 'FileJson', name: 'JSON, YAML and base64', note: 'Read command output and API responses, and write config files.',
     names: ['b64decode', 'b64encode', 'from_json', 'to_json', 'to_nice_json', 'from_yaml', 'to_yaml', 'to_nice_yaml'] },
-  { id: 'paths', glyph: '/', name: 'File paths', note: 'Take paths apart.',
+  { id: 'paths', icon: 'Folder', name: 'File paths', note: 'Take paths apart.',
     names: ['basename', 'dirname', 'splitext'] },
-  { id: 'types', glyph: '#', name: 'Numbers, sizes and types', note: 'Convert between strings and numbers, round, read and print sizes, and check what type a value really is.',
+  { id: 'types', icon: 'Hash', name: 'Numbers, sizes and types', note: 'Convert between strings and numbers, round, read and print sizes, and check what type a value really is.',
     names: ['int', 'float', 'round', 'string', 'human_readable', 'human_to_bytes', 'type_debug'] },
-  { id: 'results', glyph: 'rc', name: 'Task result tests', note: 'Check a registered result: did the task fail, change something or get skipped?',
+  { id: 'results', icon: 'ListChecks', name: 'Task result tests', note: 'Check a registered result: did the task fail, change something or get skipped?',
     names: ['failed', 'succeeded', 'changed', 'skipped'] },
-  { id: 'tests', glyph: 'is', name: 'Tests', note: 'Yes-or-no checks used with is, in when: and inside select and selectattr.',
+  { id: 'tests', icon: 'CircleCheck', name: 'Tests', note: 'Yes-or-no checks used with is, in when: and inside select and selectattr.',
     names: ['defined', 'equalto', 'in', 'contains', 'subset', 'superset', 'version', 'match', 'search', 'regex', 'truthy', 'falsy', 'number', 'mapping', 'sequence'] },
 ]
 
 const ERROR_GROUPS = [
-  { id: 'variables', glyph: '{{', name: 'Variables and templates', note: 'A value is missing, has the wrong shape or a template can\'t be read.',
+  { id: 'variables', icon: 'Variable', name: 'Variables and templates', note: 'A value is missing, has the wrong shape or a template can\'t be read.',
     slugs: ['undefined-variable', 'dict-object-has-no-attribute', 'list-object-has-no-attribute', 'none-has-no-attribute', 'str-object-has-no-attribute', 'item-is-undefined', 'recursive-loop-detected', 'missing-quotes-around-template', 'template-error-expected-token', 'unexpected-end-of-template', 'unexpected-templating-type-error', 'conditional-check-failed', 'conditional-jinja2-delimiters', 'loop-requires-a-list', 'found-variable-using-reserved-name'] },
-  { id: 'yaml', glyph: ':', name: 'YAML syntax', note: 'The file isn\'t valid YAML, so Ansible stops before anything runs.',
+  { id: 'yaml', icon: 'FileWarning', name: 'YAML syntax', note: 'The file isn\'t valid YAML, so Ansible stops before anything runs.',
     slugs: ['mapping-values-not-allowed', 'did-not-find-expected-key', 'did-not-find-expected-indicator', 'found-tab-character', 'found-unknown-escape-character', 'found-a-duplicate-dict-key'] },
-  { id: 'tasks', glyph: '>_', name: 'Plays, tasks and modules', note: 'A play or task is written wrongly, uses a module Ansible can\'t find, or its command fails.',
+  { id: 'tasks', icon: 'SquareTerminal', name: 'Plays, tasks and modules', note: 'A play or task is written wrongly, uses a module Ansible can\'t find, or its command fails.',
     slugs: ['hosts-field-required', 'not-a-valid-attribute-for-a-play', 'vars-must-be-a-dictionary', 'no-module-action-detected', 'conflicting-action-statements', 'couldnt-resolve-module-action', 'unsupported-parameters', 'missing-required-arguments', 'invalid-variable-name-in-register', 'non-zero-return-code', 'assertion-failed', 'handler-not-found'] },
-  { id: 'connection', glyph: '<>', name: 'Connections and SSH', note: 'Ansible can\'t reach or log in to a host.',
+  { id: 'connection', icon: 'Plug', name: 'Connections and SSH', note: 'Ansible can\'t reach or log in to a host.',
     slugs: ['host-unreachable', 'sshpass-required', 'sudo-password-required'] },
-  { id: 'inventory', glyph: '@', name: 'Inventory and hosts', note: 'Ansible can\'t read the inventory, a group name is a problem, or no host matches.',
+  { id: 'inventory', icon: 'Server', name: 'Inventory and hosts', note: 'Ansible can\'t read the inventory, a group name is a problem, or no host matches.',
     slugs: ['could-not-match-supplied-host-pattern', 'unable-to-parse-inventory', 'invalid-characters-in-group-names'] },
-  { id: 'vault', glyph: '**', name: 'Vault', note: 'Encrypted variables and files that can\'t be decrypted.',
+  { id: 'vault', icon: 'Lock', name: 'Vault', note: 'Encrypted variables and files that can\'t be decrypted.',
     slugs: ['vault-no-secrets', 'vault-decryption-failed'] },
-  { id: 'files', glyph: '/', name: 'Files and roles', note: 'A playbook, file, directory or role isn\'t where Ansible looks for it.',
+  { id: 'files', icon: 'FolderSearch', name: 'Files and roles', note: 'A playbook, file, directory or role isn\'t where Ansible looks for it.',
     slugs: ['playbook-could-not-be-found', 'could-not-find-or-access', 'destination-directory-does-not-exist', 'file-lookup-not-found', 'role-not-found'] },
 ]
 
 const GUIDE_TOPICS = [
-  { id: 'variables', glyph: '=', name: 'Variables',
+  { id: 'variables', icon: 'Variable', name: 'Variables',
     slugs: ['ansible-variable-precedence', 'ansible-pass-variables-between-plays', 'ansible-magic-variables', 'ansible-facts', 'ansible-default-omit', 'ansible-vault'] },
-  { id: 'flow', glyph: '>', name: 'Run order, conditions and hosts',
+  { id: 'flow', icon: 'ListOrdered', name: 'Run order, conditions and hosts',
     slugs: ['ansible-playbook-execution-order', 'ansible-when-task-skipped', 'ansible-handlers', 'ansible-tags', 'ansible-check-mode-diff', 'ansible-delegate-to', 'ansible-rolling-updates-serial', 'ansible-limit-host-patterns'] },
-  { id: 'tasks', glyph: '>_', name: 'Loops, results and errors',
+  { id: 'tasks', icon: 'Repeat', name: 'Loops, results and errors',
     slugs: ['ansible-loops', 'ansible-register-variables', 'ansible-error-handling'] },
-  { id: 'jinja', glyph: '|', name: 'Jinja2 and templating',
+  { id: 'jinja', icon: 'Braces', name: 'Jinja2 and templating',
     slugs: ['ansible-jinja2-filters', 'ansible-template-module-jinja2'] },
-  { id: 'upgrading', glyph: '^', name: 'Upgrading',
+  { id: 'upgrading', icon: 'CircleArrowUp', name: 'Upgrading',
     slugs: ['ansible-core-2-19-upgrade'] },
 ]
 
@@ -98,13 +99,22 @@ function band(crumbs, count, unit) {
 </div></div>`
 }
 
-function head(title, lede, facts, extra = '') {
+function head(title, lede, extra = '') {
   return `<header class="ixhead">
 <h1>${esc(title)}</h1>
 <p class="lede">${lede}</p>
-${facts.length ? `<dl class="facts">${facts.map(([n, l]) => `<div><dt>${esc(l)}</dt><dd>${esc(String(n))}</dd></div>`).join('')}</dl>` : ''}
 ${extra}
 </header>`
+}
+
+// The app's own icon set (Lucide), drawn as SVG at build time.
+const require = createRequire(import.meta.url)
+const Lucide = require('lucide-react')
+const { createElement } = require('react')
+const { renderToStaticMarkup } = require('react-dom/server')
+function iconSvg(name) {
+  if (!Lucide[name]) throw new Error(`seo: no Lucide icon called ${name}`)
+  return renderToStaticMarkup(createElement(Lucide[name], { size: 16, strokeWidth: 2, 'aria-hidden': true }))
 }
 
 function rail(groups, label, counts) {
@@ -119,7 +129,7 @@ ${groups.map((g) => `<li><a href="#${g.id}"><span>${esc(g.name)}</span><span cla
 
 function group(g, count, inner, cls = 'rows') {
   return `<section class="grp" id="${g.id}" data-ixgroup>
-<h2><span class="pic" aria-hidden="true">${esc(g.glyph)}</span>${esc(g.name)}<span class="n">${count}</span></h2>
+<h2><span class="pic" aria-hidden="true">${iconSvg(g.icon)}</span>${esc(g.name)}<span class="n">${count}</span></h2>
 ${g.note ? `<p class="gnote">${esc(g.note)}</p>` : ''}
 <div class="${cls}">
 ${inner}
@@ -181,8 +191,7 @@ function filtersPage({ refPath, filterResults, guides }) {
     description: `${FILTERS.length} Ansible and Jinja2 filters and tests, each with worked examples whose results come from running them in Ansible: selectattr, map, combine, default, regex_replace, dict2items, version and more.`,
     hero: band([['Filters and tests', '/filters']], FILTERS.length, 'filters and tests') + head(
       'Ansible filters and tests',
-      `Every filter you reach for in a playbook, with examples you can copy. Each row shows a real example and what Ansible returned for it. Nothing on these pages is written from memory: the results come from running every example in ansible-core ${esc(version)}.`,
-      [[nFilters, 'Filters'], [nTests, 'Tests'], [nExamples, 'Examples run in Ansible'], [version, 'ansible-core']],
+      `One page for each of ${nFilters} filters and ${nTests} tests. Each row shows an example and the value it returned; all ${nExamples} examples were run in ansible-core ${esc(version)}.`,
       hasGuide ? '<p class="hnote">New to filters? Start with the <a href="/guides/ansible-jinja2-filters">Jinja2 filters guide</a>, then come back here.</p>' : '',
     ),
     aside: rail(FILTER_GROUPS, 'filters', counts),
@@ -204,7 +213,6 @@ function testsPage({ refPath, filterResults }) {
     hero: band([['Filters and tests', '/filters'], ['Tests', '/tests']], tests.length, 'tests') + head(
       'Ansible tests',
       'Tests answer yes or no and are used with <code>is</code>: in <code>when:</code> conditions, and inside <code>select</code> and <code>selectattr</code>. For filters, see <a href="/filters">all filters and tests</a>.',
-      [],
     ),
     aside: rail(groups, 'tests', Object.fromEntries(groups.map((x) => [x.id, x.names.length]))),
     body: `${groups.map((x) => group(x, x.names.length, x.names.map((n) => filterRow(byName.get(n), refPath, filterResults)).join('\n'))).join('\n')}\n${NONE}`,
@@ -285,8 +293,7 @@ function errorsPage({ errorResults }) {
     description: `${ERRORS.length} common Ansible errors, each reproduced with a real playbook: undefined variables, 'dict object' has no attribute, conflicting action statements, YAML syntax errors, loop requires a list and more.`,
     hero: band([['Errors', '/errors']], ERRORS.length, 'errors') + head(
       'Common Ansible errors',
-      'Paste part of the message into the search box. Each page shows the exact output, a small playbook that produces it, why it happens and how to fix it. Every message was printed by a real <code>ansible-playbook</code> run, not copied from a forum.',
-      [[ERRORS.length, 'Errors reproduced'], [nPre, 'Stop before any task runs'], [nRun, 'Fail a task'], [versionLabel(errorResults.ansible), 'ansible-core']],
+      `Search for part of the message you got. Each page shows the output of a small playbook that reproduces the error in ansible-core ${esc(versionLabel(errorResults.ansible))}, why it happens and how to fix it. ${nPre} stop the run before any task, ${nRun} fail a task.`,
     ),
     aside: rail(ERROR_GROUPS, 'errors', counts),
     body: `<h2 class="vh">All errors</h2>\n${sections}\n${NONE}`,
@@ -300,39 +307,27 @@ function guidesPage({ guides }) {
   checkGroups('guide', GUIDE_TOPICS, 'slugs', guides.map((g) => g.slug))
   const bySlug = new Map(guides.map((g) => [g.slug, g]))
   const counts = Object.fromEntries(GUIDE_TOPICS.map((t) => [t.id, t.slugs.length]))
-  let n = 0
-  const card = (g, topic) => {
-    n += 1
+  const row = (g, topic) => {
     const words = plain(g.body).split(' ').length
-    const sections = (g.body.match(/<h2[\s>]/g) ?? []).length
     const tool = TOOL_NAMES[g.example?.path] ?? 'Ansible101'
-    return `<a class="card" href="/guides/${g.slug}" data-ix="${searchText(g.title, g.description, topic.name)}">
-<span class="top"><span class="pic" aria-hidden="true">${String(n).padStart(2, '0')}</span>${Math.max(1, Math.round(words / 220))} min read · ${sections} sections</span>
-<span class="h">${esc(g.title)}</span>
-<span class="d">${esc(g.description)}</span>
-<span class="meta"><span>Worked example opens in the ${esc(tool)}</span></span>
+    return `<a class="row grow" href="/guides/${g.slug}" data-ix="${searchText(g.title, g.description, topic.name)}">
+<span class="ttl">${esc(g.title)}</span>
+<span class="sm">${esc(g.description)}</span>
+<span class="meta">${Math.max(1, Math.round(words / 220))} min read · example opens in the ${esc(tool)}</span>
 </a>`
   }
-  const sections = GUIDE_TOPICS.map((t) => group(t, t.slugs.length, t.slugs.map((s) => card(bySlug.get(s), t)).join('\n'), 'cards')).join('\n')
-  const nFilters = FILTERS.length
-  const reference = `<section class="grp" id="reference" data-ixgroup>
-<h2><span class="pic" aria-hidden="true">#</span>Reference<span class="n">2</span></h2>
-<p class="gnote">Look things up by name, with output from real Ansible.</p>
-<div class="cards two">
-<a class="card dest" href="/filters" data-ix="${searchText('filters and tests reference', FILTERS.map((f) => f.name).join(' '))}">
-<span class="top"><span class="pic" aria-hidden="true">|</span>${nFilters} pages</span>
-<span class="h">Filters and tests</span>
-<span class="d">One page per filter and test, such as selectattr, combine, regex_replace and version, with every example run in real Ansible.</span>
-<span class="meta">${FILTERS.slice(0, 8).map((f) => `<code>${esc(f.name)}</code>`).join('')}</span>
+  const sections = GUIDE_TOPICS.map((t) => group(t, t.slugs.length, t.slugs.map((s) => row(bySlug.get(s), t)).join('\n'))).join('\n')
+  const reference = group({ id: 'reference', icon: 'BookOpen', name: 'Reference', note: 'Look things up by name, with output from real Ansible.' }, 2, `
+<a class="row grow" href="/filters" data-ix="${searchText('filters and tests reference', FILTERS.map((f) => f.name).join(' '))}">
+<span class="ttl">Filters and tests</span>
+<span class="sm">One page per filter and test, such as selectattr, combine, regex_replace and version, with every example run in Ansible.</span>
+<span class="meta">${FILTERS.length} pages</span>
 </a>
-<a class="card dest" href="/errors" data-ix="${searchText('common errors reference', ERRORS.map((e) => e.title).join(' '))}">
-<span class="top"><span class="pic" aria-hidden="true">!</span>${ERRORS.length} pages</span>
-<span class="h">Common errors</span>
-<span class="d">The exact message, a playbook that causes it, and the fix: undefined variables, 'dict object' has no attribute, YAML syntax errors and more.</span>
-<span class="meta">${ERRORS.slice(0, 3).map((e) => `<code>${esc(clip(e.title, 34))}</code>`).join('')}</span>
-</a>
-</div>
-</section>`
+<a class="row grow" href="/errors" data-ix="${searchText('common errors reference', ERRORS.map((e) => e.title).join(' '))}">
+<span class="ttl">Common errors</span>
+<span class="sm">The exact message, a playbook that causes it, and the fix: undefined variables, 'dict object' has no attribute, YAML syntax errors and more.</span>
+<span class="meta">${ERRORS.length} pages</span>
+</a>`)
 
   return {
     file: 'guides/index.html',
@@ -342,7 +337,6 @@ function guidesPage({ guides }) {
     hero: band([['Guides', '/guides']], guides.length, 'guides') + head(
       'Ansible guides',
       'Short answers to the questions that come up when a playbook doesn\'t do what you expected. Each one ends with a worked example that opens in Ansible101, so you can change it and see what happens.',
-      [[guides.length, 'Guides'], [ERRORS.length, 'Error pages'], [nFilters, 'Filter and test pages']],
     ),
     aside: rail([...GUIDE_TOPICS, { id: 'reference', name: 'Reference' }], 'guides', { ...counts, reference: 2 }),
     body: `<h2 class="vh">All guides</h2>\n${sections}\n${reference}\n${NONE}`,

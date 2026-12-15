@@ -695,7 +695,7 @@ export default function FileExplorer({
                 <button
                   key={file.id}
                   onClick={() => onSwitch(file.id)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-mono transition-all ${
+                  className={`rounded-sm border px-3 py-1.5 text-xs font-mono transition-all ${
                     activeId === file.id
                       ? 'border-signal bg-signalsoft text-signalink'
                       : hasError
@@ -715,7 +715,7 @@ export default function FileExplorer({
               <button
                 key={item.filename}
                 onClick={() => onAddNamed(item.filename)}
-                className="rounded-full border border-changed bg-changed/10 px-3 py-1.5 text-xs font-mono text-changed transition-all"
+                className="rounded-sm border border-changed bg-changed/10 px-3 py-1.5 text-xs font-mono text-changed transition-all"
               >
                 + {item.filename}
               </button>

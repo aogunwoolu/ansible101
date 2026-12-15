@@ -29,7 +29,7 @@ function ImportModal({ parsed, format, onConfirm, onCancel }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 ">
       <div
-        className="rounded-sm border border-line bg-panel2 shadow-lg p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4 animate-scale-in">
+        className="rounded-sm border border-line bg-panel2 shadow-lg p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <FileInput size={16} className="text-ink2" />
           <span className="text-ink font-bold">Import inventory</span>
@@ -72,7 +72,7 @@ function ImportModal({ parsed, format, onConfirm, onCancel }) {
 
 function HostPill({ name, onRemove }) {
   return (
-    <span className="inline-flex items-center gap-1 pl-2 pr-1 py-1 sm:py-0.5 rounded-full bg-panel2 border border-line text-xs text-ink2">
+    <span className="inline-flex items-center gap-1 pl-2 pr-1 py-1 sm:py-0.5 rounded-sm bg-panel2 border border-line text-xs text-ink2">
       {name}
       <button
         onClick={onRemove}
@@ -117,7 +117,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
       </div>
 
       {open && (
-        <div className="px-3 py-2 animate-fade-in">
+        <div className="px-3 py-2">
           {/* Host pills */}
           <div className="flex flex-wrap gap-1.5 mb-2">
             {hosts.length === 0 && (
@@ -486,7 +486,7 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
                   key={g}
                   onClick={() => onGroupClick?.(g)}
                   title={`Add "${g}" to limit filter`}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-xs
                     bg-panel2 border border-line text-ink2
                     hover:border-signal hover:text-signalink hover:bg-signalsoft min-h-[32px] sm:min-h-0
                     transition-all cursor-pointer"
@@ -549,7 +549,7 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
         className="fixed inset-0 z-30 bg-sign/50 "
         onClick={onClose}
       />
-      <div className="fixed inset-x-0 bottom-0 z-40 max-h-[65vh] rounded-t-xl border border-line bg-panel flex flex-col overflow-hidden animate-slide-in-drawer">
+      <div className="fixed inset-x-0 bottom-0 z-40 max-h-[65vh] rounded-t-sm border border-line bg-panel flex flex-col overflow-hidden animate-drawer">
         {content}
       </div>
     </>,
@@ -616,7 +616,7 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
           outline-none transition-colors placeholder:text-ink3"
       />
       {showSugg && suggestions.length > 0 && (
-        <div className="absolute top-full left-0 right-0 z-30 mt-1 rounded border border-line bg-panel2 shadow-lg overflow-hidden animate-slide-down">
+        <div className="absolute top-full left-0 right-0 z-30 mt-1 rounded border border-line bg-panel2 shadow-lg overflow-hidden">
           {suggestions.map((s, i) => (
             <button
               key={s.name}
@@ -646,7 +646,7 @@ function MatchedHostBadge({ name, matched, hasHostvars, onClick, style }) {
       onClick={onClick}
       style={style}
       title={hasHostvars ? 'Click to view host attributes' : name}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-xs border transition-colors
         min-h-[34px] sm:min-h-0
         ${matched
           ? 'bg-signalsoft border-signal text-signalink hover:bg-signal hover:text-onsignal'
