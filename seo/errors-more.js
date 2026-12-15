@@ -111,7 +111,7 @@ msg: "{{ lookup('ansible.builtin.file', 'motd.txt', errors='ignore') | default('
     msg: "{{ motd.content | b64decode }}"
 `)}
 `,
-    related: ['could-not-find-or-access', 'playbook-could-not-be-found', '/filters/b64decode'],
+    related: ['could-not-find-or-access', 'playbook-could-not-be-found', '/filters/b64decode', '/modules/slurp'],
   },
   {
     slug: 'sudo-password-required',
@@ -207,7 +207,7 @@ msg: "{{ (info.stdout | from_json).version }}"
       yaml: '{{ (info.stdout | from_json).version }}',
       facts: { info: { stdout: '{"version": "1.2.0", "healthy": true}' } },
     },
-    related: ['dict-object-has-no-attribute', 'list-object-has-no-attribute', '/filters/from_json', '/guides/ansible-register-variables'],
+    related: ['dict-object-has-no-attribute', 'list-object-has-no-attribute', '/filters/from_json', '/guides/ansible-register-variables', '/modules/uri'],
   },
   {
     slug: 'found-unknown-escape-character',
@@ -247,7 +247,7 @@ dest: 'C:\\Temp\\app.conf'
 <p>Inside single-quoted YAML a backslash is just a backslash. The only special thing there is the single quote itself, written as two: <code>'it''s'</code>.</p>
 <p>The <a href="/filters/regex_replace">regex_replace</a> and <a href="/filters/regex_search">regex_search</a> pages show the escaping that works, checked in Ansible.</p>
 `,
-    related: ['missing-quotes-around-template', 'mapping-values-not-allowed', '/filters/regex_replace', '/filters/regex_escape'],
+    related: ['missing-quotes-around-template', 'mapping-values-not-allowed', '/filters/regex_replace', '/filters/regex_escape', '/modules/lineinfile', '/modules/replace'],
   },
   {
     slug: 'found-a-duplicate-dict-key',
@@ -374,7 +374,7 @@ server {
 </ul>
 <p>The task output also shows the start of the template text after <code>String:</code>, which tells you which file it was when a role has several.</p>
 `,
-    related: ['template-error-expected-token', 'could-not-find-or-access', 'missing-quotes-around-template'],
+    related: ['template-error-expected-token', 'could-not-find-or-access', 'missing-quotes-around-template', '/modules/template'],
   },
   {
     slug: 'host-unreachable',
@@ -426,7 +426,7 @@ ansible -i inventory.ini web01 -m ping -vvv
 </ul>
 <p>To keep going past hosts that are down, put <code>ignore_unreachable: true</code> on a task or play. Without it, an unreachable host simply drops out and the other hosts carry on.</p>
 `,
-    related: ['sshpass-required', 'could-not-match-supplied-host-pattern', '/guides/ansible-limit-host-patterns'],
+    related: ['sshpass-required', 'could-not-match-supplied-host-pattern', '/guides/ansible-limit-host-patterns', '/modules/wait_for'],
   },
   {
     slug: 'sshpass-required',
@@ -586,7 +586,7 @@ ${pre(`
 <li><strong>Copying a whole directory:</strong> with <code>src: files/conf/</code> (trailing slash) the contents go into <code>dest</code>, which then needs to exist; without the slash the directory itself is copied into <code>dest</code>.</li>
 </ul>
 `,
-    related: ['could-not-find-or-access', '/guides/ansible-playbook-execution-order'],
+    related: ['could-not-find-or-access', '/guides/ansible-playbook-execution-order', '/modules/file', '/modules/copy'],
   },
   {
     slug: 'hosts-field-required',
@@ -814,7 +814,7 @@ msg: "{{ (database | default({}, true)).port | default(5432) }}"
       yaml: '{{ (database or {}).port | default(5432) }}',
       facts: { database: null },
     },
-    related: ['dict-object-has-no-attribute', 'undefined-variable', '/filters/default', '/filters/regex_search'],
+    related: ['dict-object-has-no-attribute', 'undefined-variable', '/filters/default', '/filters/regex_search', '/modules/debug'],
   },
   {
     slug: 'assertion-failed',
@@ -856,7 +856,7 @@ ${pre(`
 </ul>
 <p>Asserts at the start of a play catch bad input before anything changes on the hosts, which is easier to recover from than a failure halfway through.</p>
 `,
-    related: ['conditional-check-failed', '/tests/number', '/filters/mandatory'],
+    related: ['conditional-check-failed', '/tests/number', '/filters/mandatory', '/modules/assert'],
   },
   {
     slug: 'playbook-could-not-be-found',

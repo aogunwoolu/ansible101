@@ -43,6 +43,7 @@ function linkTo(ref) {
       return f ? `<a href="${refPath(f)}"><code>${esc(f.name)}</code></a>` : null
     }
     if (ref.startsWith('/guides/')) return `<a href="${ref}">${esc(guideTitles.get(ref.slice(8)) ?? ref)}</a>`
+    if (ref.startsWith('/modules/')) return `<a href="${ref}"><code>${esc(ref.slice(9))}</code> module</a>`
     return `<a href="${ref}">${esc(ref)}</a>`
   }
   if (errorSlugs.has(ref)) return `<a href="/errors/${ref}">${esc(ERRORS.find((e) => e.slug === ref).title)}</a>`

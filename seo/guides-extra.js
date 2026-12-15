@@ -7,6 +7,151 @@ import { pre, c } from './util.js'
 
 export const EXTRA_GUIDES = [
   {
+    slug: 'ansible-cheat-sheet',
+    title: 'Ansible cheat sheet: ansible-playbook options and everyday commands',
+    description: 'The ansible-playbook options you actually use (--limit, --tags, --check, --diff, -e, -b, --start-at-task, --list-tasks), plus everyday ansible, ansible-inventory, ansible-vault, ansible-doc and ansible-galaxy commands. Checked against ansible-core 2.17.',
+    cta: 'Before running a playbook, open it in Ansible101 to see the run order, what a --limit matches and what each when: would skip.',
+    example: {
+      path: '/playbook',
+      yaml: `- hosts: web
+  tasks:
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+      tags: packages
+
+    - name: Write the site config
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: /etc/nginx/conf.d/site.conf
+      tags: config
+`,
+    },
+    body: `
+<p>A one-page reference for running Ansible. The options below are from <code>ansible-playbook --help</code> in ansible-core 2.17; the most used come first.</p>
+
+<h2>Running a playbook</h2>
+${pre(`
+ansible-playbook -i inventory.ini site.yml
+ansible-playbook site.yml --limit web01            # only some hosts
+ansible-playbook site.yml --tags config            # only some tasks
+ansible-playbook site.yml --check --diff           # dry run, show file changes
+ansible-playbook site.yml -e version=1.4.2         # set a variable
+ansible-playbook site.yml -b -K                    # sudo, ask for its password
+`)}
+
+<h2>Choosing what runs</h2>
+<table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>-i, --inventory</td><td>Inventory file, directory or a comma-separated host list (<code>-i web01,web02,</code>). Can be given more than once.</td></tr>
+<tr><td>-l, --limit</td><td>Narrow the play's hosts with a pattern: <code>web:&amp;production</code>, <code>all:!db01</code>. See <a href="/guides/ansible-limit-host-patterns">host patterns</a>.</td></tr>
+<tr><td>-t, --tags</td><td>Run only tasks with these tags. See <a href="/guides/ansible-tags">tags</a>.</td></tr>
+<tr><td>--skip-tags</td><td>Run everything except these tags.</td></tr>
+<tr><td>--start-at-task</td><td>Start at the task with this name. Handy after a failure, but earlier tasks' <code>register</code> and <code>set_fact</code> values won't exist.</td></tr>
+<tr><td>--step</td><td>Ask before each task.</td></tr>
+</tbody>
+</table>
+
+<h2>Looking before you run</h2>
+<table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>--list-hosts</td><td>Which hosts each play would run on, with your <code>--limit</code> applied. Runs nothing.</td></tr>
+<tr><td>--list-tasks</td><td>Every task that would run, with your <code>--tags</code> applied.</td></tr>
+<tr><td>--list-tags</td><td>All tags in the playbook.</td></tr>
+<tr><td>--syntax-check</td><td>Load the playbook and report YAML and structure errors without running it.</td></tr>
+<tr><td>-C, --check</td><td>Dry run: modules report what they would change. See <a href="/guides/ansible-check-mode-diff">check mode</a>.</td></tr>
+<tr><td>-D, --diff</td><td>Show the line-by-line change for files and templates. Works with or without <code>--check</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Variables</h2>
+<table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>-e key=value</td><td>Extra variable. Highest precedence, always wins. Values given this way are strings.</td></tr>
+<tr><td>-e '{"debug": true}'</td><td>JSON keeps types: numbers, booleans, lists.</td></tr>
+<tr><td>-e @vars/prod.yml</td><td>Load extra variables from a file.</td></tr>
+</tbody>
+</table>
+<p>See <a href="/guides/ansible-variable-precedence">variable precedence</a> for how <code>-e</code> beats everything else, and <a href="/filters/bool">bool</a> for turning <code>-e flag=false</code> into a real boolean.</p>
+
+<h2>Connecting and becoming root</h2>
+<table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>-u, --user</td><td>Log in as this user.</td></tr>
+<tr><td>--private-key</td><td>SSH key file to use.</td></tr>
+<tr><td>-k, --ask-pass</td><td>Ask for the SSH password. Needs <code>sshpass</code>; see <a href="/errors/sshpass-required">sshpass required</a>.</td></tr>
+<tr><td>-c, --connection</td><td>Connection type: <code>ssh</code> (default), <code>local</code>, <code>docker</code> and others.</td></tr>
+<tr><td>-T, --timeout</td><td>Connection timeout in seconds.</td></tr>
+<tr><td>-b, --become</td><td>Run tasks with sudo (or another become method). Doesn't ask for a password on its own.</td></tr>
+<tr><td>-K, --ask-become-pass</td><td>Ask for the sudo password. See <a href="/errors/sudo-password-required">sudo: a password is required</a>.</td></tr>
+<tr><td>--become-user</td><td>Become this user instead of root.</td></tr>
+</tbody>
+</table>
+
+<h2>Vault, output and speed</h2>
+<table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>-J, --ask-vault-pass</td><td>Ask for the vault password. See <a href="/guides/ansible-vault">Vault</a>.</td></tr>
+<tr><td>--vault-password-file</td><td>Read it from a file or script.</td></tr>
+<tr><td>--vault-id</td><td>Name a password: <code>--vault-id prod@prompt</code>.</td></tr>
+<tr><td>-v … -vvvv</td><td>More output. <code>-v</code> shows task results, <code>-vvv</code> the connection, <code>-vvvv</code> SSH debugging.</td></tr>
+<tr><td>-f, --forks</td><td>How many hosts at once (default 5).</td></tr>
+<tr><td>--force-handlers</td><td>Run notified handlers even if a later task fails. See <a href="/guides/ansible-handlers">handlers</a>.</td></tr>
+<tr><td>--flush-cache</td><td>Clear the fact cache for every host.</td></tr>
+</tbody>
+</table>
+
+<h2>Ad-hoc commands with ansible</h2>
+${pre(`
+ansible all -i inventory.ini -m ansible.builtin.ping
+ansible web -m ansible.builtin.setup -a 'filter=ansible_distribution*'
+ansible web -m ansible.builtin.command -a 'uptime'
+ansible web -b -m ansible.builtin.apt -a 'name=nginx state=present'
+ansible web -m ansible.builtin.service -a 'name=nginx state=restarted' -b
+`)}
+<p><code>-m</code> is the module and <code>-a</code> its arguments. Without <code>-m</code>, <code>ansible</code> runs <a href="/modules/command"><code>command</code></a>.</p>
+
+<h2>Inventory</h2>
+${pre(`
+ansible-inventory -i inventory.ini --graph            # groups and hosts as a tree
+ansible-inventory -i inventory.ini --host web01       # one host's variables
+ansible-inventory -i inventory.ini --list -y          # everything, as YAML
+ansible all -i inventory.ini --list-hosts --limit 'web:&production'
+`)}
+
+<h2>Vault</h2>
+${pre(`
+ansible-vault create secrets.yml
+ansible-vault edit secrets.yml
+ansible-vault view secrets.yml
+ansible-vault encrypt_string 'hunter2' --name db_password
+ansible-vault rekey secrets.yml
+`)}
+
+<h2>Docs, config and collections</h2>
+${pre(`
+ansible-doc ansible.builtin.copy           # a module's documentation
+ansible-doc -s ansible.builtin.copy        # just a task snippet with every option
+ansible-doc -l | grep -i docker            # find modules
+ansible-config dump --only-changed         # settings that differ from the defaults
+ansible-galaxy collection install -r requirements.yml
+ansible-galaxy role init my_role           # a new role's directory layout
+`)}
+
+<h2>Where to look things up</h2>
+<ul>
+<li><a href="/modules">Modules</a>: copy, template, lineinfile, command, uri and more, each example run twice.</li>
+<li><a href="/filters">Filters and tests</a>: every example run in real Ansible.</li>
+<li><a href="/errors">Common errors</a>: the exact message, a playbook that causes it, and the fix.</li>
+</ul>
+`,
+  },
+  {
     slug: 'ansible-magic-variables',
     title: 'Ansible magic variables: inventory_hostname, hostvars, groups and friends',
     description: 'The variables Ansible sets for you: inventory_hostname vs ansible_hostname vs ansible_host, hostvars, groups, group_names, ansible_play_hosts and ansible_play_batch, playbook_dir, role_path and ansible_version, with what each holds.',

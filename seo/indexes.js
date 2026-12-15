@@ -68,6 +68,8 @@ const GUIDE_TOPICS = [
     slugs: ['ansible-loops', 'ansible-register-variables', 'ansible-error-handling'] },
   { id: 'jinja', icon: 'Braces', name: 'Jinja2 and templating',
     slugs: ['ansible-jinja2-filters', 'ansible-template-module-jinja2'] },
+  { id: 'cli', icon: 'Terminal', name: 'Command line',
+    slugs: ['ansible-cheat-sheet'] },
   { id: 'upgrading', icon: 'CircleArrowUp', name: 'Upgrading',
     slugs: ['ansible-core-2-19-upgrade'] },
 ]

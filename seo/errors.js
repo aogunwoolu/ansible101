@@ -562,7 +562,7 @@ loop: "{{ [packages] | flatten }}"
 <li><strong>Running from a different directory</strong> with a relative path that assumed the current directory. Relative paths are resolved against the playbook or role, not where you ran the command.</li>
 </ul>
 `,
-    related: ['undefined-variable'],
+    related: ['undefined-variable', '/modules/copy', '/modules/template'],
   },
   {
     slug: 'could-not-match-supplied-host-pattern',
@@ -667,7 +667,7 @@ ${pre(`
 <li>For file checks, <code>ansible.builtin.stat</code> is cleaner than <code>ls</code>.</li>
 </ul>
 `,
-    related: ['/guides/ansible-when-task-skipped'],
+    related: ['/guides/ansible-when-task-skipped', '/modules/command', '/modules/shell'],
   },
   {
     slug: 'unexpected-templating-type-error',
