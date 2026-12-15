@@ -21,7 +21,17 @@ import { SAMPLE_PROJECT } from './lib/sampleProject'
 import { DEFAULT_FACTS } from './lib/defaultFacts'
 import { detectContentType } from './lib/detectContentType'
 import { useFileDrop } from './lib/useFileDrop'
-import { buildProjectModel, parseYamlSafe } from './lib/projectModel'
+import { buildProjectModel, parseYamlSafe, ENTRY_SUFFIX } from './lib/projectModel'
+
+/** "role web, tasks/upgrade" for a playbook Ansible101 generated; the path for anything else. */
+function entryLabel(p) {
+  if (!p.path.endsWith(ENTRY_SUFFIX)) return p.path
+  const play = p.plays?.[0] ?? {}
+  const role = Array.isArray(play.roles) ? play.roles[0] : null
+  if (role) return `role ${typeof role === 'string' ? role : role.role ?? role.name}`
+  const imp = play.tasks?.[0]?.['ansible.builtin.import_role']
+  return imp ? `role ${imp.name}, tasks/${imp.tasks_from}` : p.path
+}
 import { parseInventoryText, buildInventoryJson, syntheticInventory } from './lib/parseInventory'
 import { isValidRelativePath, pathCollides } from './lib/filePaths'
 import { matchHostPattern } from './lib/ansibleLimit'
@@ -449,10 +459,13 @@ export default function App() {
     const pm = buildProjectModel(files.map((f, i) => ({ id: String(i), name: f.name, content: f.content })))
     if (!pm.isProject && files.length === 1) { openText(files[0].content); return }
     const primary = pm.playbookCandidates[0]?.path
-    setTexts((prev) => ({ ...prev, playbook: primary ? pm.files[primary] : '' }))
+    // No playbook but there are roles (a role or collection opened on its own): start from the first role.
+    const roleEntry = primary ? null : pm.roleEntries[0]
+    setTexts((prev) => ({ ...prev, playbook: primary ? pm.files[primary] : roleEntry ? roleEntry.content : '' }))
     setExtraFiles((primary ? files.filter((f) => f.name !== primary) : files)
       .map((f, i) => ({ id: `drop-${Date.now()}-${i}`, name: f.name, content: f.content })))
-    setMainPath(primary ?? 'playbook.yml')
+    setMainPath(primary ?? roleEntry?.path ?? 'playbook.yml')
+    if (roleEntry) generatedEntries.current.set(roleEntry.path, roleEntry.content)
     setActiveFileId('main')
     setLogText(null)
     lastDocSig.current = null
@@ -687,16 +700,48 @@ export default function App() {
     })
   }, [hosts, targeted])
 
+  // Playbooks Ansible101 generated to start from a role, by path. Leaving one
+  // that wasn't edited removes it again, so trying roles leaves no clutter.
+  const generatedEntries = useRef(new Map())
+  const leftBehind = useCallback(() => {
+    const untouched = generatedEntries.current.get(mainPath) === texts.playbook
+    const empty = (texts.playbook ?? '').trim() === ''
+    return untouched || empty ? [] : [{ id: `swap-${Date.now()}`, name: mainPath, content: texts.playbook }]
+  }, [mainPath, texts.playbook])
+
   const switchPlaybook = useCallback((target) => {
     if (!target || target === mainPath) return
     const file = extraFiles.find((f) => f.name === target)
     if (!file) return
-    setExtraFiles((prev) => [...prev.filter((f) => f.id !== file.id), { id: `swap-${Date.now()}`, name: mainPath, content: texts.playbook }])
+    setExtraFiles((prev) => [...prev.filter((f) => f.id !== file.id), ...leftBehind()])
     setTexts((prev) => ({ ...prev, playbook: file.content }))
     setMainPath(target)
     setActiveFileId((prev) => (prev === file.id ? 'main' : prev))
     setSelectedKey(null)
-  }, [extraFiles, texts.playbook, mainPath])
+  }, [extraFiles, mainPath, leftBehind])
+
+  // Playbooks in the project, then ways into each role (a small generated
+  // playbook that runs the role, or one of its task files via tasks_from).
+  const entryOptions = useMemo(() => {
+    const all = [
+      ...playbookCandidates.map((p) => ({ path: p.path, label: entryLabel(p), group: p.path.endsWith(ENTRY_SUFFIX) ? 'A role on its own' : 'Playbooks' })),
+      ...projectModel.roleEntries.map((e) => ({ path: e.path, label: e.label, entry: e, group: 'A role on its own' })),
+    ]
+    const books = all.filter((o) => o.group === 'Playbooks')
+    const roles = all.filter((o) => o.group !== 'Playbooks').sort((a, b) => a.label.localeCompare(b.label))
+    return [...books, ...roles]
+  }, [playbookCandidates, projectModel.roleEntries])
+
+  const chooseEntry = useCallback((target) => {
+    const opt = entryOptions.find((o) => o.path === target)
+    if (!opt?.entry) { switchPlaybook(target); return }
+    setExtraFiles((prev) => [...prev, ...leftBehind()])
+    generatedEntries.current.set(opt.entry.path, opt.entry.content)
+    setTexts((prev) => ({ ...prev, playbook: opt.entry.content }))
+    setMainPath(opt.entry.path)
+    setActiveFileId('main')
+    setSelectedKey(null)
+  }, [entryOptions, switchPlaybook, leftBehind])
 
   const { isDragging, isProcessing, error: dropError, dropProps } = useFileDrop(dropIntoProject)
 
@@ -983,8 +1028,11 @@ export default function App() {
                 </button>
               ))}
               <div className="ml-auto flex items-center gap-2">
-                {playbookCandidates.length > 1 && (
-                  <Select icon={Layers3} value={mainPath} onChange={switchPlaybook} options={playbookCandidates} getValue={(o) => o.path} getLabel={(o) => o.path} />
+                {entryOptions.length > 1 && (
+                  <>
+                    <span className="hidden text-xs text-ink3 lg:inline">Start from</span>
+                    <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
+                  </>
                 )}
                 {model && activeView !== 'resolve' && (
                   <div className="relative" ref={exportRef}>

@@ -108,7 +108,12 @@ export function stripCommonRoot(files) {
   if (!firstSeg || firstSeg === files[0].name) return files // no dir component
   const allShare = files.every((f) => f.name.startsWith(`${firstSeg}/`))
   if (!allShare) return files
-  return files.map((f) => ({ ...f, name: f.name.slice(firstSeg.length + 1) }))
+  const inner = files.map((f) => f.name.slice(firstSeg.length + 1))
+  // A role opened on its own: the folder name is the role's name, so keep it.
+  const isRole = inner.some((p) => /^tasks\/main\.ya?ml$/.test(p))
+    && inner.some((p) => /^(defaults|vars|meta|handlers)\/main\.ya?ml$/.test(p))
+  if (isRole) return files
+  return files.map((f, i) => ({ ...f, name: inner[i] }))
 }
 
 /**

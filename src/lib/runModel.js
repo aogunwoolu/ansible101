@@ -135,6 +135,12 @@ function findRole(roleName, tasksFrom, ctx) {
     : new RegExp(`(^|/)roles/${escapeRe(short)}/tasks/${file}\\.ya?ml$`)
   const hit = Object.keys(reg).find((p) => want.test(p))
   if (hit) return { base: hit.replace(/\/tasks\/[^/]+$/, ''), tasks: hit }
+  // A role folder opened on its own: <name>/tasks/<file>.yml with no roles/ above it.
+  if (parts.length !== 3) {
+    const bare = new RegExp(`(^|/)${escapeRe(short)}/tasks/${file}\\.ya?ml$`)
+    const b = Object.keys(reg).find((p) => bare.test(p) && !p.includes('ansible_collections/'))
+    if (b) return { base: b.replace(/\/tasks\/[^/]+$/, ''), tasks: b }
+  }
   // A role with only defaults/vars/meta (no tasks) is still a valid role.
   if (tasksFrom) return null
   const prefix = parts.length === 3

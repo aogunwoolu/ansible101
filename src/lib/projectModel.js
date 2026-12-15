@@ -148,6 +148,7 @@ function collectRoles(files) {
     const m = path.match(/(?:^|\/)roles\/([^/]+)\//)
     if (m) names.add(m[1])
   }
+  const bare = bareRoleDirs(files)
   for (const name of names) {
     // find the roles/<name> base (handle nested roots like inventories/x/roles)
     const base = Object.keys(files)
@@ -170,7 +171,69 @@ function collectRoles(files) {
       dependencies: Array.isArray(metaParsed.dependencies) ? metaParsed.dependencies : [],
     }
   }
+  // A role folder opened on its own, with no roles/ above it.
+  for (const base of bare) {
+    const name = basename(base)
+    if (roles[name]) continue
+    const defaults = mainFile(files, `${base}/defaults`)
+    const vars = mainFile(files, `${base}/vars`)
+    const meta = mainFile(files, `${base}/meta`)
+    const metaParsed = meta ? parseYamlSafe(meta) : {}
+    roles[name] = {
+      base,
+      defaults: defaults ? parseYamlSafe(defaults) : {},
+      vars: vars ? parseYamlSafe(vars) : {},
+      hasTasks: true,
+      dependencies: Array.isArray(metaParsed.dependencies) ? metaParsed.dependencies : [],
+    }
+  }
   return roles
+}
+
+/**
+ * Directories that look like a role but aren't under roles/: they have
+ * tasks/main.yml plus at least one of defaults/, vars/, meta/ or handlers/.
+ */
+function bareRoleDirs(files) {
+  const out = new Set()
+  for (const path of Object.keys(files)) {
+    const m = path.match(/^(.+)\/tasks\/main\.ya?ml$/)
+    if (!m) continue
+    const base = m[1]
+    if (/(^|\/)roles\/[^/]+$/.test(base) || base.includes('ansible_collections/')) continue
+    const hasRoleParts = ['defaults', 'vars', 'meta', 'handlers'].some((d) => mainFile(files, `${base}/${d}`))
+    if (hasRoleParts) out.add(base)
+  }
+  return [...out]
+}
+
+export const ENTRY_SUFFIX = '.ansible101.yml'
+
+/**
+ * Ways into a role or collection that has no playbook of its own: one entry
+ * per role, and one per extra task file (run with tasks_from). Each comes with
+ * a small playbook that the app adds to the project when it's picked.
+ */
+function collectRoleEntries(files, roles, collectionRoles) {
+  const out = []
+  const add = (roleName, base) => {
+    const taskFiles = Object.keys(files)
+      .filter((p) => p.startsWith(`${base}/tasks/`) && isYamlPath(p) && !p.slice(base.length + 7).includes('/'))
+      .map((p) => stripExt(basename(p)))
+      .sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a.localeCompare(b)))
+    const slug = roleName.replace(/[^A-Za-z0-9_.-]+/g, '-')
+    const note = '# Made by Ansible101 to run this role on its own. It is not part of your project.\n'
+    for (const t of taskFiles) {
+      const path = t === 'main' ? `role-${slug}${ENTRY_SUFFIX}` : `role-${slug}-${t}${ENTRY_SUFFIX}`
+      const content = t === 'main'
+        ? `${note}- hosts: all\n  roles:\n    - ${roleName}\n`
+        : `${note}- hosts: all\n  tasks:\n    - ansible.builtin.import_role:\n        name: ${roleName}\n        tasks_from: ${t}\n`
+      out.push({ path, label: t === 'main' ? `role ${roleName}` : `role ${roleName}, tasks/${t}`, content })
+    }
+  }
+  for (const [name, r] of Object.entries(roles)) if (!r.base.includes('ansible_collections/')) add(name, r.base)
+  for (const [fqcn, r] of Object.entries(collectionRoles)) add(fqcn, r.base)
+  return out
 }
 
 /** Index vendored collection roles under collections/ansible_collections/<ns>/<coll>/roles/<role>. */
@@ -246,7 +309,9 @@ function collectPlaybooks(files) {
   const out = []
   for (const [path, content] of Object.entries(files)) {
     if (!isYamlPath(path)) continue
-    if (path.includes('/roles/') || path.includes('ansible_collections/')) continue
+    // Playbooks shipped inside a collection count; anything else under a collection or role doesn't.
+    const collectionPlaybook = /ansible_collections\/[^/]+\/[^/]+\/playbooks\//.test(path)
+    if (!collectionPlaybook && (path.includes('/roles/') || path.includes('ansible_collections/'))) continue
     if (path.includes('group_vars/') || path.includes('host_vars/')) continue
     if (/(^|\/)(tasks|handlers|meta|vars|defaults)\//.test(path)) continue
     const plays = parsePlays(content)
@@ -282,12 +347,15 @@ export function buildProjectModel(extraFiles = []) {
     || Object.keys(collectionRoles).length > 0
     || inventoryCandidates.length > 0
     || playbookCandidates.length > 1
+  // Entries already in the project (opened earlier) are real playbooks now.
+  const roleEntries = collectRoleEntries(files, roles, collectionRoles).filter((e) => !(e.path in files))
 
   return {
     files,
     ansibleCfg,
     inventoryCandidates,
     playbookCandidates,
+    roleEntries,
     groupVarsDirs,
     hostVarsDirs,
     roles,

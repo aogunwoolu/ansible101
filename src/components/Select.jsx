@@ -5,11 +5,11 @@
  * <select> for a type-to-filter popover instead of a giant scroll list.
  */
 /* eslint-disable react/prop-types */
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Search } from 'lucide-react'
 
-export default function Select({ icon: Icon, value, onChange, options, getLabel = (o) => o, getValue = (o) => o, placeholder }) {
+export default function Select({ icon: Icon, value, onChange, options, getLabel = (o) => o, getValue = (o) => o, getGroup = null, placeholder, ariaLabel }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -72,7 +72,10 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
         type="button"
         disabled={disabled}
         onClick={() => (open ? close() : openPopover())}
-        title={label}
+        title={ariaLabel && label ? `${ariaLabel}: ${label}` : (ariaLabel ?? label)}
+        aria-label={ariaLabel ? (label ? `${ariaLabel}: ${label}` : ariaLabel) : undefined}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         className={`flex items-center gap-1.5 rounded border border-line bg-panel2 px-2 py-1 min-w-0 max-w-[200px] text-left
           ${disabled ? 'opacity-60 cursor-default' : 'hover:border-line2'}`}
       >
@@ -84,7 +87,8 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
       {open && rect && createPortal(
         <div
           ref={popoverRef}
-          style={{ position: 'fixed', top: rect.bottom + 4, left: rect.left, minWidth: rect.width }}
+          // Keep the menu on screen: open leftwards when it would run off the right edge.
+          style={{ position: 'fixed', top: rect.bottom + 4, minWidth: rect.width, ...(rect.left + 340 > window.innerWidth - 8 ? { right: Math.max(8, window.innerWidth - rect.right) } : { left: rect.left }) }}
           className="z-50 max-w-[340px] rounded border border-line bg-panel2 shadow-lg overflow-hidden flex flex-col"
         >
           <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5 shrink-0">
@@ -98,7 +102,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
               className="bg-transparent text-xs font-mono text-ink outline-none w-full placeholder:text-ink3"
             />
           </div>
-          <div className="max-h-[260px] overflow-y-auto py-1">
+          <div role="listbox" aria-label={ariaLabel} className="max-h-[260px] overflow-y-auto py-1">
             {filtered.length === 0 ? (
               <p className="px-2.5 py-2 text-xs font-mono text-ink3">No matches</p>
             ) : (
@@ -106,10 +110,15 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
                 const v = getValue(o)
                 const isSelected = v === value
                 const isActive = i === activeIndex
+                const group = getGroup?.(o)
+                const newGroup = group && (i === 0 || group !== getGroup(filtered[i - 1]))
                 return (
+                  <React.Fragment key={v}>
+                  {newGroup && <p className={`px-2.5 pb-1 text-xs font-bold text-ink3 ${i ? 'mt-1 border-t border-line pt-2' : 'pt-1'}`}>{group}</p>}
                   <button
-                    key={v}
                     type="button"
+                    role="option"
+                    aria-selected={isSelected}
                     onMouseEnter={() => setActiveIndex(i)}
                     onClick={() => choose(o)}
                     className={`w-full text-left px-2.5 py-1.5 text-xs font-mono truncate transition-colors
@@ -118,6 +127,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
                   >
                     {getLabel(o)}
                   </button>
+                  </React.Fragment>
                 )
               })
             )}
