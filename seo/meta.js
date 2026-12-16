@@ -229,6 +229,7 @@ export const GUIDE_META = {
     description: 'Encrypt a file or one value with encrypt_string, view and edit encrypted files, pass the vault password at run time or from a file, and use vault IDs.',
   },
   'ansible-when-task-skipped': {
+    title: 'Ansible when conditionals: why a task is skipped',
     description: 'Why an Ansible task is skipped or a when condition misbehaves: facts, strings from -e, undefined variables, import vs include, blocks, loops and register.',
   },
 }

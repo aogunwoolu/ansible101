@@ -22,6 +22,7 @@ import { FILTERS } from './filters.js'
 import { ERRORS } from './errors.js'
 import { MODULES, MODULE_GROUPS } from './modules.js'
 import { handover, ARROW_LEFT, ARROW_RIGHT } from './util.js'
+import { linkReferences } from './autolink.js'
 import { fitTitle, fitDescription, GUIDE_META, fileDates, longDate } from './meta.js'
 
 const SITE = 'https://ansible101.com'
@@ -473,6 +474,7 @@ ${dates ? `<meta property="article:modified_time" content="${dates.modified}" />
 <meta property="og:description" content="${esc(description)}" />
 <meta property="og:image" content="${SITE}/${image}" />
 <meta name="twitter:card" content="summary_large_image" />
+${[...fonts.matchAll(/url\((\/assets\/atkinson-hyperlegible-latin-[47]00-normal[^)]*\.woff2)\)/g)].map((m) => `<link rel="preload" href="${m[1]}" as="font" type="font/woff2" crossorigin />`).join('\n')}
 ${THEME_SCRIPT}
 <style>${fonts}${GUIDE_CSS}</style>
 ${jsonLd ? ldScript(jsonLd) : ''}
@@ -538,7 +540,7 @@ export default function seoPages() {
       }
       for (const g of GUIDES) {
         const p = `/guides/${g.slug}`
-        const { html: guideBody, toc } = withToc(g.body)
+        const { html: guideBody, toc } = withToc(linkReferences(g.body))
         const firstShot = guideBody.match(/src="\/(guides\/img\/[^"]+\.jpg)"/)
         const dates = guideDates(g.slug)
         if (dates) lastmod.set(p, dates.modified)
