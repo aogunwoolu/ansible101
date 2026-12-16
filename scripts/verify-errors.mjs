@@ -34,6 +34,7 @@ function sh(cmd) {
 
 const results = {}
 let failed = 0
+let user = null
 for (const err of ERRORS) {
   const dir = path.join(base, err.slug)
   for (const [name, content] of Object.entries(err.files)) {
@@ -45,8 +46,10 @@ for (const err of ERRORS) {
   // Run from a copy under /tmp so paths in messages are short and stable.
   const work = `/tmp/a101-errors/project`
   const raw = sh(`rm -rf /tmp/a101-errors && mkdir -p ${work} && cp -r ${shq(unixDir)}/. ${work} && find ${work} -type f -exec chmod 644 {} + && cd ${work} && ANSIBLE_NOCOLOR=1 ANSIBLE_FORCE_COLOR=0 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_DEPRECATION_WARNINGS=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook ${args} 2>&1`)
+  user ??= sh('whoami').trim()
   const output = raw
     .replaceAll(work, '/home/user/project')
+    .replace(user && user.length > 2 ? new RegExp(`\\b${user}\\b`, 'g') : /$^/, 'deploy')
     .replace(/\/home\/[a-z0-9_-]+\/\.ansible/g, '/home/user/.ansible')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

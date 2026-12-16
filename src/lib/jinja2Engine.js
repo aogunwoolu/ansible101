@@ -428,7 +428,59 @@ function getEnv() {
   add('splitext', (v) => { const s = String(v ?? ''); const b = s.lastIndexOf('/'); const d = s.lastIndexOf('.'); return d > b + 1 ? [s.slice(0, d), s.slice(d)] : [s, ''] })
   add('expanduser', (v) => String(v ?? '').replace(/^~(?=\/|$)/, '/home/user'))
   add('realpath', (v) => v)
-  add('relpath', (v) => v)
+  // os.path.relpath for absolute POSIX paths.
+  add('relpath', (v, [start = '.']) => {
+    const parts = (p) => String(p ?? '').split('/').filter((s) => s && s !== '.')
+    const a = parts(v)
+    const b = parts(start)
+    let i = 0
+    while (i < a.length && i < b.length && a[i] === b[i]) i += 1
+    return [...b.slice(i).map(() => '..'), ...a.slice(i)].join('/') || '.'
+  })
+  // os.path.join: a later absolute part starts again from the root.
+  add('path_join', (v) => toList(v).map(String).reduce((acc, p) => (p.startsWith('/') || !acc ? p : acc.endsWith('/') ? acc + p : `${acc}/${p}`), ''))
+  add('combinations', (v, [r]) => {
+    const l = toList(v)
+    const out = []
+    const pick = (start, cur) => {
+      if (cur.length === r) { out.push(cur); return }
+      for (let i = start; i < l.length; i += 1) pick(i + 1, [...cur, l[i]])
+    }
+    pick(0, [])
+    return out
+  })
+  add('permutations', (v, [r]) => {
+    const l = toList(v)
+    const n = r ?? l.length
+    const out = []
+    const pick = (cur, used) => {
+      if (cur.length === n) { out.push(cur); return }
+      l.forEach((x, i) => { if (!used.has(i)) pick([...cur, x], new Set([...used, i])) })
+    }
+    pick([], new Set())
+    return out
+  })
+  // Python's urllib.parse.urlsplit, with the extra fields Ansible adds.
+  add('urlsplit', (v, [field]) => {
+    const m = String(v ?? '').match(/^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?:\/\/([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/) ?? []
+    const netloc = m[2] ?? ''
+    const at = netloc.lastIndexOf('@')
+    const userinfo = at >= 0 ? netloc.slice(0, at) : null
+    const hostport = at >= 0 ? netloc.slice(at + 1) : netloc
+    const hp = hostport.match(/^(\[[^\]]+\]|[^:]*)(?::(\d*))?$/) ?? []
+    const out = {
+      fragment: m[5] ?? '',
+      hostname: hp[1] ? hp[1].replace(/^\[|\]$/g, '').toLowerCase() : null,
+      netloc,
+      password: userinfo && userinfo.includes(':') ? userinfo.slice(userinfo.indexOf(':') + 1) : null,
+      path: m[3] ?? '',
+      port: hp[2] ? Number(hp[2]) : null,
+      query: m[4] ?? '',
+      scheme: (m[1] ?? '').toLowerCase(),
+      username: userinfo ? userinfo.split(':')[0] : null,
+    }
+    return field ? out[field] : out
+  })
   add('win_basename', (v) => String(v ?? '').split('\\').pop())
 
   // ── lists

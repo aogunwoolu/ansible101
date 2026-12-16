@@ -74,7 +74,7 @@ ${vars ? `<p class="lbl">Variables</p>\n${pre(vars)}` : ''}
 ${pre(ex.expr)}
 <p class="lbl">${esc(out.label)}</p>
 ${pre(out.text)}
-<p class="trylink"><a href="${esc(tryUrl)}">Change this example in Ansible101</a></p>`
+${f.noTry ? '' : `<p class="trylink"><a href="${esc(tryUrl)}">Change this example in Ansible101</a></p>`}`
     }).join('\n')
 
     const notes = [...f.notes]
@@ -91,10 +91,10 @@ ${f.intro}
 ${examples}
 ${notes.length ? `<h2>Things to know</h2>\n<ul>\n${notes.map((n) => `<li>${n}</li>`).join('\n')}\n</ul>` : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
-<div class="try">
+${f.noTry ? `<p class="note">Ansible101's Jinja2 view doesn't evaluate <code>${esc(f.name)}</code> yet, so these examples have no link into the app. The results above are from real Ansible.</p>` : `<div class="try">
   <p>Ansible101's Jinja2 view shows the value after every filter in a chain, with your own variables, in the browser.</p>
   <a class="btn" href="${esc(exampleUrl({ path: '/jinja', yaml: f.examples[0].expr, facts: f.examples[0].vars }))}">Open the first example</a>
-</div>
+</div>`}
 <p><a href="/filters">All filters and tests</a></p>`
 
     pages.push({

@@ -1044,4 +1044,500 @@ force_valid_group_names = always
 `,
     related: ['invalid-variable-name-in-register', 'unable-to-parse-inventory', 'could-not-match-supplied-host-pattern'],
   },
+  {
+    slug: 'value-of-state-must-be-one-of',
+    title: 'value of state must be one of',
+    summary: "Fix Ansible's value of state must be one of: … got: present. Each module has its own list of states; the file module has no present, for example. How to find the right one.",
+    expect: 'value of state must be one of',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Create the app directory
+      ansible.builtin.file:
+        path: /tmp/a101-state-demo
+        state: present
+`,
+    },
+    body: `
+<p>A module option only accepts certain values, and the message lists them. <code>state: present</code> works for packages and users, but the <a href="/modules/file"><code>file</code></a> module has no <code>present</code>: it wants <code>directory</code>, <code>file</code>, <code>touch</code>, <code>link</code>, <code>hard</code> or <code>absent</code>.</p>
+
+<h2>Fix</h2>
+${pre(`
+- name: Create the app directory
+  ansible.builtin.file:
+    path: /opt/app
+    state: directory
+`)}
+<p>Read the allowed values straight from the message, or ask <code>ansible-doc</code>:</p>
+${pre('ansible-doc ansible.builtin.file   # look for "state" and its choices')}
+
+<h2>States that trip people up</h2>
+<table>
+<thead><tr><th>Module</th><th>Valid states</th></tr></thead>
+<tbody>
+<tr><td>file</td><td>directory, file, touch, link, hard, absent</td></tr>
+<tr><td>apt, dnf, package</td><td>present, absent, latest (apt also: build-dep, fixed)</td></tr>
+<tr><td>service, systemd</td><td>started, stopped, restarted, reloaded</td></tr>
+<tr><td>lineinfile, blockinfile</td><td>present, absent</td></tr>
+</tbody>
+</table>
+<p>The same message appears for any option with fixed choices, such as <code>method</code> on <a href="/modules/uri"><code>uri</code></a>. The option name is in the message.</p>
+`,
+    related: ['unsupported-parameters', 'missing-required-arguments', '/modules/file'],
+  },
+  {
+    slug: 'src-or-content-required',
+    title: 'src (or content) is required',
+    summary: "Why Ansible's copy module fails with src (or content) is required: the task has dest but nothing to copy, often because src was misspelt or indented under another key.",
+    expect: 'src (or content) is required',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install the config
+      ansible.builtin.copy:
+        dest: /tmp/a101-app.conf
+        mode: '0644'
+`,
+    },
+    body: `
+<p><a href="/modules/copy"><code>copy</code></a> needs something to write: a file from the project in <code>src</code>, or text in <code>content</code>. The task only says where it goes.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>The line is missing or misspelt</strong>: <code>source:</code> or <code>scr:</code>.</li>
+<li><strong>It's indented under another key</strong>, so <code>copy</code> never sees it.</li>
+<li><strong>A variable for the content is empty</strong>: <code>content: "{{ config }}"</code> with <code>config</code> set to an empty string passes nothing.</li>
+<li><strong>You meant <a href="/modules/template"><code>template</code></a></strong>, which takes <code>src</code> from <code>templates/</code>.</li>
+</ul>
+
+<h2>Fix</h2>
+${pre(`
+- name: Install the config
+  ansible.builtin.copy:
+    src: app.conf          # files/app.conf next to the playbook or role
+    dest: /etc/app/app.conf
+    mode: '0644'
+`)}
+`,
+    related: ['could-not-find-or-access', 'missing-required-arguments', '/modules/copy'],
+  },
+  {
+    slug: 'unable-to-change-directory',
+    title: 'Unable to change directory before execution',
+    summary: "Why a command or shell task fails with Unable to change directory before execution: [Errno 2] No such file or directory: the chdir path doesn't exist on the managed host.",
+    expect: 'Unable to change directory before execution',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Run the migrations
+      ansible.builtin.command:
+        cmd: ./migrate
+        chdir: /opt/app
+`,
+    },
+    body: `
+<p>The task asked to run from <code>chdir</code>, and that directory isn't there on the managed host, so Ansible stopped before running the command.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>An earlier step that creates it didn't run</strong> on this host: a skipped <code>git</code> clone, an <code>unarchive</code> with a different <code>dest</code>, or a deploy that failed.</li>
+<li><strong>A typo or a templated path</strong> that came out wrong. Print it with <a href="/modules/debug"><code>debug</code></a>.</li>
+<li><strong>Thinking of your own machine.</strong> <code>chdir</code> is on the managed host.</li>
+</ul>
+
+<h2>Fix</h2>
+${pre(`
+- name: Make sure the directory exists
+  ansible.builtin.file:
+    path: /opt/app
+    state: directory
+
+- name: Run the migrations
+  ansible.builtin.command:
+    cmd: ./migrate
+    chdir: /opt/app
+`)}
+<p>If the directory should already be there, check for it with <a href="/modules/stat"><code>stat</code></a> and fail with a clear message instead.</p>
+`,
+    related: ['no-such-file-or-directory', 'non-zero-return-code', '/modules/command'],
+  },
+  {
+    slug: 'no-such-file-or-directory',
+    title: "[Errno 2] No such file or directory (command module)",
+    summary: "Why Ansible's command module fails with [Errno 2] No such file or directory: b'kubectl': the program isn't installed or isn't on the PATH Ansible uses. How to check and fix it.",
+    expect: "[Errno 2] No such file or directory: b'kubectl'",
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: List the pods
+      ansible.builtin.command: kubectl get pods
+`,
+    },
+    body: `
+<p><a href="/modules/command"><code>command</code></a> runs a program directly, and the first word, here <code>kubectl</code>, wasn't found. The program isn't installed on the managed host, or it's somewhere that isn't on the PATH Ansible gets.</p>
+
+<h2>Why it works in your terminal but not in Ansible</h2>
+<ul>
+<li><strong>A different PATH.</strong> Ansible's SSH session doesn't read your interactive shell's startup files, so directories added in <code>~/.bashrc</code> (like <code>~/.local/bin</code> or <code>/usr/local/go/bin</code>) aren't there.</li>
+<li><strong>A different user.</strong> With <code>become</code>, the program must be on root's PATH.</li>
+<li><strong>A different host.</strong> It's installed on your laptop, not the server.</li>
+</ul>
+
+<h2>Fixes</h2>
+${pre(`
+# Use the full path
+- ansible.builtin.command: /usr/local/bin/kubectl get pods
+
+# Or set PATH for the task
+- ansible.builtin.command: kubectl get pods
+  environment:
+    PATH: "/usr/local/bin:{{ ansible_env.PATH }}"
+
+# Or install it first
+- ansible.builtin.package:
+    name: kubectl
+`)}
+<p>With <a href="/modules/shell"><code>shell</code></a> the same mistake gives exit code 127 and <em>not found</em> instead: see <a href="/errors/command-not-found">command not found</a>.</p>
+`,
+    related: ['command-not-found', 'non-zero-return-code', '/modules/command'],
+  },
+  {
+    slug: 'command-not-found',
+    title: '/bin/sh: 1: …: not found (rc 127)',
+    summary: "Why an Ansible shell task fails with /bin/sh: 1: kubectl: not found and rc 127: the shell couldn't find the program. Usually PATH or the program isn't installed.",
+    expect: 'kubectl: not found',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: List the pods
+      ansible.builtin.shell: kubectl get pods
+`,
+    },
+    body: `
+<p>Return code 127 is the shell saying it couldn't find the command. The <code>stderr</code> names it. The causes are the same as for <a href="/errors/no-such-file-or-directory">[Errno 2] No such file or directory</a> with <code>command</code>: the program isn't installed, or it's not on the PATH Ansible's session gets.</p>
+
+<h2>Check</h2>
+${pre(`
+ansible web -m ansible.builtin.shell -a 'echo $PATH; command -v kubectl'
+`)}
+<p>That runs in the same kind of session as your playbook, so it shows the PATH the task really sees.</p>
+
+<h2>Fix</h2>
+${pre(`
+- ansible.builtin.shell: kubectl get pods
+  environment:
+    PATH: "/usr/local/bin:{{ ansible_env.PATH }}"
+`)}
+<p>Or call it by its full path. If the command doesn't need shell features (pipes, redirects), use <a href="/modules/command"><code>command</code></a> instead.</p>
+`,
+    related: ['no-such-file-or-directory', 'non-zero-return-code', '/modules/shell'],
+  },
+  {
+    slug: 'destination-not-writable',
+    title: 'Destination /etc not writable',
+    summary: "Why Ansible's copy or template module fails with Destination /etc not writable: the login user can't write there. Add become: true, or write somewhere the user owns.",
+    expect: 'Destination /etc not writable',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Write the app config
+      ansible.builtin.copy:
+        content: "port=8080\\n"
+        dest: /etc/a101-app.conf
+`,
+    },
+    body: `
+<p>The user Ansible logs in as doesn't have permission to write into the directory. System directories like <code>/etc</code>, <code>/usr</code> and <code>/opt</code> need root.</p>
+
+<h2>Fix: become root for the task</h2>
+${pre(`
+- name: Write the app config
+  ansible.builtin.copy:
+    content: "port=8080\\n"
+    dest: /etc/app.conf
+  become: true
+`)}
+<p>Put <code>become: true</code> on the tasks that need it, or on the play. If sudo needs a password, run with <code>-K</code>; see <a href="/errors/sudo-password-required">sudo: a password is required</a>.</p>
+<p>If the file belongs to an application user, set <code>owner</code> and <code>group</code> too, so the app can read it after root writes it.</p>
+`,
+    related: ['permission-denied', 'sudo-password-required', '/modules/copy'],
+  },
+  {
+    slug: 'permission-denied',
+    title: '[Errno 13] Permission denied',
+    summary: "Why an Ansible task fails with [Errno 13] Permission denied: the login user can't read or write the path. How become, owner and mode fix it.",
+    expect: '[Errno 13] Permission denied',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Create the marker file
+      ansible.builtin.file:
+        path: /etc/a101-setup-done
+        state: touch
+`,
+    },
+    body: `
+<p>The operating system refused the read or write: the user Ansible runs as doesn't have permission on that path. The path is at the end of the message.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>A system path without <code>become</code>.</strong> Add <code>become: true</code> to the task.</li>
+<li><strong>A <code>become_user</code> that can't reach it</strong>, such as an app user trying to write into root's directory.</li>
+<li><strong>A file the task itself made unreadable</strong> with a strict <code>mode</code> or the wrong <code>owner</code> in an earlier run.</li>
+<li><strong>SELinux or AppArmor</strong>, when the Unix permissions look right. Check the audit log on the host.</li>
+</ul>
+
+<h2>Fix</h2>
+${pre(`
+- name: Create the marker file
+  ansible.builtin.file:
+    path: /var/lib/app/.setup-done
+    state: touch
+    owner: app
+    mode: '0644'
+  become: true
+`)}
+`,
+    related: ['destination-not-writable', 'sudo-password-required', '/modules/file'],
+  },
+  {
+    slug: 'lineinfile-destination-does-not-exist',
+    title: 'Destination … does not exist ! (lineinfile)',
+    summary: "Why Ansible's lineinfile fails with Destination /etc/app/extra.conf does not exist !: it edits existing files. Add create: true, or make the file first.",
+    expect: 'does not exist !',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Turn off debug logging
+      ansible.builtin.lineinfile:
+        path: /tmp/a101-missing/extra.conf
+        line: debug=false
+`,
+    },
+    body: `
+<p><a href="/modules/lineinfile"><code>lineinfile</code></a> edits a file that already exists, and this one doesn't. The <code>rc</code> of 257 in the result is Ansible's own code for this case, not a program's exit status.</p>
+
+<h2>Fixes</h2>
+${pre(`
+# Create the file if it's missing (its directory must exist)
+- ansible.builtin.lineinfile:
+    path: /etc/app/extra.conf
+    line: debug=false
+    create: true
+    mode: '0644'
+`)}
+<p>If the file is meant to be created by a package or an earlier task, the real problem is that the earlier step didn't run. Check the run order, and whether a <code>when:</code> skipped it, with Ansible101.</p>
+<p>If you're writing the whole file anyway, <a href="/modules/copy"><code>copy</code></a> or <a href="/modules/template"><code>template</code></a> is simpler than building it line by line.</p>
+`,
+    related: ['destination-directory-does-not-exist', '/modules/lineinfile', '/modules/blockinfile'],
+  },
+  {
+    slug: 'ansibleundefinedvariable',
+    title: "AnsibleUndefinedVariable: '…' is undefined (in a template)",
+    summary: "Why the template module fails with AnsibleUndefinedVariable: 'app_port' is undefined: the .j2 file uses a variable the host doesn't have. How to find it and give it a value or a default.",
+    expect: "AnsibleUndefinedVariable: 'app_port' is undefined",
+    files: {
+      'inventory.ini': INV,
+      'templates/app.conf.j2': 'port={{ app_port }}\nworkers={{ app_workers | default(2) }}\n',
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Write the app config
+      ansible.builtin.template:
+        src: app.conf.j2
+        dest: /tmp/a101-app.conf
+`,
+    },
+    body: `
+<p>This is the template version of <a href="/errors/undefined-variable">undefined variable</a>. The <code>.j2</code> file uses <code>app_port</code>, and nothing gives that host a value. The task line points at the <a href="/modules/template"><code>template</code></a> task, not the line in the template, so search the template for the name.</p>
+
+<h2>Fixes</h2>
+${pre(`
+# Set it where every host that renders the template will see it
+# group_vars/all.yml
+app_port: 8080
+
+# Or give it a fallback in the template
+port={{ app_port | default(8080) }}
+
+# Or make the requirement explicit, with a readable message
+port={{ app_port | mandatory('Set app_port in group_vars') }}
+`)}
+<p>A role's <code>defaults/main.yml</code> is the usual home for values a template needs. See <a href="/guides/ansible-variable-precedence">variable precedence</a> for where else a value can come from.</p>
+`,
+    related: ['undefined-variable', 'unexpected-end-of-template', '/filters/default', '/filters/mandatory', '/modules/template'],
+  },
+  {
+    slug: 'failed-to-create-temporary-directory',
+    title: 'Failed to create temporary directory',
+    summary: "Why Ansible says Failed to create temporary directory. In some cases, you may have been able to authenticate and did not have permissions on the target directory, and how to fix remote_tmp.",
+    expect: 'Failed to create temporary directory',
+    files: {
+      'inventory.ini': 'localhost ansible_connection=local ansible_remote_tmp=/proc/ansible/tmp\n',
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - ansible.builtin.ping:
+`,
+    },
+    body: `
+<p>Before running a module, Ansible makes a temporary directory on the managed host (by default under <code>~/.ansible/tmp</code>) and copies the module into it. Here that failed, so the host is marked UNREACHABLE even though the connection worked. In this example <code>ansible_remote_tmp</code> points somewhere nothing can be written.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>The home directory is full, read-only or missing.</strong> Check <code>df -h ~</code> and <code>ls -ld ~</code> as the login user.</li>
+<li><strong><code>remote_tmp</code> is set to a path the user can't write</strong>, in <code>ansible.cfg</code> or an inventory variable.</li>
+<li><strong><code>/tmp</code> mounted <code>noexec</code></strong>, if <code>remote_tmp</code> points there: the directory is made but modules can't run from it.</li>
+<li><strong>Becoming another user</strong>, where that user can't use the login user's temporary files.</li>
+</ul>
+
+<h2>Fix</h2>
+${pre(`
+# ansible.cfg
+[defaults]
+remote_tmp = /tmp/.ansible/tmp
+`)}
+<p>Or for one group of hosts, set <code>ansible_remote_tmp</code> in their <code>group_vars</code>. The full command that failed is in the message; run it by hand on the host to see the real error.</p>
+`,
+    related: ['host-unreachable', 'permission-denied'],
+  },
+  {
+    slug: 'could-not-find-the-requested-service',
+    title: 'Could not find the requested service',
+    summary: "Why Ansible's service or systemd module fails with Could not find the requested service myapp: host: the unit file doesn't exist yet, or has another name.",
+    expect: 'Could not find the requested service myapp',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Start the app
+      ansible.builtin.service:
+        name: myapp
+        state: started
+`,
+    },
+    body: `
+<p>There's no service by that name on the managed host. The service manager doesn't know <code>myapp</code>.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>The package or unit file isn't installed yet.</strong> The task that installs it is later in the play, was skipped by a <code>when:</code>, or failed on this host.</li>
+<li><strong>The name differs between distributions</strong>: <code>apache2</code> on Debian and Ubuntu, <code>httpd</code> on Red Hat; <code>ssh</code> versus <code>sshd</code>.</li>
+<li><strong>You installed a unit file but systemd hasn't read it.</strong> Use <code>ansible.builtin.systemd</code> with <code>daemon_reload: true</code>.</li>
+</ul>
+
+<h2>Fix</h2>
+${pre(`
+- name: Install the unit file
+  ansible.builtin.template:
+    src: myapp.service.j2
+    dest: /etc/systemd/system/myapp.service
+  become: true
+
+- name: Start the app
+  ansible.builtin.systemd:
+    name: myapp
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true
+`)}
+<p>To pick the right name per OS, set it in <code>group_vars</code> or choose it from <code>ansible_facts['os_family']</code>. See <a href="/guides/ansible-facts">facts</a>.</p>
+`,
+    related: ['no-package-matching', '/guides/ansible-playbook-execution-order', '/guides/ansible-facts'],
+  },
+  {
+    slug: 'no-package-matching',
+    title: "No package matching '…' is available",
+    summary: "Why Ansible's apt module says No package matching 'docker-ce' is available: the package isn't in any configured repository, the cache is stale, or the name is wrong.",
+    expect: "No package matching 'docker-ce' is available",
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install Docker
+      ansible.builtin.apt:
+        name: docker-ce
+`,
+    },
+    body: `
+<p>apt looked in the package lists it has and found nothing by that name. <code>docker-ce</code> is a common example: it comes from Docker's own repository, which a fresh Ubuntu doesn't have.</p>
+
+<h2>Common causes</h2>
+<ul>
+<li><strong>The repository isn't added.</strong> Add it, with its signing key, before installing.</li>
+<li><strong>The package lists are old.</strong> A just-added repository needs <code>update_cache: true</code>.</li>
+<li><strong>The name is different on this distribution or release</strong>, such as <code>docker.io</code> in Ubuntu's own archive.</li>
+</ul>
+
+<h2>Fix</h2>
+${pre(`
+- name: Add Docker's signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: '0644'
+  become: true
+
+- name: Add Docker's repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_facts['distribution_release'] }} stable"
+  become: true
+
+- name: Install Docker
+  ansible.builtin.apt:
+    name: docker-ce
+    update_cache: true
+  become: true
+`)}
+<p>Check the name on the host first with <code>apt-cache policy docker-ce</code>: no <em>Candidate</em> means apt can't install it.</p>
+`,
+    related: ['could-not-find-the-requested-service', '/modules/get_url'],
+  },
+  {
+    slug: 'unable-to-retrieve-file-contents',
+    title: 'Unable to retrieve file contents (import_tasks)',
+    summary: "Why ansible-playbook stops with ERROR! Unable to retrieve file contents. Could not find or access tasks/setup.yml: an import_tasks or include path is wrong. How paths are resolved.",
+    expect: 'Unable to retrieve file contents',
+    files: {
+      'inventory.ini': INV,
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: tasks/setup.yml
+`,
+    },
+    body: `
+<p><code>import_tasks</code> reads its file when the playbook loads, and the file isn't where the path says. Because it's an import, nothing runs. With <code>include_tasks</code> the same mistake only fails when that task is reached, with <a href="/errors/could-not-find-or-access">Could not find or access</a>.</p>
+
+<h2>How the path is resolved</h2>
+<ul>
+<li>In a playbook: relative to the playbook's directory.</li>
+<li>In a role: relative to the role's <code>tasks/</code> directory, so <code>import_tasks: setup.yml</code>, not <code>tasks/setup.yml</code>.</li>
+<li>In a file that was itself imported: relative to that file's directory first, then the playbook's.</li>
+</ul>
+
+<h2>Fix</h2>
+<p>Check the spelling, the extension (<code>.yml</code> or <code>.yaml</code>) and the directory, then use the path relative to the file doing the import. To see every file a playbook pulls in, in order, open it in Ansible101: missing files are flagged in the run order with the path it expected.</p>
+`,
+    related: ['could-not-find-or-access', 'role-not-found', '/guides/ansible-playbook-execution-order'],
+  },
 ]

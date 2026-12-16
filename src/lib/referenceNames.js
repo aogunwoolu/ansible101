@@ -10,7 +10,8 @@ export const REFERENCE_FILTERS = new Set([
   'splitext', 'subelements', 'sum', 'symmetric_difference', 'ternary', 'to_json', 'to_nice_json',
   'to_nice_yaml', 'to_yaml', 'type_debug', 'union', 'unique', 'zip',
   'lower', 'upper', 'capitalize', 'title', 'trim', 'round', 'float', 'string', 'human_readable',
-  'human_to_bytes', 'reverse', 'zip_longest', 'list',
+  'human_to_bytes', 'reverse', 'zip_longest', 'list', 'json_query', 'ipaddr', 'to_datetime', 'strftime', 'hash',
+  'to_uuid', 'comment', 'path_join', 'relpath', 'combinations', 'permutations', 'urlsplit',
 ])
 
 export const REFERENCE_TESTS = new Set([
@@ -23,6 +24,6 @@ const ALIASES = { d: 'default', count: 'length' }
 
 /** URL of the reference page for a filter, or null if there isn't one. */
 export function filterReferenceUrl(name) {
-  const n = ALIASES[name] ?? String(name).replace(/^ansible\.builtin\./, '')
+  const n = ALIASES[name] ?? String(name).replace(/^[a-z_]+\.[a-z_]+\./, '')
   return REFERENCE_FILTERS.has(n) ? `/filters/${n}` : null
 }
