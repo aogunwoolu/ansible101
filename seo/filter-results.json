@@ -104,6 +104,22 @@
     "10.0.0.12"
    ]
   },
+  "ex-1gxvw8s": {
+   "value": [
+    [
+     "alice",
+     1001
+    ],
+    [
+     "bob",
+     1002
+    ],
+    [
+     "carol",
+     1003
+    ]
+   ]
+  },
   "ex-1bssdl": {
    "value": [
     "ALICE",
@@ -455,8 +471,8 @@
   },
   "ex-6pmz0u": {
    "value": [
-    "nginx",
-    "git"
+    "git",
+    "nginx"
    ]
   },
   "ex-m5ir8c": {

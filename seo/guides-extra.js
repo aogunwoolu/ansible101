@@ -145,9 +145,9 @@ ansible-galaxy role init my_role           # a new role's directory layout
 
 <h2>Where to look things up</h2>
 <ul>
-<li><a href="/modules">Modules</a>: copy, template, lineinfile, command, uri and more, each example run twice.</li>
-<li><a href="/filters">Filters and tests</a>: every example run in real Ansible.</li>
-<li><a href="/errors">Common errors</a>: the exact message, a playbook that causes it, and the fix.</li>
+<li><a href="/modules/">Modules</a>: copy, template, lineinfile, command, uri and more, each example run twice.</li>
+<li><a href="/filters/">Filters and tests</a>: every example run in real Ansible.</li>
+<li><a href="/errors/">Common errors</a>: the exact message, a playbook that causes it, and the fix.</li>
 </ul>
 `,
   },
@@ -419,7 +419,7 @@ validate: /usr/sbin/sshd -t -f %s
 <p>Run with <code>--check --diff</code> to see the change without writing it. See <a href="/guides/ansible-check-mode-diff">check mode and diff</a>.</p>
 
 <h2>Try expressions first</h2>
-<p>A wrong filter in a template only shows up when the task runs. Paste the expression into Ansible101's <a href="/jinja">Jinja2 tester</a> with your variables to see the value after each step. The <a href="/filters">filters reference</a> has examples run in real Ansible.</p>
+<p>A wrong filter in a template only shows up when the task runs. Paste the expression into Ansible101's <a href="/jinja">Jinja2 tester</a> with your variables to see the value after each step. The <a href="/filters/">filters reference</a> has examples run in real Ansible.</p>
 `,
   },
 

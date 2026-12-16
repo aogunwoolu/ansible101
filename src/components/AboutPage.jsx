@@ -42,8 +42,8 @@ export default function AboutPage({ onNavigateHome, onFeedback }) {
 
         <h2 className="mt-10 text-base font-semibold text-ink">Reference</h2>
         <p className="mt-2 text-sm leading-7 text-ink2">
-          <a href="/filters" className="text-signalink underline underline-offset-2 hover:decoration-2">Filters and tests</a>: every example run in real Ansible, with its output.{' '}
-          <a href="/errors" className="text-signalink underline underline-offset-2 hover:decoration-2">Common errors</a>: the exact message, a playbook that causes it, and the fix.
+          <a href="/filters/" className="text-signalink underline underline-offset-2 hover:decoration-2">Filters and tests</a>: every example run in real Ansible, with its output.{' '}
+          <a href="/errors/" className="text-signalink underline underline-offset-2 hover:decoration-2">Common errors</a>: the exact message, a playbook that causes it, and the fix.
         </p>
 
         <h2 className="mt-10 text-base font-semibold text-ink">Source and bugs</h2>

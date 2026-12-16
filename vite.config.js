@@ -26,6 +26,8 @@ export default defineConfig({
     // The editor is bundled (no CDN) and loads lazily; it is big on purpose.
     chunkSizeWarningLimit: 3200,
     rollupOptions: {
+      // runner: the "Edit and run" script on the static reference pages.
+      input: { main: 'index.html', runner: 'src/runner/entry.js' },
       output: {
         manualChunks: {
           react: ['react', 'react-dom'],

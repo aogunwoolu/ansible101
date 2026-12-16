@@ -150,6 +150,7 @@ const BASE_FILTERS = [
     examples: [
       { title: 'One attribute from each item', vars: { users: USERS }, expr: "{{ users | map(attribute='name') | list }}" },
       { title: 'Nested attribute with a dot', vars: { hosts: [{ name: 'web-01', net: { ip: '10.0.0.11' } }, { name: 'web-02', net: { ip: '10.0.0.12' } }] }, expr: "{{ hosts | map(attribute='net.ip') | list }}" },
+      { title: 'Two attributes from each item', vars: { users: USERS }, expr: "{{ users | map(attribute='name') | zip(users | map(attribute='uid')) | list }}" },
       { title: 'Run a filter on each item', vars: { names: ['alice', 'bob'] }, expr: "{{ names | map('upper') | list }}" },
       { title: 'Filter with arguments', vars: { files: ['app.conf', 'db.conf'] }, expr: "{{ files | map('regex_replace', '\\\\.conf$', '.bak') | list }}" },
       { title: 'Add a prefix to every item', vars: { names: ['web-01', 'web-02'] }, expr: "{{ names | map('regex_replace', '^', 'srv-') | list }}" },
@@ -157,6 +158,7 @@ const BASE_FILTERS = [
     notes: [
       `There is no format-string <code>map</code> in Jinja2. To add a prefix or suffix, use <code>map('regex_replace', '^', 'prefix')</code> or <code>product</code> + <code>map('join')</code>.`,
       `Ansible returns a list, but adding <code>| list</code> keeps the expression working in plain Jinja2 and older Ansible versions.`,
+      `<code>map(attribute=...)</code> takes one attribute. For several, pair two maps with <a href="/filters/zip"><code>zip</code></a> as above, build a dictionary with <a href="/filters/items2dict"><code>items2dict(key_name='name', value_name='uid')</code></a>, or keep a subset of each item with <a href="/filters/json_query"><code>json_query('[].{name: name, uid: uid}')</code></a>.`,
       `To look values up in another dictionary (for example <code>hostvars</code>), use <code>map('extract', hostvars, 'ansible_host')</code>.`,
     ],
     related: ['selectattr', 'extract', 'join', 'product'],

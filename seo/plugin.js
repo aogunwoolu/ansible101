@@ -18,8 +18,69 @@ import { SVG_DEFS } from './diagrams.js'
 import { buildReference, referenceIndexes } from './reference.js'
 import { INDEX_SCRIPT } from './indexes.js'
 import { buildModulePages } from './modules-pages.js'
+import { fitTitle, fitDescription, GUIDE_META, fileDates, longDate } from './meta.js'
 
 const SITE = 'https://ansible101.com'
+
+const ORG = { '@type': 'Organization', name: 'Ansible101', url: `${SITE}/`, logo: `${SITE}/icons/icon-512.png` }
+
+// The home page says what the site is, so search results can show its name.
+const HOME_LD = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Ansible101',
+    alternateName: ['Ansible 101'],
+    url: `${SITE}/`,
+    description: 'See what an Ansible playbook will do before you run it, plus reference pages for Ansible filters, modules and errors with output from real Ansible.',
+    publisher: ORG,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'Ansible101',
+    url: `${SITE}/`,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Any (runs in the browser)',
+    browserRequirements: 'Requires JavaScript',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    description: 'Paste an Ansible playbook to see the order tasks run in, which ones get skipped, and where each variable gets its value. Nothing is uploaded.',
+  },
+]
+
+const ldScript = (ld) => `<script type="application/ld+json">${JSON.stringify(ld).replaceAll('<', '\\u003c')}</script>`
+
+/** schema.org TechArticle for a reference page or guide. */
+function articleLd({ title, description, path: p, image = 'og.jpg', dates }) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: title.replace(/ \| Ansible101$/, ''),
+    description,
+    url: `${SITE}${p}`,
+    mainEntityOfPage: `${SITE}${p}`,
+    image: `${SITE}/${image}`,
+    inLanguage: 'en',
+    ...(dates ? { datePublished: dates.published, dateModified: dates.modified } : {}),
+    author: ORG,
+    publisher: ORG,
+    isPartOf: { '@type': 'WebSite', name: 'Ansible101', url: `${SITE}/` },
+  }
+}
+
+function crumbLd(crumbs) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [['Ansible101', '/'], ...crumbs].map(([name, u], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${u}` })),
+  }
+}
+
+const GUIDE_FILES = ['seo/guides.js', 'seo/guides-more.js', 'seo/guides-extra.js']
+function guideDates(slug) {
+  const file = GUIDE_FILES.find((f) => fs.readFileSync(f, 'utf8').includes(`slug: '${slug}'`))
+  return file ? fileDates(file) : null
+}
 
 const APP_ROUTES = [
   {
@@ -29,8 +90,8 @@ const APP_ROUTES = [
   },
   {
     file: 'playbook.html', path: '/playbook',
-    title: 'Ansible playbook viewer: run order, skipped tasks and variables | Ansible101',
-    description: 'Paste a playbook or open a whole project to see every task in run order, which ones a when would skip, and where each variable gets its value, down to the file and line.',
+    title: 'Ansible playbook viewer: run order, skipped tasks, variables',
+    description: 'Paste a playbook or open a whole project to see every task in run order, which ones a when would skip, and where each variable gets its value, by file and line.',
   },
   {
     file: 'snippet.html', path: '/snippet',
@@ -49,8 +110,8 @@ const APP_ROUTES = [
   },
   {
     file: 'about.html', path: '/about',
-    title: 'About Ansible101',
-    description: 'Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.',
+    title: 'About Ansible101: how it works and privacy',
+    description: 'Ansible101 reads Ansible YAML in your browser and shows what it will do: run order, skipped tasks and variable values. Nothing you paste is uploaded.',
   },
 ]
 
@@ -65,6 +126,7 @@ function setMeta(html, { title, description, path: p }) {
   swap(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${url}" />\n    <link rel="canonical" href="${url}" />`)
   swap(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${esc(title)}" />`)
   swap(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${esc(description)}" />`)
+  if (p === '/') swap(/<\/head>/, `  ${ldScript(HOME_LD)}\n  </head>`)
   return html
 }
 
@@ -171,6 +233,20 @@ td:first-child{color:var(--ink3);white-space:nowrap}
 .lbl{font-size:13px;font-weight:700;color:var(--ink3);margin:14px 0 4px}
 .note{font-size:14px;color:var(--ink3)}
 .trylink{font-size:14px;margin:-6px 0 18px}
+.runex{margin:0 0 8px}
+.runopen{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:14px;margin:-6px 0 18px}
+.btn2{font:inherit;font-weight:700;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line2);border-radius:2px;padding:6px 12px;cursor:pointer}
+.btn2:hover{border-color:var(--ink3)}
+.btn2:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.btn2[disabled]{opacity:.7;cursor:progress}
+.runner{margin:4px 0 22px;padding:2px 14px 4px;border-left:3px solid var(--signal);background:var(--panel2)}
+.runner textarea{display:block;width:100%;resize:vertical;margin:0 0 10px;padding:10px 12px;font:13.5px/1.55 'JetBrains Mono',ui-monospace,Consolas,monospace;font-variant-ligatures:none;color:var(--ink);background:var(--panel);border:1px solid var(--line2);border-radius:2px}
+.runner textarea:focus{outline:2px solid var(--signal);outline-offset:-1px;border-color:var(--signal)}
+.runner pre{margin-bottom:10px}
+.runner pre.bad code{color:var(--failed)}
+.runwarn{font-size:14px;color:var(--ink2);margin:0 0 10px}
+.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.linkbtn{font:inherit;font-size:14px;color:var(--signalink);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .crumbs{font-size:13px;color:var(--ink3);margin:0 0 14px}
 .crumbs a{color:var(--ink3)}
 .bar .opt{}
@@ -262,7 +338,10 @@ footer{max-width:760px;margin:0 auto;padding:24px 16px 48px;border-top:1px solid
 footer a{color:var(--ink3)}
 `
 
-const THEME_SCRIPT = `<script>try{var t=JSON.parse(localStorage.getItem('ansible101:theme')||'"system"');if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}</script>`
+// Built file name of src/runner/entry.js, set once the bundle is written.
+let runnerFile = null
+
+const THEME_SCRIPT =`<script>try{var t=JSON.parse(localStorage.getItem('ansible101:theme')||'"system"');if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}</script>`
 
 const slugify = (s) => s.replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -291,7 +370,7 @@ ${items.map((i) => `<li><a href="#${i.id}">${i.text}</a></li>`).join('\n')}
 // works as plain links without it.
 const TOC_SCRIPT = `<script>(function(){var l=document.querySelectorAll('.toc a');if(!l.length||!('IntersectionObserver' in window))return;var m={};l.forEach(function(a){m[a.getAttribute('href').slice(1)]=a});var o=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){l.forEach(function(a){a.classList.remove('on')});var a=m[e.target.id];if(a)a.classList.add('on')}})},{rootMargin:'0px 0px -70% 0px'});document.querySelectorAll('main h2[id]').forEach(function(h){o.observe(h)})})()</script>`
 
-function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = 'og.jpg', crumbs = null, hero = '', aside = '', wide = false }) {
+function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '', image = 'og.jpg', crumbs = null, hero = '', aside = '', wide = false, dates = null, noindex = false }) {
   const url = `${SITE}${p}`
   const section = p.match(/^\/(guides|filters|tests|errors|modules)/)?.[1]
   const here = (s) => (section === s || (s === 'filters' && section === 'tests') ? ' aria-current="page"' : '')
@@ -304,28 +383,29 @@ function guidePage({ title, description, path: p, body, fonts, jsonLd, toc = '',
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}" />
-<link rel="canonical" href="${url}" />
+${noindex ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${url}" />`}
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
 <meta name="theme-color" content="#121212" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <meta property="og:type" content="article" />
-<meta property="og:url" content="${url}" />
+<meta property="og:site_name" content="Ansible101" />
+${dates ? `<meta property="article:modified_time" content="${dates.modified}" />\n` : ''}<meta property="og:url" content="${url}" />
 <meta property="og:title" content="${esc(title)}" />
 <meta property="og:description" content="${esc(description)}" />
 <meta property="og:image" content="${SITE}/${image}" />
 <meta name="twitter:card" content="summary_large_image" />
 ${THEME_SCRIPT}
 <style>${fonts}${GUIDE_CSS}</style>
-${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replaceAll('<', '\\u003c')}</script>` : ''}
+${jsonLd ? ldScript(jsonLd) : ''}
 </head>
 <body>
 <header class="bar">
   <a class="name" href="/">Ansible101</a>
-  <a href="/guides"${here('guides')}>Guides</a>
-  <a class="opt" href="/filters"${here('filters')}>Filters</a>
-  <a class="opt" href="/modules"${here('modules')}>Modules</a>
-  <a class="opt" href="/errors"${here('errors')}>Errors</a>
+  <a href="/guides/"${here('guides')}>Guides</a>
+  <a class="opt" href="/filters/"${here('filters')}>Filters</a>
+  <a class="opt" href="/modules/"${here('modules')}>Modules</a>
+  <a class="opt" href="/errors/"${here('errors')}>Errors</a>
   <a class="open" href="/">Open the app</a>
 </header>
 ${hero ? '' : SVG_DEFS}
@@ -337,9 +417,9 @@ ${crumbs ? `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Ansible101</
 ${body}
 </main>
 </div>
-${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}
+${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}${runnerFile && body.includes('data-run-open') ? `<script type="module" src="/${runnerFile}"></script>` : ''}
 <footer>
-  <nav aria-label="Sections"><a href="/guides">Guides</a><a href="/modules">Modules</a><a href="/filters">Filters and tests</a><a href="/errors">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
+  <nav aria-label="Sections"><a href="/guides/">Guides</a><a href="/modules/">Modules</a><a href="/filters/">Filters and tests</a><a href="/errors/">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
   Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
   <a href="https://github.com/aogunwoolu/ansible101">Source on GitHub</a>.<br />
   Ansible® is a trademark of Red Hat, LLC. Ansible101 is not affiliated with Red Hat.
@@ -357,6 +437,11 @@ export default function seoPages() {
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir)
     },
+    generateBundle(_, bundle) {
+      const chunk = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry && c.name === 'runner')
+      if (!chunk) throw new Error('seo: the runner entry (src/runner/entry.js) was not built')
+      runnerFile = chunk.fileName
+    },
     closeBundle() {
       const write = (rel, content) => {
         const file = path.join(outDir, rel)
@@ -370,29 +455,42 @@ export default function seoPages() {
 
       // Guides.
       const fonts = fontFaces(path.join(outDir, 'assets'))
+      const lastmod = new Map()
+      for (const slug of Object.keys(GUIDE_META)) {
+        if (!GUIDES.some((g) => g.slug === slug)) throw new Error(`seo: seo/meta.js has search text for guide ${slug}, which doesn't exist`)
+      }
       for (const g of GUIDES) {
         const p = `/guides/${g.slug}`
         const { html: guideBody, toc } = withToc(g.body)
         const firstShot = guideBody.match(/src="\/(guides\/img\/[^"]+\.jpg)"/)
+        const dates = guideDates(g.slug)
+        if (dates) lastmod.set(p, dates.modified)
+        const meta = GUIDE_META[g.slug] ?? {}
+        const title = fitTitle(meta.title ?? g.title)
+        const description = fitDescription(meta.description ?? g.description)
+        const image = firstShot ? firstShot[1] : undefined
+        const crumbs = [['Guides', '/guides/'], [g.title, p]]
         const body = `<article>
 <h1>${esc(g.title)}</h1>
 <p class="lede">${esc(g.description)}</p>
-${guideBody}
+${dates ? `<p class="note">Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time></p>\n` : ''}${guideBody}
 <div class="try">
   <p>${esc(g.cta)}</p>
   <a class="btn" href="${esc(exampleUrl(g.example))}">Try it in Ansible101</a>
 </div>
-<p><a href="/guides">More guides</a></p>
+<p><a href="/guides/">More guides</a></p>
 </article>`
         write(`guides/${g.slug}.html`, guidePage({
-          title: `${g.title} | Ansible101`,
-          description: g.description,
+          title,
+          description,
           path: p,
           body,
           fonts,
           toc,
-          image: firstShot ? firstShot[1] : undefined,
-          jsonLd: { '@context': 'https://schema.org', '@type': 'TechArticle', headline: g.title, description: g.description, url: `${SITE}${p}`, isPartOf: { '@type': 'WebSite', name: 'Ansible101', url: SITE } },
+          image,
+          crumbs,
+          dates,
+          jsonLd: [{ ...articleLd({ title: g.title, description, path: p, image, dates }) }, crumbLd(crumbs)],
         }))
       }
 
@@ -403,26 +501,43 @@ ${guideBody}
       // Filter/test and error reference.
       const modulePages = buildModulePages({ exampleUrl })
       for (const pg of modulePages.filter((x) => x.hero)) write(pg.file, guidePage({ ...pg, fonts }))
-      const refPages = [...buildReference({ guides: GUIDES, exampleUrl }), ...indexPages.filter((pg) => pg.path !== '/guides'), ...modulePages]
+      const refPages = [...buildReference({ guides: GUIDES, exampleUrl }), ...indexPages.filter((pg) => pg.path !== '/guides/'), ...modulePages]
       for (const pg of refPages) {
-        const crumbLd = pg.crumbs ? {
-          '@context': 'https://schema.org',
-          '@type': 'BreadcrumbList',
-          itemListElement: [['Ansible101', '/'], ...pg.crumbs].map(([name, u], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${u}` })),
-        } : null
-        const article = { '@context': 'https://schema.org', '@type': 'TechArticle', headline: pg.title.replace(/ \| Ansible101$/, ''), description: pg.description, url: `${SITE}${pg.path}`, isPartOf: { '@type': 'WebSite', name: 'Ansible101', url: SITE } }
-        if (!pg.hero) write(pg.file, guidePage({ ...pg, fonts, jsonLd: crumbLd ? [article, crumbLd] : article }))
+        if (pg.dates) lastmod.set(pg.path, pg.dates.modified)
+        if (pg.hero) continue
+        const article = articleLd({ title: pg.title, description: pg.description, path: pg.path, dates: pg.dates })
+        write(pg.file, guidePage({ ...pg, fonts, jsonLd: pg.crumbs ? [article, crumbLd(pg.crumbs)] : article }))
       }
+
+      // Anything that isn't a page gets a real 404, not the app with a 200.
+      // Cloudflare Pages serves this file for unknown paths once it exists.
+      write('404.html', guidePage({
+        title: 'Page not found | Ansible101',
+        description: 'This page does not exist.',
+        path: '/404',
+        noindex: true,
+        fonts,
+        body: `<h1>Page not found</h1>
+<p class="lede">There is no page at this address. It may have moved, or the link may have a typo.</p>
+<ul>
+<li><a href="/">Open the playbook viewer</a></li>
+<li><a href="/guides/">Guides</a>: short answers to common Ansible questions</li>
+<li><a href="/filters/">Filters and tests</a>: every example run in real Ansible</li>
+<li><a href="/modules/">Modules</a>: examples run twice to show what changes</li>
+<li><a href="/errors/">Common errors</a>: the exact message, a playbook that causes it, and the fix</li>
+</ul>`,
+      }))
 
       const urls = [
         ...APP_ROUTES.map((r) => r.path),
-        '/guides',
+        '/guides/',
         ...GUIDES.map((g) => `/guides/${g.slug}`),
         ...refPages.map((pg) => pg.path),
       ]
+      if (new Set(urls).size !== urls.length) throw new Error('seo: the sitemap lists a URL twice')
       write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}
+${urls.map((u) => `  <url><loc>${SITE}${u}</loc>${lastmod.has(u) ? `<lastmod>${lastmod.get(u)}</lastmod>` : ''}</url>`).join('\n')}
 </urlset>
 `)
       write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`)

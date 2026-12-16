@@ -75,7 +75,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
       onDrop={handleDrop}
     >
       <header className="flex h-12 shrink-0 items-center gap-2 bg-sign px-2 text-signink md:gap-4 md:px-4">
-        <span className="px-2 text-[17px] font-bold">Ansible101</span>
+        <h1 className="px-2 text-[17px] font-bold">Ansible101<span className="sr-only">: see what an Ansible playbook will do before you run it</span></h1>
         <nav aria-label="Mode" className="flex h-full items-stretch">
           {MODES.map(({ key, label, Icon }) => (
             <button key={key} onClick={() => onMode(key)} title={label} className="flex items-center gap-2 px-2.5 text-sm text-signink2 hover:text-signink md:px-3.5">
@@ -190,11 +190,13 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
               Ansible® is a trademark of Red Hat, LLC. Not affiliated with Red Hat.{' '}
               <a href="https://github.com/aogunwoolu/ansible101" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">Source</a>
               {' · '}
-              <a href="/guides" className="underline underline-offset-2 hover:text-ink">Guides</a>
+              <a href="/guides/" className="underline underline-offset-2 hover:text-ink">Guides</a>
               {' · '}
-              <a href="/filters" className="underline underline-offset-2 hover:text-ink">Filters</a>
+              <a href="/filters/" className="underline underline-offset-2 hover:text-ink">Filters</a>
               {' · '}
-              <a href="/errors" className="underline underline-offset-2 hover:text-ink">Errors</a>
+              <a href="/modules/" className="underline underline-offset-2 hover:text-ink">Modules</a>
+              {' · '}
+              <a href="/errors/" className="underline underline-offset-2 hover:text-ink">Errors</a>
             </p>
           </section>
         </aside>

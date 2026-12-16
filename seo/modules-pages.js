@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { MODULES, MODULE_GROUPS } from './modules.js'
 import { esc, pre } from './util.js'
 import { band, head, rail, group, itemList, NONE, searchText, clip } from './indexes.js'
+import { fitTitle, fitDescription, fileDates, longDate } from './meta.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const byName = new Map(MODULES.map((m) => [m.name, m]))
@@ -76,9 +77,10 @@ ${secondNote}
     }).join('\n')
 
     const related = (m.related ?? []).map(linkTo).filter(Boolean)
-    const body = `<h1>${esc(m.name)}</h1>
+    const dates = fileDates('seo/modules.js', 'seo/module-results.json')
+    const body = `<h1>Ansible <code>${esc(m.name)}</code> module</h1>
 <p class="lede">${esc(m.summary.split('. ')[0].replace(/\.$/, ''))}.</p>
-<p class="note">Module: <code>${esc(m.fqcn)}</code></p>
+<p class="note">Module: <code>${esc(m.fqcn)}</code>${dates ? ` · Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time>` : ''}</p>
 ${m.intro}
 <h2>Options you'll use</h2>
 <table>
@@ -96,15 +98,16 @@ ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
   <p>Paste a task into Ansible101 to get a plain-English explanation of what it does, with its templates filled in. Nothing is uploaded.</p>
   <a class="btn" href="${esc(exampleUrl({ path: '/snippet', yaml: m.examples[0].task }))}">Explain the first example</a>
 </div>
-<p><a href="/modules">All modules</a></p>`
+<p><a href="/modules/">All modules</a></p>`
 
     pages.push({
       file: `modules/${m.name}.html`,
       path: `/modules/${m.name}`,
-      title: `Ansible ${m.name} module: examples with real output | Ansible101`,
-      description: m.summary,
+      title: fitTitle(`Ansible ${m.name} module: examples with real output`, `Ansible ${m.name} module: examples`),
+      description: fitDescription(m.summary.split('. ')[0].replace(/\.$/, '') + '.', [`Each example run twice in ansible-core ${version} to show what changes and whether it's idempotent.`, `Each example run twice in ansible-core ${version} to check idempotence.`, `Examples run in ansible-core ${version}.`]),
+      dates,
       body,
-      crumbs: [['Modules', '/modules'], [m.name, `/modules/${m.name}`]],
+      crumbs: [['Modules', '/modules/'], [m.name, `/modules/${m.name}`]],
     })
   }
 
@@ -127,16 +130,16 @@ ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
   const nExamples = MODULES.reduce((a, m) => a + m.examples.length, 0)
   pages.push({
     file: 'modules/index.html',
-    path: '/modules',
+    path: '/modules/',
     title: 'Ansible modules: examples with real output | Ansible101',
-    description: `${MODULES.length} everyday Ansible modules (copy, template, file, lineinfile, command, shell, uri, get_url and more), each example run twice in real Ansible to show what changes and whether it's idempotent.`,
-    hero: band([['Modules', '/modules']], MODULES.length, 'modules') + head(
+    description: `${MODULES.length} everyday Ansible modules (copy, template, file, lineinfile, command, uri and more), each example run twice in real Ansible to show what changes.`,
+    hero: band([['Modules', '/modules/']], MODULES.length, 'modules') + head(
       'Ansible modules',
       `The modules you use every day, with examples you can copy. All ${nExamples} examples were run twice in ansible-core ${esc(version)}: the first run shows what changes, with the diff, and the second shows whether running it again changes anything.`,
     ),
     aside: rail(groups, 'modules', Object.fromEntries(groups.map((g) => [g.id, g.items.length]))),
     body: `<h2 class="vh">All modules</h2>\n${sections}\n${NONE}`,
-    jsonLd: itemList('Ansible modules', { self: '/modules', items: MODULES.map((m) => [m.name, `/modules/${m.name}`]) }),
+    jsonLd: itemList('Ansible modules', { self: '/modules/', items: MODULES.map((m) => [m.name, `/modules/${m.name}`]) }),
     wide: true,
   })
   return pages

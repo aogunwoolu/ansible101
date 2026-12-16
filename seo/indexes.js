@@ -19,7 +19,7 @@ const SITE = 'https://ansible101.com'
 
 // ── groups ────────────────────────────────────────────────────────────────
 
-const FILTER_GROUPS = [
+export const FILTER_GROUPS = [
   { id: 'defaults', icon: 'CircleHelp', name: 'Defaults and conditions', note: 'Fallback values, required values and picking between two values.',
     names: ['default', 'mandatory', 'ternary', 'bool'] },
   { id: 'selecting', icon: 'ListFilter', name: 'Picking items from lists', note: 'Keep, drop or pull out fields from a list of items, usually a list of dictionaries.',
@@ -46,7 +46,7 @@ const FILTER_GROUPS = [
     names: ['defined', 'equalto', 'in', 'contains', 'subset', 'superset', 'version', 'match', 'search', 'regex', 'truthy', 'falsy', 'number', 'mapping', 'sequence'] },
 ]
 
-const ERROR_GROUPS = [
+export const ERROR_GROUPS = [
   { id: 'variables', icon: 'Variable', name: 'Variables and templates', note: 'A value is missing, has the wrong shape or a template can\'t be read.',
     slugs: ['undefined-variable', 'dict-object-has-no-attribute', 'list-object-has-no-attribute', 'none-has-no-attribute', 'str-object-has-no-attribute', 'item-is-undefined', 'recursive-loop-detected', 'missing-quotes-around-template', 'template-error-expected-token', 'unexpected-end-of-template', 'unexpected-templating-type-error', 'conditional-check-failed', 'conditional-jinja2-delimiters', 'loop-requires-a-list', 'found-variable-using-reserved-name', 'ansibleundefinedvariable'] },
   { id: 'yaml', icon: 'FileWarning', name: 'YAML syntax', note: 'The file isn\'t valid YAML, so Ansible stops before anything runs.',
@@ -144,7 +144,7 @@ ${inner}
 </section>`
 }
 
-export const NONE = '<p class="none" data-ixnone hidden>Nothing matches. Try a shorter word, or <a href="/guides">browse the guides</a>.</p>'
+export const NONE = '<p class="none" data-ixnone hidden>Nothing matches. Try a shorter word, or <a href="/guides/">browse the guides</a>.</p>'
 
 export function itemList(name, urls) {
   return {
@@ -193,17 +193,17 @@ function filtersPage({ refPath, filterResults, guides }) {
 
   return {
     file: 'filters/index.html',
-    path: '/filters',
+    path: '/filters/',
     title: 'Ansible filters and tests: examples with real output | Ansible101',
-    description: `${FILTERS.length} Ansible and Jinja2 filters and tests, each with worked examples whose results come from running them in Ansible: selectattr, map, combine, default, regex_replace, dict2items, version and more.`,
-    hero: band([['Filters and tests', '/filters']], FILTERS.length, 'filters and tests') + head(
+    description: `${FILTERS.length} Ansible and Jinja2 filters and tests with examples and the output real Ansible returned: selectattr, map, combine, default, regex_replace and more.`,
+    hero: band([['Filters and tests', '/filters/']], FILTERS.length, 'filters and tests') + head(
       'Ansible filters and tests',
       `One page for each of ${nFilters} filters and ${nTests} tests. Each row shows an example and the value it returned; all ${nExamples} examples were run in ansible-core ${esc(version)}.`,
       hasGuide ? '<p class="hnote">New to filters? Start with the <a href="/guides/ansible-jinja2-filters">Jinja2 filters guide</a>, then come back here.</p>' : '',
     ),
     aside: rail(FILTER_GROUPS, 'filters', counts),
     body: `<h2 class="vh">All filters and tests</h2>\n${sections}\n${NONE}`,
-    jsonLd: itemList('Ansible filters and tests', { self: '/filters', items: FILTERS.map((f) => [f.name, refPath(f)]) }),
+    jsonLd: itemList('Ansible filters and tests', { self: '/filters/', items: FILTERS.map((f) => [f.name, refPath(f)]) }),
   }
 }
 
@@ -214,16 +214,16 @@ function testsPage({ refPath, filterResults }) {
   for (const x of groups) if (!x.names.every((n) => byName.has(n))) throw new Error(`seo: group ${x.id} mixes filters and tests`)
   return {
     file: 'tests/index.html',
-    path: '/tests',
+    path: '/tests/',
     title: 'Ansible tests (is defined, version, match, search) | Ansible101',
     description: 'Ansible and Jinja2 tests with worked examples and real output: defined, version, match, search, contains, subset and truthy.',
-    hero: band([['Filters and tests', '/filters'], ['Tests', '/tests']], tests.length, 'tests') + head(
+    hero: band([['Filters and tests', '/filters/'], ['Tests', '/tests/']], tests.length, 'tests') + head(
       'Ansible tests',
-      'Tests answer yes or no and are used with <code>is</code>: in <code>when:</code> conditions, and inside <code>select</code> and <code>selectattr</code>. For filters, see <a href="/filters">all filters and tests</a>.',
+      'Tests answer yes or no and are used with <code>is</code>: in <code>when:</code> conditions, and inside <code>select</code> and <code>selectattr</code>. For filters, see <a href="/filters/">all filters and tests</a>.',
     ),
     aside: rail(groups, 'tests', Object.fromEntries(groups.map((x) => [x.id, x.names.length]))),
     body: `${groups.map((x) => group(x, x.names.length, x.names.map((n) => filterRow(byName.get(n), refPath, filterResults)).join('\n'))).join('\n')}\n${NONE}`,
-    jsonLd: itemList('Ansible tests', { self: '/tests', items: tests.map((f) => [f.name, refPath(f)]) }),
+    jsonLd: itemList('Ansible tests', { self: '/tests/', items: tests.map((f) => [f.name, refPath(f)]) }),
   }
 }
 
@@ -295,16 +295,16 @@ function errorsPage({ errorResults }) {
 
   return {
     file: 'errors/index.html',
-    path: '/errors',
+    path: '/errors/',
     title: 'Common Ansible errors and how to fix them | Ansible101',
-    description: `${ERRORS.length} common Ansible errors, each reproduced with a real playbook: undefined variables, 'dict object' has no attribute, conflicting action statements, YAML syntax errors, loop requires a list and more.`,
-    hero: band([['Errors', '/errors']], ERRORS.length, 'errors') + head(
+    description: `${ERRORS.length} common Ansible errors, each reproduced with a real playbook, with the fix: undefined variables, 'dict object' has no attribute, YAML syntax errors and more.`,
+    hero: band([['Errors', '/errors/']], ERRORS.length, 'errors') + head(
       'Common Ansible errors',
       `Search for part of the message you got. Each page shows the output of a small playbook that reproduces the error in ansible-core ${esc(versionLabel(errorResults.ansible))}, why it happens and how to fix it. ${nPre} stop the run before any task, ${nRun} fail a task.`,
     ),
     aside: rail(ERROR_GROUPS, 'errors', counts),
     body: `<h2 class="vh">All errors</h2>\n${sections}\n${NONE}`,
-    jsonLd: itemList('Common Ansible errors', { self: '/errors', items: ERRORS.map((e) => [e.title, `/errors/${e.slug}`]) }),
+    jsonLd: itemList('Common Ansible errors', { self: '/errors/', items: ERRORS.map((e) => [e.title, `/errors/${e.slug}`]) }),
   }
 }
 
@@ -325,17 +325,17 @@ function guidesPage({ guides }) {
   }
   const sections = GUIDE_TOPICS.map((t) => group(t, t.slugs.length, t.slugs.map((s) => row(bySlug.get(s), t)).join('\n'))).join('\n')
   const reference = group({ id: 'reference', icon: 'BookOpen', name: 'Reference', note: 'Look things up by name, with output from real Ansible.' }, 3, `
-<a class="row grow" href="/modules" data-ix="${searchText('modules reference', MODULES.map((m) => m.name).join(' '))}">
+<a class="row grow" href="/modules/" data-ix="${searchText('modules reference', MODULES.map((m) => m.name).join(' '))}">
 <span class="ttl">Modules</span>
 <span class="sm">copy, template, lineinfile, command, uri and more, each example run twice in Ansible to show what changes and whether it's idempotent.</span>
 <span class="meta">${MODULES.length} pages</span>
 </a>
-<a class="row grow" href="/filters" data-ix="${searchText('filters and tests reference', FILTERS.map((f) => f.name).join(' '))}">
+<a class="row grow" href="/filters/" data-ix="${searchText('filters and tests reference', FILTERS.map((f) => f.name).join(' '))}">
 <span class="ttl">Filters and tests</span>
 <span class="sm">One page per filter and test, such as selectattr, combine, regex_replace and version, with every example run in Ansible.</span>
 <span class="meta">${FILTERS.length} pages</span>
 </a>
-<a class="row grow" href="/errors" data-ix="${searchText('common errors reference', ERRORS.map((e) => e.title).join(' '))}">
+<a class="row grow" href="/errors/" data-ix="${searchText('common errors reference', ERRORS.map((e) => e.title).join(' '))}">
 <span class="ttl">Common errors</span>
 <span class="sm">The exact message, a playbook that causes it, and the fix: undefined variables, 'dict object' has no attribute, YAML syntax errors and more.</span>
 <span class="meta">${ERRORS.length} pages</span>
@@ -343,16 +343,16 @@ function guidesPage({ guides }) {
 
   return {
     file: 'guides/index.html',
-    path: '/guides',
-    title: 'Ansible guides | Ansible101',
-    description: `Short, specific answers to common Ansible questions: ${guides.slice(0, 6).map((g) => g.title.split(':')[0].replace(/^Ansible /, '')).join(', ')} and more, each with a worked example you can change.`,
-    hero: band([['Guides', '/guides']], guides.length, 'guides') + head(
+    path: '/guides/',
+    title: 'Ansible guides: tags, loops, handlers, variables | Ansible101',
+    description: `${guides.length} short Ansible guides with worked examples: variable precedence, loops, handlers, tags, --limit, facts, Vault, error handling and more.`,
+    hero: band([['Guides', '/guides/']], guides.length, 'guides') + head(
       'Ansible guides',
       'Short answers to the questions that come up when a playbook doesn\'t do what you expected. Each one ends with a worked example that opens in Ansible101, so you can change it and see what happens.',
     ),
     aside: rail([...GUIDE_TOPICS, { id: 'reference', name: 'Reference' }], 'guides', { ...counts, reference: 3 }),
     body: `<h2 class="vh">All guides</h2>\n${sections}\n${reference}\n${NONE}`,
-    jsonLd: itemList('Ansible guides', { self: '/guides', items: guides.map((g) => [g.title, `/guides/${g.slug}`]) }),
+    jsonLd: itemList('Ansible guides', { self: '/guides/', items: guides.map((g) => [g.title, `/guides/${g.slug}`]) }),
   }
 }
 

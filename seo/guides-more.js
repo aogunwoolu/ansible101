@@ -192,7 +192,16 @@ when: result.stdout != ""
   </tbody>
 </table>
 <p>The <code>async_status</code> fields <code>started</code> and <code>finished</code> are integers and can't be used as booleans any more. Use the tests: <code>until: job_result is finished</code>.</p>
-<p>While you fix these, the <code>ALLOW_BROKEN_CONDITIONALS</code> setting turns the error back into a warning. Treat it as temporary.</p>
+<h3>allow_broken_conditionals: a temporary way out</h3>
+<p>While you fix these, the <code>ALLOW_BROKEN_CONDITIONALS</code> setting turns the error back into a deprecation warning. Set it for one run with the environment variable, or for the project in <code>ansible.cfg</code>:</p>
+${pre(`
+ANSIBLE_ALLOW_BROKEN_CONDITIONALS=true ansible-playbook site.yml
+
+# ansible.cfg
+[defaults]
+allow_broken_conditionals = True
+`)}
+<p>With it on, a conditional that is a literal <code>None</code> or an empty string counts as true, as it did before. Treat it as temporary: the warning is there because these conditionals were usually always true, which hid real mistakes.</p>
 
 <h2>No {{ }} inside when, that or failed_when</h2>
 <p>These keywords are already expressions. Putting a template inside one is now an error:</p>
