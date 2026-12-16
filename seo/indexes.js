@@ -63,7 +63,7 @@ export const ERROR_GROUPS = [
     slugs: ['playbook-could-not-be-found', 'could-not-find-or-access', 'destination-directory-does-not-exist', 'lineinfile-destination-does-not-exist', 'unable-to-retrieve-file-contents', 'file-lookup-not-found', 'role-not-found'] },
 ]
 
-const GUIDE_TOPICS = [
+export const GUIDE_TOPICS = [
   { id: 'variables', icon: 'Variable', name: 'Variables',
     slugs: ['ansible-variable-precedence', 'ansible-pass-variables-between-plays', 'ansible-magic-variables', 'ansible-facts', 'ansible-default-omit', 'ansible-vault'] },
   { id: 'flow', icon: 'ListOrdered', name: 'Run order, conditions and hosts',
@@ -101,7 +101,7 @@ const SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" strok
 
 export function band(crumbs, count, unit) {
   return `<div class="band"><div class="in">
-<nav aria-label="Breadcrumb"><a href="/">Ansible101</a><span aria-hidden="true"> / </span>${crumbs.map(([t, u], i) => (i === crumbs.length - 1 ? `<span aria-current="page">${esc(t)}</span>` : `<a href="${u}">${esc(t)}</a><span aria-hidden="true"> / </span>`)).join('')}</nav>
+<nav aria-label="Breadcrumb"><a href="/" class="root">Ansible101</a><span class="sep root" aria-hidden="true">/</span>${crumbs.map(([t, u], i) => (i === crumbs.length - 1 ? `<span aria-current="page">${esc(t)}</span>` : `<a href="${u}">${esc(t)}</a><span class="sep" aria-hidden="true">/</span>`)).join('')}</nav>
 <p class="num"><b data-ixcount>${count}</b><span>${esc(unit)}</span></p>
 </div></div>`
 }

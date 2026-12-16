@@ -115,7 +115,7 @@ a { text-underline-offset: 3px; }
 .react-flow__controls button:hover { background: rgb(var(--panel-2)); }
 .react-flow__minimap { background: rgb(var(--panel)); border: 1px solid rgb(var(--line-2)); }
 .react-flow__attribution { background: transparent !important; }
-.react-flow__attribution a { color: rgb(var(--ink-3)) !important; }
+.react-flow__attribution a { color: rgb(var(--ink-3)) !important; font-size: 11px; }
 .react-flow__handle { opacity: 0; pointer-events: none; }
 
 /* driver.js tour */

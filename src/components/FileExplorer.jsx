@@ -330,7 +330,7 @@ function MissingRow({ item, rel, depth = 0, onOpenMenu }) {
       onClick={onOpenMenu}
       onContextMenu={(e) => { e.preventDefault(); onOpenMenu(e) }}
       style={padFor(depth)}
-      className="group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] border-l-changed hover:bg-changed/10 transition-colors cursor-pointer"
+      className="group flex items-center gap-1 pr-1 h-[26px] hover:bg-changed/10 transition-colors cursor-pointer"
       title="Click for details and options"
     >
       <AlertTriangle size={11} className="text-changed shrink-0" />

@@ -33,7 +33,7 @@ function defineThemes(m) {
     colors: {
       'editor.background': '#FFFFFF',
       'editor.foreground': '#121212',
-      'editorLineNumber.foreground': '#A0A098',
+      'editorLineNumber.foreground': '#73736C',
       'editorLineNumber.activeForeground': '#121212',
       'editor.lineHighlightBackground': '#F4F4F0',
       'editor.selectionBackground': '#BFD5F2',
@@ -56,7 +56,7 @@ function defineThemes(m) {
     colors: {
       'editor.background': '#1E1E1D',
       'editor.foreground': '#ECECE7',
-      'editorLineNumber.foreground': '#6A6A65',
+      'editorLineNumber.foreground': '#8E8E88',
       'editorLineNumber.activeForeground': '#ECECE7',
       'editor.lineHighlightBackground': '#262624',
       'editor.selectionBackground': '#24467A',

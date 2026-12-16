@@ -117,6 +117,8 @@ An airport sign system applied to a working tool. Tracing an Ansible run is find
 - **Sign blue (`signal`) is reserved.** It marks the current position and the path being followed: the location band, the selected row or node, the winning variable source, the active tab underline, primary buttons. Never use it as a theme colour on headers, cards or icons.
 - **Sign black (`sign`)** carries the top bar, group headers (plays, roles, blocks) and pictogram insets.
 - **State colours** mean exactly one thing each and appear only on status chips and run-log results: `ok` green, `changed` orange, `failed` red, `skipped` grey. Panel headings never borrow them.
+- **Orange also means "needs attention"**: a missing file, an unresolved value, a stand-in inventory. It always comes with an alert icon or words, and the message text stays `ink` so it keeps its contrast; orange is the border, tint and icon. Never use it to highlight something that is fine, such as a `when:` or a `notify` list.
+- **Values are ink.** Jinja2 results, variables and code are never syntax-coloured with state colours: green, orange and red are already taken.
 - Text on panels uses `ink`, `ink-2`, `ink-3`; never a lighter grey than `ink-3`.
 
 ## Typography
@@ -126,6 +128,16 @@ Atkinson Hyperlegible for all UI text, bold for anything that acts as a sign (he
 ## Layout
 
 Playbook mode: top bar, location band, then editor (with file tree) | run view | task panel, separated by keyboard-resizable handles. The run view has three tabs: Run order (virtualised table with an overview strip), Graph (a single straight spine; groups are nested boxes; notify edges only for the selected task), Variables. Playbooks over 120 tasks open on run order with groups collapsed. Below 768px everything stacks, with the run first and the editor after it.
+
+### Reference pages (guides, filters, modules, errors)
+
+The static pages use the same sign system, in Read mode:
+
+- The black top bar names the sections; "Open the app" is an outline button on the bar, not a blue one.
+- Every page has the blue location band. A list page shows its breadcrumb and how many items it holds; a detail page shows its breadcrumb, its position ("7 of 95 filters and tests") as the big number, and previous/next pictogram buttons with the name of the next page.
+- Prose is set at 16px with a measure of 35em (the lead paragraph, 18px, at 31em): Atkinson Hyperlegible is wide, so `ch` units overshoot. Code blocks and tables keep the full column.
+- A page hands over to the app once, at the end: a plain panel with one sentence and the arrow-inset button.
+- "Edit and run" opens a panel built like the app's Panel (pictogram header, 2px-bordered fields that turn blue on focus), above the result recorded from Ansible.
 
 ## Elevation & Depth
 
@@ -151,4 +163,5 @@ Flat. Separation comes from 1px `line` borders and the black/blue/neutral contra
 - Do draw the run as one straight line; never route edges across each other.
 - Don't use state colours for decoration or section identity.
 - Don't use monospace for prose or labels.
-- Don't add cards inside cards, gradient text, glass, or decorative motion. The only motion is the location band stepping when the selection changes.
+- Don't add cards inside cards, gradient text, glass, or decorative motion. The only motion is the location band stepping when the selection changes (and the arrow in an arrow-inset button nudging on hover).
+- Don't put a coloured bar down one side of a box to mark it. Use a full border, a tint, or a leading icon.

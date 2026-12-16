@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
 import { FILTERS } from './filters.js'
 import { ERRORS } from './errors.js'
-import { esc, pre, exampleKey, collapseRepeats } from './util.js'
+import { esc, pre, exampleKey, collapseRepeats, handover } from './util.js'
 import { REFERENCE_FILTERS, REFERENCE_TESTS } from '../src/lib/referenceNames.js'
 import { buildIndexes, FILTER_GROUPS, ERROR_GROUPS } from './indexes.js'
 import { evaluateExpression } from '../src/lib/jinja2Engine.js'
@@ -143,10 +143,11 @@ ${examples}
 ${notes.length ? `<h2>Things to know</h2>\n<ul>\n${notes.map((n) => `<li>${n}</li>`).join('\n')}\n</ul>` : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
 ${siblings.length ? `<h2>${grp.name === 'Tests' ? 'More tests' : `More ${kindWord}s: ${esc(grp.name)}`}</h2>\n<p>${siblings.join(' · ')}</p>` : ''}
-${f.noTry ? `<p class="note">Ansible101's Jinja2 view doesn't evaluate <code>${esc(f.name)}</code> yet, so these examples have no link into the app. The results above are from real Ansible.</p>` : `<div class="try">
-  <p>Ansible101's Jinja2 view shows the value after every filter in a chain, with your own variables, in the browser.</p>
-  <a class="btn" href="${esc(exampleUrl({ path: '/jinja', yaml: f.examples[0].expr, facts: f.examples[0].vars }))}">Open the first example</a>
-</div>`}
+${f.noTry ? `<p class="note">Ansible101's Jinja2 view doesn't evaluate <code>${esc(f.name)}</code> yet, so these examples have no link into the app. The results above are from real Ansible.</p>` : handover(
+  'Ansible101\'s Jinja2 view shows the value after every filter in a chain, with your own variables, in the browser.',
+  exampleUrl({ path: '/jinja', yaml: f.examples[0].expr, facts: f.examples[0].vars }),
+  'Open the first example',
+)}
 <p><a href="/filters/">All filters and tests</a></p>`
 
     pages.push({
@@ -193,10 +194,7 @@ ${pre(shown)}
 ${decoded}
 ${files.map(([n, c]) => `<p class="lbl">${esc(n)}</p>\n${pre(c)}`).join('\n')}
 ${e.body}
-${e.example ? `<div class="try">
-  <p>Check this in Ansible101 before you run anything. It reads the YAML in your browser and nothing is uploaded.</p>
-  <a class="btn" href="${esc(exampleUrl(e.example))}">Open the example</a>
-</div>` : ''}
+${e.example ? handover('Check this in Ansible101 before you run anything. It reads the YAML in your browser and nothing is uploaded.', exampleUrl(e.example), 'Open the example') : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
 ${siblings.length ? `<h2>Other errors: ${esc(grp.name)}</h2>\n<ul>\n${siblings.map((l) => `<li>${l}</li>`).join('\n')}\n</ul>` : ''}
 <p><a href="/errors/">All errors</a></p>`

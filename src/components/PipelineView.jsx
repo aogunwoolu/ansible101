@@ -4,15 +4,17 @@ import { ArrowDown, AlertTriangle } from 'lucide-react'
 import { parseJinja2Pipeline, evaluatePipeline } from '../lib/parseJinja2Pipeline'
 import { filterReferenceUrl } from '../lib/referenceNames'
 
+// Values are plain ink: green, orange and red mean ok, changed and failed
+// everywhere else in the app, so they don't double as syntax colours here.
 function Value({ val }) {
-  if (val === undefined) return <span className="text-ink3 italic">undefined</span>
-  if (val === null) return <span className="text-ink3 italic">None</span>
-  if (typeof val === 'string') return <span className="text-ok break-all">&quot;{val}&quot;</span>
-  if (typeof val === 'boolean') return <span className={val ? 'text-ok' : 'text-failed'}>{val ? 'True' : 'False'}</span>
-  if (typeof val === 'number') return <span className="text-changed">{val}</span>
+  if (val === undefined) return <span className="font-mono text-ink3 italic">undefined</span>
+  if (val === null) return <span className="font-mono text-ink3 italic">None</span>
+  if (typeof val === 'string') return <span className="font-mono text-ink break-all">&quot;{val}&quot;</span>
+  if (typeof val === 'boolean') return <span className="font-mono font-bold text-ink">{val ? 'True' : 'False'}</span>
+  if (typeof val === 'number') return <span className="font-mono text-ink">{val}</span>
   let text
   try { text = JSON.stringify(val, null, 2) } catch { text = String(val) }
-  return <pre className="text-signalink text-xs whitespace-pre-wrap break-all max-h-48 overflow-y-auto">{text}</pre>
+  return <pre className="text-ink text-xs whitespace-pre-wrap break-all max-h-48 overflow-y-auto">{text}</pre>
 }
 
 function typeLabel(val) {
@@ -44,7 +46,7 @@ function Step({ step, last }) {
           )}
         </div>
         {step.type !== 'input' && <p className="text-ink2 text-xs leading-relaxed mb-2">{step.desc}</p>}
-        <div className="rounded bg-panel border border-line p-2 text-xs">
+        <div className={`-mx-3 -mb-3 border-t px-3 py-2 text-xs ${failed ? 'border-failed/40' : last ? 'border-signal/40' : 'border-line'}`}>
           {failed ? (
             <span className="text-failed break-words">{step.error}</span>
           ) : (
@@ -76,7 +78,7 @@ export default function PipelineView({ expression, facts }) {
         <div className="max-w-sm text-sm text-ink2 leading-relaxed">
           <p className="text-ink mb-2">Type a Jinja2 expression on the left.</p>
           <p className="mb-2">Each filter becomes a step here, showing the value after it runs. For example:</p>
-          <code className="block text-signalink text-xs break-all">{'{{ groups["web_servers"] | map("upper") | sort | join(", ") }}'}</code>
+          <code className="block text-ink text-xs break-all">{'{{ groups["web_servers"] | map("upper") | sort | join(", ") }}'}</code>
           <p className="mt-3 text-xs text-ink3">Variables come from Mock facts in the top bar.</p>
         </div>
       </div>

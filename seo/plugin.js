@@ -16,8 +16,12 @@ import { encodeState } from '../src/lib/shareUrl.js'
 import { GUIDES, esc } from './guides.js'
 import { SVG_DEFS } from './diagrams.js'
 import { buildReference, referenceIndexes } from './reference.js'
-import { INDEX_SCRIPT } from './indexes.js'
+import { INDEX_SCRIPT, FILTER_GROUPS, ERROR_GROUPS, GUIDE_TOPICS } from './indexes.js'
 import { buildModulePages } from './modules-pages.js'
+import { FILTERS } from './filters.js'
+import { ERRORS } from './errors.js'
+import { MODULES, MODULE_GROUPS } from './modules.js'
+import { handover, ARROW_LEFT, ARROW_RIGHT } from './util.js'
 import { fitTitle, fitDescription, GUIDE_META, fileDates, longDate } from './meta.js'
 
 const SITE = 'https://ansible101.com'
@@ -74,6 +78,51 @@ function crumbLd(crumbs) {
     '@type': 'BreadcrumbList',
     itemListElement: [['Ansible101', '/'], ...crumbs].map(([name, u], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${u}` })),
   }
+}
+
+// Each section reads in the order of its list page, so a page can say where
+// it sits and what comes next, the way the app's location band does.
+let SEQUENCES = null
+function sequenceOf(p) {
+  if (!SEQUENCES) {
+    const byName = new Map(FILTERS.map((f) => [f.name, f]))
+    const bySlug = new Map(ERRORS.map((e) => [e.slug, e]))
+    const guides = new Map(GUIDES.map((g) => [g.slug, g]))
+    const lists = [
+      { unit: 'filters and tests', items: FILTER_GROUPS.flatMap((g) => g.names).map((n) => byName.get(n)).map((f) => [`/${f.kind === 'test' ? 'tests' : 'filters'}/${f.name}`, f.name]) },
+      { unit: 'errors', items: ERROR_GROUPS.flatMap((g) => g.slugs).map((s) => bySlug.get(s)).map((e) => [`/errors/${e.slug}`, e.title]) },
+      { unit: 'modules', items: MODULE_GROUPS.flatMap((g) => MODULES.filter((m) => m.group === g.id)).map((m) => [`/modules/${m.name}`, m.name]) },
+      { unit: 'guides', items: GUIDE_TOPICS.flatMap((t) => t.slugs).map((s) => guides.get(s)).map((g) => [`/guides/${g.slug}`, g.title]) },
+    ]
+    SEQUENCES = new Map()
+    for (const l of lists) {
+      l.items.forEach(([u], i) => SEQUENCES.set(u, { n: i + 1, total: l.items.length, unit: l.unit, prev: l.items[i - 1], next: l.items[i + 1] }))
+    }
+  }
+  return SEQUENCES.get(p) ?? null
+}
+
+/**
+ * The sign-blue location band on a detail page: where you are, your
+ * position in the section, and what comes next.
+ */
+function locationBand(crumbs, seq) {
+  const trail = [['Ansible101', '/'], ...crumbs]
+  const nav = `<nav class="trail" aria-label="Breadcrumb">${trail.map(([t, u], i) => (i === trail.length - 1
+    ? `<span aria-current="page">${esc(t)}</span>`
+    : `<a href="${u}"${i === 0 ? ' class="root"' : ''}>${esc(t)}</a><span class="sep${i === 0 ? ' root' : ''}" aria-hidden="true">/</span>`)).join('')}</nav>`
+  if (!seq) return `<div class="band"><div class="in">${nav}</div></div>`
+  const prev = seq.prev
+    ? `<a class="stepbtn" href="${seq.prev[0]}" rel="prev" aria-label="Previous: ${esc(seq.prev[1])}">${ARROW_LEFT}</a>`
+    : `<span class="stepbtn off" aria-hidden="true">${ARROW_LEFT}</span>`
+  const next = seq.next
+    ? `<a class="nextlink" href="${seq.next[0]}" rel="next" aria-label="Next: ${esc(seq.next[1])}"><span class="nlabel" aria-hidden="true"><span>Next</span> ${esc(seq.next[1])}</span><span class="stepbtn">${ARROW_RIGHT}</span></a>`
+    : `<span class="stepbtn off" aria-hidden="true">${ARROW_RIGHT}</span>`
+  return `<div class="band"><div class="in">
+${nav}
+<p class="num"><b>${seq.n}</b><span>of ${seq.total}<span class="unit"> ${esc(seq.unit)}</span></span></p>
+<nav class="steps" aria-label="Previous and next">${prev}${next}</nav>
+</div></div>`
 }
 
 const GUIDE_FILES = ['seo/guides.js', 'seo/guides-more.js', 'seo/guides-extra.js']
@@ -157,14 +206,22 @@ const GUIDE_CSS = `
 :root[data-theme=dark]{--ground:#141413;--panel:#1E1E1D;--panel2:#252523;--ink:#ECECE7;--ink2:#C4C4BE;--ink3:#969690;--line:#3A3A37;--line2:#565652;--sign:#060606;--signink:#fff;--signink2:#A0A09A;--signal:#1E6CD2;--signalhover:#2E7CE2;--signalink:#84B4F6;--signalsoft:#162C4E;--failed:#B82424;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 'Atkinson Hyperlegible',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{font-variant-numeric:tabular-nums}
+main :is(p,ul,ol,figcaption):not(.gnote):not(.none):not(.lede){max-width:35em}
+p,li,figcaption{text-wrap:pretty}
+::selection{background:rgb(0 87 184 / .28)}
+:root[data-theme=dark] ::selection{background:rgb(30 108 210 / .45)}
+*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+input,textarea{caret-color:var(--signal)}
 a{color:var(--signalink);text-underline-offset:3px}
 a:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
 .bar{display:flex;align-items:center;gap:16px;height:48px;padding:0 16px;background:var(--sign);color:var(--signink)}
 .bar a{color:var(--signink2);text-decoration:none;font-size:14px}
 .bar a:hover{color:var(--signink)}
 .bar .name{color:var(--signink);font-weight:700;font-size:17px}
-.bar .open{margin-left:auto;color:var(--signink);background:var(--signal);padding:6px 12px;border-radius:2px;font-weight:700}
-.bar .open:hover{background:var(--signalhover);color:var(--signink)}
+.bar .open{margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;color:var(--signink);border:2px solid rgb(178 178 172 / .6);border-radius:2px;font-weight:700}
+.bar .open:hover{border-color:var(--signink);color:var(--signink)}
+.bar .open:focus-visible{outline:2px solid var(--signink);outline-offset:2px}
 main{max-width:760px;margin:0 auto;padding:40px 16px 64px}
 .layout{max-width:1080px;margin:0 auto;padding:40px 16px 64px;display:grid;grid-template-columns:minmax(0,760px);justify-content:center;column-gap:48px}
 .layout main{padding:0;margin:0;max-width:none;min-width:0}
@@ -209,7 +266,7 @@ h2{font-size:22px;line-height:1.3;margin:40px 0 8px}
 h3{font-size:17px;margin:28px 0 4px}
 p,ul,ol{margin:0 0 14px}
 li{margin:4px 0}
-.lede{font-size:18px;color:var(--ink2)}
+main .lede,.lede{font-size:18px;color:var(--ink2);max-width:31em}
 code{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;font-size:.88em;background:var(--panel2);padding:1px 4px;border-radius:2px}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px;overflow-x:auto;margin:0 0 16px}
 pre code{background:none;padding:0;font-size:13.5px;line-height:1.55}
@@ -219,13 +276,18 @@ th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px soli
 th{font-size:13px;color:var(--ink3);font-weight:700;background:var(--panel2)}
 td:first-child{color:var(--ink3);white-space:nowrap}
 @media (max-width:640px){table{display:block;overflow-x:auto}h1{font-size:26px}}
-.try{margin:28px 0;padding:16px;background:var(--signalsoft);border:1px solid var(--signal);border-radius:2px}
-.try p{margin:0 0 12px}
+.handover{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:32px 0 24px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:2px}
+.handover p{flex:1 1 320px;margin:0;color:var(--ink2)}
+.go-btn{display:inline-flex;align-items:center;gap:12px;height:40px;padding:0 6px 0 14px;background:var(--sign);color:var(--signink);border:2px solid var(--sign);border-radius:2px;font-weight:700;text-decoration:none;white-space:nowrap}
+:root[data-theme=dark] .go-btn{border-color:var(--line2)}
+.go-btn:hover{background:#000;color:var(--signink)}
+.go-btn:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.go-pic{display:grid;place-items:center;width:26px;height:26px;background:var(--signink);color:var(--sign);border-radius:2px}
+.go-btn:hover .go-pic svg{transform:translateX(2px)}
+@media (prefers-reduced-motion:no-preference){.go-pic svg{transition:transform .16s cubic-bezier(.16,1,.3,1)}}
 .verdict{font-size:14px;font-weight:700;margin:-6px 0 10px}
 .verdict.ok{color:var(--ink2)}
 .verdict.warn{color:var(--ink)}
-.btn{display:inline-block;background:var(--signal);color:#fff;font-weight:700;text-decoration:none;padding:9px 14px;border-radius:2px}
-.btn:hover{background:var(--signalhover)}
 .list a{font-weight:700;font-size:18px}
 .list p{color:var(--ink2);margin:2px 0 22px}
 .list.ref a{font-size:17px}
@@ -235,21 +297,25 @@ td:first-child{color:var(--ink3);white-space:nowrap}
 .trylink{font-size:14px;margin:-6px 0 18px}
 .runex{margin:0 0 8px}
 .runopen{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:14px;margin:-6px 0 18px}
-.btn2{font:inherit;font-weight:700;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line2);border-radius:2px;padding:6px 12px;cursor:pointer}
-.btn2:hover{border-color:var(--ink3)}
+.btn2{display:inline-flex;align-items:center;height:36px;font:inherit;font-weight:700;font-size:14px;color:var(--ink);background:var(--panel);border:2px solid var(--ink);border-radius:2px;padding:0 12px;cursor:pointer}
+.btn2:hover{background:var(--panel2)}
 .btn2:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
 .btn2[disabled]{opacity:.7;cursor:progress}
-.runner{margin:4px 0 22px;padding:2px 14px 4px;border-left:3px solid var(--signal);background:var(--panel2)}
-.runner textarea{display:block;width:100%;resize:vertical;margin:0 0 10px;padding:10px 12px;font:13.5px/1.55 'JetBrains Mono',ui-monospace,Consolas,monospace;font-variant-ligatures:none;color:var(--ink);background:var(--panel);border:1px solid var(--line2);border-radius:2px}
-.runner textarea:focus{outline:2px solid var(--signal);outline-offset:-1px;border-color:var(--signal)}
-.runner pre{margin-bottom:10px}
+.runner{margin:4px 0 22px;background:var(--panel);border:1px solid var(--line);border-radius:2px}
+.runner header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.runner header .pic{min-width:22px;height:22px}
+.runner header .pic svg{width:13px;height:13px}
+.runner header h4{margin:0;font-size:14px}
+.runner header .linkbtn{margin-left:auto}
+.runner .rbody{padding:4px 12px 12px}
+.runner textarea{display:block;width:100%;resize:vertical;margin:0 0 10px;padding:9px 11px;font:13.5px/1.55 'JetBrains Mono',ui-monospace,Consolas,monospace;font-variant-ligatures:none;color:var(--ink);background:var(--panel);border:2px solid var(--line2);border-radius:2px;caret-color:var(--signal)}
+.runner textarea:focus{outline:none;border-color:var(--signal)}
+.runner pre{margin-bottom:10px;background:var(--panel2)}
 .runner pre.bad code{color:var(--failed)}
 .runwarn{font-size:14px;color:var(--ink2);margin:0 0 10px}
-.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:12px 0 0}
 .linkbtn{font:inherit;font-size:14px;color:var(--signalink);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.crumbs{font-size:13px;color:var(--ink3);margin:0 0 14px}
-.crumbs a{color:var(--ink3)}
-.bar .opt{}
+.bar .open svg{flex:none}
 @media (max-width:520px){.bar .opt{display:none}}
 .bar a[aria-current]{color:var(--signink);box-shadow:inset 0 -2px 0 var(--signal);padding:13px 0}
 [hidden]{display:none!important}
@@ -257,17 +323,28 @@ td:first-child{color:var(--ink3);white-space:nowrap}
 /* list pages */
 .band{background:var(--signal);color:#fff}
 .band .in{max-width:1180px;margin:0 auto;padding:0 16px;min-height:64px;display:flex;align-items:center;gap:16px}
-.band nav{font-weight:700;font-size:15px;min-width:0}
-.band nav a{color:#fff;text-decoration:none;opacity:.85}
-.band nav a:hover{opacity:1;text-decoration:underline}
-.band nav a:focus-visible{outline-color:#fff}
-.band nav span[aria-hidden]{opacity:.6}
+.band nav[aria-label=Breadcrumb]{font-weight:700;font-size:15px;min-width:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.band nav[aria-label=Breadcrumb] a{color:#fff;text-decoration:none;opacity:.85}
+.band nav[aria-label=Breadcrumb] a:hover{opacity:1;text-decoration:underline}
+.band a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.band nav span[aria-hidden]{opacity:.8}
+.band .sep{margin:0 .4em}
+.band .steps{display:flex;align-items:center;gap:6px;flex:none}
+.stepbtn{display:grid;place-items:center;width:36px;height:36px;flex:none;background:var(--sign);color:var(--signink);border-radius:2px}
+.stepbtn.off{opacity:.35}
+a.stepbtn:hover,.nextlink:hover .stepbtn{background:#000}
+.nextlink{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:700;font-size:14px;min-width:0}
+.nlabel{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nlabel span{font-weight:400;margin-right:4px}
+.nextlink:hover .nlabel{text-decoration:underline;text-underline-offset:3px}
+@media (max-width:860px){.nlabel{display:none}}
+@media (max-width:640px){.band .root{display:none}.band .num .unit{display:none}.band .in{gap:10px}.band .num b{font-size:30px}}
 .band .num{margin:0 0 0 auto;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .band .num b{font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
 .band .num span{font-size:13px;font-weight:700}
 .ixhead{max-width:1180px;margin:0 auto;padding:44px 16px 4px}
 .ixhead h1{font-size:52px;line-height:1;letter-spacing:-.02em;margin:0 0 16px}
-.ixhead .lede{max-width:66ch;margin:0}
+.ixhead .lede{margin:0}
 .ixhead .hnote{margin:16px 0 0;font-size:15px;color:var(--ink2)}
 .layout.wide{max-width:1180px;grid-template-columns:minmax(0,1fr);padding-top:32px}
 @media (min-width:1000px){.layout.wide.has-toc{grid-template-columns:232px minmax(0,1fr);column-gap:40px}}
@@ -297,7 +374,7 @@ body:has(.layout.wide) footer{max-width:1180px}
 .pic svg{width:16px;height:16px;display:block}
 a.row.grow{display:block}
 .grow .ttl{display:block;font-weight:700;font-size:16px;line-height:1.35;margin:0 0 3px}
-.grow .sm{display:block}
+.grow .sm{display:block;max-width:46em}
 .grow .meta{display:block;margin-top:5px;font-size:12.5px;color:var(--ink3)}
 .grow .meta code{font-size:12px;margin-right:6px}
 a.row:hover .ttl{color:var(--signalink);text-decoration:underline;text-underline-offset:3px}
@@ -336,6 +413,7 @@ footer nav{margin:0 0 8px}
 footer nav a{margin-right:14px}
 footer{max-width:760px;margin:0 auto;padding:24px 16px 48px;border-top:1px solid var(--line);font-size:13px;color:var(--ink3)}
 footer a{color:var(--ink3)}
+footer p{margin:0 0 4px;max-width:46em}
 `
 
 // Built file name of src/runner/entry.js, set once the bundle is written.
@@ -406,23 +484,22 @@ ${jsonLd ? ldScript(jsonLd) : ''}
   <a class="opt" href="/filters/"${here('filters')}>Filters</a>
   <a class="opt" href="/modules/"${here('modules')}>Modules</a>
   <a class="opt" href="/errors/"${here('errors')}>Errors</a>
-  <a class="open" href="/">Open the app</a>
+  <a class="open" href="/">Open the app${ARROW_RIGHT}</a>
 </header>
 ${hero ? '' : SVG_DEFS}
-${hero}
+${hero || (crumbs ? locationBand(crumbs, sequenceOf(p)) : '')}
 <div class="${layoutCls}">
 ${side}
 <main>
-${crumbs ? `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Ansible101</a> / ${crumbs.map(([t, u], i) => i === crumbs.length - 1 ? esc(t) : `<a href="${u}">${esc(t)}</a>`).join(' / ')}</nav>` : ''}
 ${body}
 </main>
 </div>
 ${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}${runnerFile && body.includes('data-run-open') ? `<script type="module" src="/${runnerFile}"></script>` : ''}
 <footer>
   <nav aria-label="Sections"><a href="/guides/">Guides</a><a href="/modules/">Modules</a><a href="/filters/">Filters and tests</a><a href="/errors/">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
-  Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
-  <a href="https://github.com/aogunwoolu/ansible101">Source on GitHub</a>.<br />
-  Ansible® is a trademark of Red Hat, LLC. Ansible101 is not affiliated with Red Hat.
+  <p>Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
+  <a href="https://github.com/aogunwoolu/ansible101">Source on GitHub</a>.</p>
+  <p>Ansible® is a trademark of Red Hat, LLC. Ansible101 is not affiliated with Red Hat.</p>
 </footer>
 </body>
 </html>
@@ -474,10 +551,7 @@ export default function seoPages() {
 <h1>${esc(g.title)}</h1>
 <p class="lede">${esc(g.description)}</p>
 ${dates ? `<p class="note">Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time></p>\n` : ''}${guideBody}
-<div class="try">
-  <p>${esc(g.cta)}</p>
-  <a class="btn" href="${esc(exampleUrl(g.example))}">Try it in Ansible101</a>
-</div>
+${handover(esc(g.cta), exampleUrl(g.example), 'Try it in Ansible101')}
 <p><a href="/guides/">More guides</a></p>
 </article>`
         write(`guides/${g.slug}.html`, guidePage({

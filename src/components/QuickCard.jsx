@@ -51,7 +51,7 @@ export default function QuickCard({ task, facts }) {
           <div className="text-ink text-sm font-semibold break-words">{getTaskLabel(task)}</div>
           {module && (
             <div className="mt-1.5 flex items-center gap-2 text-xs">
-              <span className="rounded border border-line bg-panel2 px-2 py-0.5 text-signalink">{module}</span>
+              <span className="rounded border border-line bg-panel2 px-2 py-0.5 font-mono text-ink">{module}</span>
               {docUrl && (
                 <a href={docUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink3 hover:text-signalink">
                   <ExternalLink size={11} /> docs
@@ -66,7 +66,7 @@ export default function QuickCard({ task, facts }) {
         {warning && (
           <div className="rounded-md border border-changed bg-changed/10 p-3 flex items-start gap-2">
             <AlertTriangle size={14} className="text-changed mt-0.5 shrink-0" />
-            <p className="text-changed text-xs leading-relaxed">{warning}</p>
+            <p className="text-ink text-xs leading-relaxed">{warning}</p>
           </div>
         )}
 
@@ -80,7 +80,7 @@ export default function QuickCard({ task, facts }) {
 
         {task.when !== undefined && (
           <Field label="Runs only if">
-            <code className="block rounded-md border border-changed bg-changed/10 p-2 text-changed text-xs break-all">
+            <code className="block rounded-md border border-line2 bg-panel2 p-2 text-ink text-xs break-all">
               {[].concat(task.when).join(' and ')}
             </code>
           </Field>
@@ -97,9 +97,9 @@ export default function QuickCard({ task, facts }) {
 
         {task.notify && (
           <Field label="Notifies these handlers when it changes something">
-            <div className="rounded-md border border-changed bg-changed/10 p-2 flex items-center gap-2">
-              <Bell size={12} className="text-changed" />
-              <code className="text-changed text-xs">{[].concat(task.notify).join(', ')}</code>
+            <div className="rounded-md border border-line2 bg-panel2 p-2 flex items-center gap-2">
+              <Bell size={12} className="text-ink shrink-0" />
+              <code className="text-ink text-xs">{[].concat(task.notify).join(', ')}</code>
             </div>
           </Field>
         )}
@@ -107,7 +107,7 @@ export default function QuickCard({ task, facts }) {
         {task.register && (
           <div className="flex items-center gap-2 text-ink2 text-xs">
             <Info size={12} />
-            Saves its result as <code className="text-signalink">{task.register}</code>
+            Saves its result as <code className="text-ink">{task.register}</code>
           </div>
         )}
       </div>

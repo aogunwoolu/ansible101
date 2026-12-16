@@ -1,11 +1,17 @@
 /**
  * Turns one example block into an editor: variables (YAML) and expression
  * become text boxes, the value is worked out as you type with Ansible101's
- * engine, and the "Open in Ansible101" link always carries the current edit.
+ * engine, and the "Open in Ansible101" button always carries the current
+ * edit. Built as the app's Panel: a pictogram header, then the fields.
  */
 import yaml from 'js-yaml'
 import { renderJinja2 } from '../lib/jinja2Engine.js'
 import { encodeState } from '../lib/shareUrl.js'
+
+// Lucide icons, as the app draws them.
+const svg = (paths, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+const PLAY = '<polygon points="6 3 20 12 6 21 6 3"/>'
+const ARROW_RIGHT = '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'
 
 /** The same layout the page uses for the results recorded from Ansible. */
 function formatValue(v) {
@@ -31,37 +37,47 @@ export function openRunner(block, btn) {
   const expr0 = block.querySelector('[data-run-expr]')?.textContent ?? ''
   const appLink = block.querySelector('[data-run-app]')
   const agrees = block.dataset.agree !== '0'
+  const id = (s) => `run-${s}-${uid}`
 
-  const box = el('div', { class: 'runner' })
-  const varsId = `run-vars-${uid}`
-  const exprId = `run-expr-${uid}`
-  const outId = `run-out-${uid}`
+  const box = el('section', { class: 'runner', 'aria-labelledby': id('title') })
 
-  box.append(el('label', { class: 'lbl', for: varsId }, 'Variables (YAML)'))
-  const varsIn = el('textarea', { id: varsId, rows: String(Math.max(2, vars0.split('\n').length + 1)), spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off' })
+  const header = el('header')
+  const pic = el('span', { class: 'pic', 'aria-hidden': 'true' })
+  pic.innerHTML = svg(PLAY, 13)
+  const title = el('h4', { id: id('title') }, 'Your version')
+  const reset = el('button', { type: 'button', class: 'linkbtn' }, 'Reset')
+  header.append(pic, title, reset)
+  box.append(header)
+
+  const body = el('div', { class: 'rbody' })
+  body.append(el('label', { class: 'lbl', for: id('vars') }, 'Variables (YAML)'))
+  const varsIn = el('textarea', { id: id('vars'), rows: String(Math.max(2, vars0.split('\n').length + 1)), spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off' })
   varsIn.value = vars0
-  box.append(varsIn)
+  body.append(varsIn)
 
-  box.append(el('label', { class: 'lbl', for: exprId }, 'Expression'))
-  const exprIn = el('textarea', { id: exprId, rows: String(Math.max(1, expr0.split('\n').length)), spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off' })
+  body.append(el('label', { class: 'lbl', for: id('expr') }, 'Expression'))
+  const exprIn = el('textarea', { id: id('expr'), rows: String(Math.max(1, expr0.split('\n').length)), spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off' })
   exprIn.value = expr0
-  box.append(exprIn)
+  body.append(exprIn)
 
-  box.append(el('p', { class: 'lbl', id: `${outId}-l` }, 'Result in Ansible101'))
-  const out = el('pre', { id: outId, 'aria-live': 'polite', 'aria-labelledby': `${outId}-l` })
+  body.append(el('p', { class: 'lbl', id: id('out-l') }, 'Result in Ansible101'))
+  const out = el('pre', { 'aria-live': 'polite', 'aria-labelledby': id('out-l') })
   const outCode = el('code')
   out.append(outCode)
-  box.append(out)
+  body.append(out)
 
-  const warn = el('p', { class: 'runwarn' })
+  const warn = el('p', { class: 'runwarn' }, 'For this example Ansible101 gives a different answer from Ansible. The result from ansible-core, below, is the one to trust.')
   warn.hidden = true
-  box.append(warn)
+  body.append(warn)
 
-  const actions = el('p', { class: 'runbar' })
-  const open = el('a', { class: 'btn', href: appLink?.getAttribute('href') ?? '/jinja' }, 'Open in Ansible101')
-  const reset = el('button', { type: 'button', class: 'linkbtn' }, 'Reset')
-  actions.append(open, reset)
-  box.append(actions)
+  const bar = el('p', { class: 'runbar' })
+  const open = el('a', { class: 'go-btn', href: appLink?.getAttribute('href') ?? '/jinja' }, 'Open in Ansible101')
+  const goPic = el('span', { class: 'go-pic' })
+  goPic.innerHTML = svg(ARROW_RIGHT)
+  open.append(goPic)
+  bar.append(open)
+  body.append(bar)
+  box.append(body)
 
   function run() {
     let facts = {}
@@ -93,8 +109,6 @@ export function openRunner(block, btn) {
     const hash = encodeState(expr, Object.keys(facts).length ? facts : null, [], {})
     if (hash) open.href = `/jinja#${hash}`
   }
-
-  warn.textContent = 'For this example Ansible101 gives a different answer from Ansible. The result above, from ansible-core, is the one to trust.'
 
   let timer = 0
   const later = () => { clearTimeout(timer); timer = setTimeout(run, 150) }

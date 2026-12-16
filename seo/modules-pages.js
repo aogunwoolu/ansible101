@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MODULES, MODULE_GROUPS } from './modules.js'
-import { esc, pre } from './util.js'
+import { esc, pre, handover } from './util.js'
 import { band, head, rail, group, itemList, NONE, searchText, clip } from './indexes.js'
 import { fitTitle, fitDescription, fileDates, longDate } from './meta.js'
 
@@ -94,10 +94,7 @@ ${m.params.map(([n, d]) => `<tr><td><code>${esc(n)}</code></td><td>${esc(d)}</td
 ${examples}
 ${m.notes.length ? `<h2>Things to know</h2>\n<ul>\n${m.notes.map((n) => `<li>${n}</li>`).join('\n')}\n</ul>` : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
-<div class="try">
-  <p>Paste a task into Ansible101 to get a plain-English explanation of what it does, with its templates filled in. Nothing is uploaded.</p>
-  <a class="btn" href="${esc(exampleUrl({ path: '/snippet', yaml: m.examples[0].task }))}">Explain the first example</a>
-</div>
+${handover('Paste a task into Ansible101 to get a plain-English explanation of what it does, with its templates filled in. Nothing is uploaded.', exampleUrl({ path: '/snippet', yaml: m.examples[0].task }), 'Explain the first example')}
 <p><a href="/modules/">All modules</a></p>`
 
     pages.push({

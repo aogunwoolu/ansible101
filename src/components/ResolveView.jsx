@@ -227,8 +227,8 @@ export default function ResolveView({
       {/* Toolbar */}
       <div className="shrink-0 border-b border-line bg-panel px-3 py-2 flex flex-col gap-2">
         {inventoryData.synthetic && (
-          <div className="flex items-start gap-1.5 rounded border border-changed bg-changed/10 px-2.5 py-1.5 text-xs text-changed leading-relaxed">
-            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+          <div className="flex items-start gap-1.5 rounded border border-changed bg-changed/10 px-2.5 py-1.5 text-xs text-ink leading-relaxed">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-changed" />
             <span className="flex-1">
               No inventory found, so this uses a stand-in host called <b>example-host</b> that belongs to every group
               in the playbook&apos;s <code>hosts:</code>. Add an inventory file to see real group_vars and host_vars.
