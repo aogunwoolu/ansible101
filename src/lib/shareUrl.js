@@ -101,7 +101,30 @@ function compactState(yaml, facts, extraFiles = [], meta = {}) {
   const limits = compactLimits(meta.limits)
   if (limits) out.l = limits
   if (typeof meta.mainPath === 'string' && meta.mainPath) out.mp = meta.mainPath
+  const vw = compactView(meta.viewState)
+  if (vw) out.vw = vw
 
+  return out
+}
+
+/** Where the sharer was looking: view, selected task, host, compare host. */
+function compactView(v) {
+  if (!v || typeof v !== 'object') return undefined
+  const out = {}
+  if (['run', 'graph', 'resolve'].includes(v.view)) out.v = v.view
+  if (typeof v.selected === 'string' && v.selected) out.s = v.selected
+  if (typeof v.host === 'string' && v.host) out.h = v.host
+  if (typeof v.compareHost === 'string' && v.compareHost) out.c = v.compareHost
+  return Object.keys(out).length ? out : undefined
+}
+
+function expandView(c) {
+  if (!isObject(c)) return null
+  const out = {}
+  if (['run', 'graph', 'resolve'].includes(c.v)) out.view = c.v
+  if (typeof c.s === 'string') out.selected = c.s
+  if (typeof c.h === 'string') out.host = c.h
+  if (typeof c.c === 'string') out.compareHost = c.c
   return out
 }
 
@@ -118,6 +141,7 @@ function expandState(parsed) {
     if (typeof parsed.m === 'string') out.mode = parsed.m
     if (parsed.l) out.limits = expandLimits(parsed.l)
     if (typeof parsed.mp === 'string') out.mainPath = parsed.mp
+    if (parsed.vw) out.viewState = expandView(parsed.vw)
     return out
   }
 
@@ -138,6 +162,47 @@ export function encodeState(yaml, facts, extraFiles = [], meta = {}) {
     return V3_PREFIX + toBase64Url(compressed)
   } catch {
     return ''
+  }
+}
+
+// ── passphrase-protected links ───────────────────────────────────────────
+// "p:" + base64url(salt[16] | iv[12] | AES-GCM ciphertext of the deflated
+// payload). The key comes from the passphrase (PBKDF2-SHA256, 600,000
+// rounds). It all happens in the browser: the passphrase is never stored
+// or sent, and without it the link is unreadable.
+const LOCKED_PREFIX = 'p:'
+const PBKDF2_ROUNDS = 600000
+
+async function passphraseKey(passphrase, salt) {
+  const base = await crypto.subtle.importKey('raw', strToU8(passphrase.normalize('NFC')), 'PBKDF2', false, ['deriveKey'])
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PBKDF2_ROUNDS }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+}
+
+export const isLockedHash = (hash) => typeof hash === 'string' && hash.startsWith(LOCKED_PREFIX)
+
+/** Like encodeState, but readable only with the passphrase. */
+export async function encodeLockedState(yaml, facts, extraFiles = [], meta = {}, passphrase) {
+  const payload = deflateSync(strToU8(JSON.stringify(compactState(yaml, facts, extraFiles, meta))), { level: 9, mem: 8 })
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const key = await passphraseKey(passphrase, salt)
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, payload))
+  const all = new Uint8Array(salt.length + iv.length + sealed.length)
+  all.set(salt, 0); all.set(iv, salt.length); all.set(sealed, salt.length + iv.length)
+  return LOCKED_PREFIX + toBase64Url(all)
+}
+
+/** Opens a "p:" link. Resolves to the state, or null if the passphrase is wrong. */
+export async function decodeLockedState(hash, passphrase) {
+  try {
+    const all = fromBase64Url(hash.slice(LOCKED_PREFIX.length))
+    const salt = all.slice(0, 16)
+    const iv = all.slice(16, 28)
+    const key = await passphraseKey(passphrase, salt)
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, all.slice(28)))
+    return expandState(JSON.parse(strFromU8(inflateSync(plain))))
+  } catch {
+    return null
   }
 }
 
@@ -209,10 +274,35 @@ export async function loadFallbackFromIndexedDb() {
  * link, `url` is '' and `tooLong` is true.
  */
 export function buildShareUrl(yaml, facts, extraFiles = [], meta = {}) {
-  const encoded = encodeState(yaml, facts, extraFiles, meta)
-  if (!encoded || `#${encoded}`.length > MAX_HASH) return { url: '', tooLong: true }
-  const { origin, pathname } = globalThis.location
-  return { url: `${origin}${pathname}#${encoded}`, tooLong: false }
+  return shareUrlFor(encodeState(yaml, facts, extraFiles, meta))
+}
+
+/** A link for an already encoded hash (plain or locked), on a given page. */
+export function shareUrlFor(encoded, pathname = globalThis.location.pathname) {
+  if (!encoded || `#${encoded}`.length > MAX_HASH) return { url: '', tooLong: true, length: encoded ? encoded.length + 1 : 0 }
+  return { url: `${globalThis.location.origin}${pathname}#${encoded}`, tooLong: false, length: encoded.length + 1 }
+}
+
+export const MAX_LINK_HASH = MAX_HASH
+
+// ── share files ──────────────────────────────────────────────────────────
+// For anything too big for a link: the same encoded state in a small JSON
+// file you send however you like. Dropping or opening it restores it.
+export const SHARE_FILE_EXT = '.ansible101'
+
+export function shareFileContent(encoded, pathname) {
+  return `${JSON.stringify({ ansible101: 'share', version: 1, page: pathname, state: encoded })}\n`
+}
+
+/** The encoded state in a share file, or null if this isn't one. */
+export function readShareFile(name, content) {
+  if (!name?.toLowerCase().endsWith(SHARE_FILE_EXT) && !/^\s*\{\s*"ansible101"\s*:\s*"share"/.test(content ?? '')) return null
+  try {
+    const data = JSON.parse(content)
+    return data?.ansible101 === 'share' && typeof data.state === 'string' ? { state: data.state, page: typeof data.page === 'string' ? data.page : null } : null
+  } catch {
+    return null
+  }
 }
 
 /** The last auto-saved playbook session, or null. Used by the start screen. */
@@ -237,6 +327,8 @@ function loadLocal() {
  */
 export function loadFromUrl() {
   const hash = globalThis.location.hash.slice(1)
+  // A protected link: the app asks for the passphrase before showing anything.
+  if (isLockedHash(hash)) return { locked: hash, fromHash: true }
   if (hash && hash !== LS_PREFIX) {
     const decoded = decodeState(hash)
     if (decoded) return { ...decoded, fromHash: true }

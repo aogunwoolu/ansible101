@@ -12,7 +12,9 @@ import {
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
 import { layoutFlow } from './lib/flowLayout'
 import { parseRunLog, matchRunLog } from './lib/runLog'
-import { persistState, buildShareUrl, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession } from './lib/shareUrl'
+import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession, readShareFile, decodeState, isLockedHash } from './lib/shareUrl'
+import ShareDialog from './components/ShareDialog'
+import UnlockScreen from './components/UnlockScreen'
 import { toMermaidFlow, toPlantUmlFlow } from './lib/exportFlowText'
 import { SAMPLE_YAML, SAMPLE_SNIPPET } from './lib/sampleYaml'
 import { SAMPLE_JINJA2 } from './lib/sampleJinja2'
@@ -175,7 +177,11 @@ export default function App() {
   const [mainPath, setMainPath] = useState(() => urlState?.mainPath ?? 'playbook.yml')
   const [selectedKey, setSelectedKey] = useState(null)
   const [highlight, setHighlight] = useState(null)
-  const [shareStatus, setShareStatus] = useState(null)
+  const [shareOpen, setShareOpen] = useState(false)
+  // A passphrase-protected link or share file waiting to be opened.
+  const [locked, setLocked] = useState(() => (urlState?.locked ? { hash: urlState.locked, page: globalThis.location.pathname } : null))
+  // The host a shared link was comparing against, handed to Variables.
+  const [sharedCompareHost, setSharedCompareHost] = useState(() => urlState?.viewState?.compareHost ?? null)
   const [editorPanel, setEditorPanel] = useState(null)
   const [userVars, setUserVars] = useState({})
   const [limitsShareState, setLimitsShareState] = useState(() => urlState?.limits ?? null)
@@ -195,6 +201,8 @@ export default function App() {
   const bodyRowRef = useRef(null)
   const viewRowRef = useRef(null)
   const lastDocSig = useRef(null)
+  // Where a shared link asked to open, waiting for its document to be parsed.
+  const pendingShared = useRef(urlState?.viewState ? { ...urlState.viewState, at: Date.now() } : null)
 
   const yamlText = texts[mode] ?? ''
 
@@ -233,11 +241,20 @@ export default function App() {
     setExtraFiles(normaliseExtraFiles(state.extraFiles))
     setMainPath(state.mainPath ?? 'playbook.yml')
     setActiveFileId('main')
+    // A shared link can say where to look: view, task, host, compare host.
+    const v = state.viewState
+    if (v) {
+      pendingShared.current = { ...v, at: Date.now() }
+      if (v.view) setView(v.view)
+      if (v.selected) setSelectedKey(v.selected)
+      if (v.host) setHost(v.host)
+      if (v.compareHost) setSharedCompareHost(v.compareHost)
+    }
     return buffer
   }, [])
 
   useEffect(() => {
-    if (!urlState) return
+    if (!urlState || urlState.locked) return
     const buffer = applyRestoredState(urlState)
     setLimitsShareState(urlState.limits ?? null)
     if (urlState.fromHash && buffer === 'playbook') globalThis.history.replaceState(null, '', globalThis.location.pathname)
@@ -267,9 +284,11 @@ export default function App() {
   }, [mode])
 
   useEffect(() => {
-    if (mode !== 'playbook') return
+    // While a protected link waits for its passphrase, the editor holds the
+    // sample; saving it would overwrite the person's own work.
+    if (mode !== 'playbook' || locked) return
     persistState(debouncedPlaybook, factsForSave, debouncedExtraFiles, { mainPath })
-  }, [mode, debouncedPlaybook, factsForSave, debouncedExtraFiles, mainPath])
+  }, [mode, debouncedPlaybook, factsForSave, debouncedExtraFiles, mainPath, locked])
 
   const goTo = useCallback((next, method = 'pushState') => {
     setBrowserPath(next, method)
@@ -351,6 +370,16 @@ export default function App() {
     lastDocSig.current = docSig
     const big = model.taskCount > BIG_REPO
     setCollapsed(big ? new Set(allGroupKeys(model)) : new Set())
+    // A shared link says where to open. Its task appears once the files it
+    // came with are parsed, which can take a document change or two.
+    const shared = pendingShared.current
+    if (shared && Date.now() - shared.at < 5000) {
+      if (shared.view) setView(shared.view)
+      if (!shared.selected) pendingShared.current = null
+      else if (model.index?.has(shared.selected)) { setSelectedKey(shared.selected); pendingShared.current = null }
+      return
+    }
+    pendingShared.current = null
     if (!readLS(LS.view, null)) setView(big ? 'run' : 'graph')
     setSelectedKey(null)
   }, [model, docSig])
@@ -460,8 +489,30 @@ export default function App() {
     goTo(target)
   }, [goTo])
 
+  // Opens what a share link or share file holds, on the page it was shared from.
+  const openShared = useCallback((state, page) => {
+    const pageMode = getModeFromPath(page ?? '')
+    const target = pageMode !== 'landing' ? pageMode : contentModeOf(state)
+    if (page) globalThis.history.replaceState(null, '', page)
+    applyRestoredState({ ...state, fromHash: true })
+    setLimitsShareState(state.limits ?? null)
+    setMode(target)
+  }, [applyRestoredState])
+
+  /** A share file opened or dropped: true if it was one and has been handled. */
+  const tryShareFile = useCallback((files) => {
+    if (files.length !== 1) return false
+    const shared = readShareFile(files[0].name, files[0].content)
+    if (!shared) return false
+    if (isLockedHash(shared.state)) { setLocked({ hash: shared.state, page: shared.page ?? '/playbook' }); return true }
+    const state = decodeState(shared.state)
+    if (state) openShared(state, shared.page)
+    return true
+  }, [openShared])
+
   const openFiles = useCallback((files) => {
     if (!Array.isArray(files) || files.length === 0) return
+    if (tryShareFile(files)) return
     const pm = buildProjectModel(files.map((f, i) => ({ id: String(i), name: f.name, content: f.content })))
     if (!pm.isProject && files.length === 1) { openText(files[0].content); return }
     const primary = pm.playbookCandidates[0]?.path
@@ -476,7 +527,7 @@ export default function App() {
     setLogText(null)
     lastDocSig.current = null
     goTo('playbook')
-  }, [goTo, openText])
+  }, [goTo, openText, tryShareFile])
 
   // Installed as an app, Ansible101 is offered for .yml/.yaml/.ini files in
   // the OS "Open with" menu (file_handlers in the manifest). Those files
@@ -511,20 +562,6 @@ export default function App() {
 
   // ── share / export / reset / samples ────────────────────────────────
   const canShare = mode === 'limits' ? hasLimitsContent(limitsShareState) : Boolean(yamlText.trim()) || (mode === 'playbook' && extraFiles.length > 0)
-  const handleShare = useCallback(() => {
-    let result
-    if (mode === 'limits') {
-      if (!hasLimitsContent(limitsShareState)) return
-      result = buildShareUrl('', null, [], { mode: 'limits', limits: limitsShareState })
-    } else {
-      const shareFacts = stableStringify(facts) === stableStringify(DEFAULT_FACTS) ? null : facts
-      result = buildShareUrl(yamlText, shareFacts, mode === 'playbook' ? extraFiles : [], mode === 'playbook' ? { mainPath } : {})
-    }
-    if (result.tooLong) { setShareStatus('tooLarge'); setTimeout(() => setShareStatus(null), 5000); return }
-    const done = () => { setShareStatus('copied'); setTimeout(() => setShareStatus(null), 2500) }
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(result.url).then(done, () => globalThis.prompt?.('Copy this link:', result.url))
-    else globalThis.prompt?.('Copy this link:', result.url)
-  }, [mode, yamlText, facts, extraFiles, limitsShareState, mainPath])
 
   const download = useCallback((filename, content) => {
     const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
@@ -655,6 +692,7 @@ export default function App() {
     })
   }, [])
   const dropIntoProject = useCallback((dropped) => {
+    if (tryShareFile(dropped)) return
     const pm = buildProjectModel(dropped.map((f, i) => ({ id: String(i), name: f.name, content: f.content })))
     if (pm.isProject && dropped.length > 1) { openFiles(dropped); return }
     const added = dropped.map(({ name, content }) => ({ id: `file-${Date.now()}-${Math.random().toString(36).slice(2)}`, name, content }))
@@ -664,7 +702,7 @@ export default function App() {
       return [...byName.values()]
     })
     if (added.length) setActiveFileId(added[added.length - 1].id)
-  }, [openFiles])
+  }, [openFiles, tryShareFile])
   const syncInventoryToPlaybook = useCallback(({ inventory, hostvars } = {}) => {
     const content = buildInventoryJson(inventory ?? {}, hostvars ?? {})
     setExtraFiles((prev) => [...prev.filter((f) => f.name !== LIMITS_INVENTORY_PATH), { id: 'limits-inventory', name: LIMITS_INVENTORY_PATH, content }])
@@ -784,6 +822,41 @@ export default function App() {
     return <div className="flex h-screen items-center justify-center gap-2 bg-ground text-sm text-ink2"><Loader2 size={16} className="animate-spin" /> Restoring your last session…</div>
   }
 
+  if (locked) {
+    return (
+      <UnlockScreen
+        locked={locked.hash}
+        onUnlocked={(state) => { const page = locked.page; setLocked(null); openShared(state, page) }}
+        onCancel={() => { setLocked(null); goTo('landing', 'replaceState') }}
+      />
+    )
+  }
+
+  // Where the sharer is looking, so the link can open there too.
+  const shareView = mode === 'playbook' ? {
+    view: activeView,
+    selected: selectedKey ?? undefined,
+    host: activeView === 'resolve' || selectedKey ? host : undefined,
+    compareHost: activeView === 'resolve' ? (readLS('ansible101:resolver', {}).compareHost || undefined) : undefined,
+  } : null
+  const shareDialog = shareOpen && (
+    <ShareDialog
+      mode={mode}
+      pathname={globalThis.location.pathname}
+      mainPath={mainPath}
+      mainText={yamlText}
+      facts={mode === 'limits' || stableStringify(facts) === stableStringify(DEFAULT_FACTS) ? null : facts}
+      extraFiles={mode === 'playbook' ? extraFiles : []}
+      model={model}
+      limitsState={limitsShareState}
+      viewState={shareView}
+      selectedItem={selectedKey ? model?.index?.get(selectedKey)?.item : null}
+      inventoryPaths={[invPath, ...invCandidates.map((c) => c.path)].filter(Boolean)}
+      extraVarsPaths={picked}
+      onClose={() => setShareOpen(false)}
+    />
+  )
+
   const feedbackDialog = feedbackOpen && (
     <FeedbackDialog
       view={mode}
@@ -880,12 +953,13 @@ export default function App() {
           )}
           {canShare && (
             <button
-              onClick={handleShare}
-              title="Copy a link containing this work. Nothing is uploaded; anyone with the link can read it."
-              className={`inline-flex h-8 items-center gap-2 rounded-sm border-2 px-2.5 text-sm font-bold ${shareStatus === 'copied' ? 'border-ok bg-ok text-white' : shareStatus === 'tooLarge' ? 'border-changed bg-changed text-white' : 'border-signink2/60 hover:border-signink'}`}
+              onClick={() => setShareOpen(true)}
+              aria-haspopup="dialog"
+              title="Share this work as a link or a file. It's put together in your browser; nothing is uploaded."
+              className="inline-flex h-8 items-center gap-2 rounded-sm border-2 border-signink2/60 px-2.5 text-sm font-bold hover:border-signink"
             >
               <Share2 size={15} />
-              <span className="hidden sm:inline">{shareStatus === 'copied' ? 'Link copied' : shareStatus === 'tooLarge' ? 'Too big for a link' : 'Share'}</span>
+              <span className="hidden sm:inline">Share</span>
             </button>
           )}
           <button onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} className="grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
@@ -912,6 +986,7 @@ export default function App() {
         </div>
       </header>
       {feedbackDialog}
+      {shareDialog}
       {undoRemove && (
         <div role="status" className="fixed bottom-4 left-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-sm border border-line bg-panel px-3 py-2 text-sm text-ink shadow-lg">
           <span className="min-w-0 truncate">Removed <code className="font-mono text-xs">{undoRemove.file.name}</code></span>
@@ -935,9 +1010,6 @@ export default function App() {
         />
       )}
       {mode !== 'playbook' && <ModeBand mode={mode} />}
-      {shareStatus === 'tooLarge' && (
-        <div role="status" className="bg-changed px-4 py-1.5 text-sm font-bold text-white">This project is too big to fit in a link. It is still saved in this browser.</div>
-      )}
 
       <div ref={bodyRowRef} className="relative flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         {mode === 'playbook' && (
@@ -1101,6 +1173,7 @@ export default function App() {
             {activeView === 'resolve' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                 <ResolveView
+                  initialCompareHost={sharedCompareHost}
                   projectModel={projectModel}
                   mainPath={mainPath}
                   facts={facts}

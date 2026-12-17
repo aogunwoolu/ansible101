@@ -53,7 +53,7 @@ function loadResolverState() {
 export default function ResolveView({
   projectModel, mainPath = 'playbook.yml', facts = {}, onFactsChange, onUseInFlow, onOpenInJinja2, onAddFiles, onOpenLimits, onJump, dropProps = {}, isDragging = false, isProcessing = false, dropError = null,
   invPath, onInvPathChange, host, onHostChange, inventoryData, hosts,
-  picked, setPicked, pairs, setPairs, mocks, setMocks, extraVarsLayers,
+  picked, setPicked, pairs, setPairs, mocks, setMocks, extraVarsLayers, initialCompareHost = null,
 }) {
   const persisted = useMemo(() => loadResolverState(), [])
   const invCandidates = projectModel.inventoryCandidates
@@ -63,7 +63,9 @@ export default function ResolveView({
   const [referencedOnly, setReferencedOnly] = useState(persisted.referencedOnly ?? false)
   const [showFacts, setShowFacts] = useState(persisted.showFacts ?? false)
   // Second host to compare against. Empty means no comparison.
-  const [compareHost, setCompareHost] = useState(persisted.compareHost ?? '')
+  const [compareHost, setCompareHost] = useState(initialCompareHost ?? persisted.compareHost ?? '')
+  // A shared link that was comparing two hosts opens comparing them.
+  useEffect(() => { if (initialCompareHost) setCompareHost(initialCompareHost) }, [initialCompareHost])
   const [diffOnly, setDiffOnly] = useState(persisted.diffOnly ?? true)
   const [selectedVar, setSelectedVar] = useState(null)
 

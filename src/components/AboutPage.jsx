@@ -19,8 +19,10 @@ export default function AboutPage({ onNavigateHome, onFeedback }) {
           </p>
           <p>
             It all happens in your browser. Nothing you paste, open or share is uploaded: the editor and fonts are bundled, and the app never sends your content anywhere. The site counts page visits with Cloudflare Web Analytics, which uses no cookies and records only the page path and referrer, with anything after # or ? removed. Your work is saved in this
-            browser&apos;s local storage. The Share button puts the content in the link itself (after the #),
-            so anyone with the link can read it. Don&apos;t share links to anything containing secrets.
+            browser&apos;s local storage. Share puts the content in the link itself (after the #), so anyone
+            with the link can read it. Before you copy it, it flags anything that looks like a password or key and
+            swaps it for a placeholder, and you can add a passphrase, which encrypts the link in your browser.
+            Projects too big for a link become a small share file you send yourself.
             Send feedback, in the ⋯ menu, sends what you type and which view you&apos;re in, plus only the extras you tick: files, device info, console messages or the open files, each of which you can preview first.
           </p>
           <p>
