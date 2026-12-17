@@ -14,6 +14,7 @@ import { ERRORS } from './errors.js'
 import { MODULES } from './modules.js'
 import { createRequire } from 'node:module'
 import { esc, exampleKey } from './util.js'
+import { CORE_VERSIONS, normalizeResults } from './versions.js'
 
 const SITE = 'https://ansible101.com'
 
@@ -92,7 +93,7 @@ function checkGroups(kind, groups, key, all) {
 
 // ── shared pieces ─────────────────────────────────────────────────────────
 
-const versionLabel = (s) => (s.match(/core ([\d.]+)/) ?? [])[1] ?? s
+const versionLabel = (s) => (s.match(/core ([\d.]+(?: to [\d.]+)?)/) ?? [])[1] ?? s
 const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim()
 export const searchText = (...parts) => esc(parts.join(' ').toLowerCase().replace(/\s+/g, ' '))
 export const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
@@ -198,7 +199,7 @@ function filtersPage({ refPath, filterResults, guides }) {
     description: `${FILTERS.length} Ansible and Jinja2 filters and tests with examples and the output real Ansible returned: selectattr, map, combine, default, regex_replace and more.`,
     hero: band([['Filters and tests', '/filters/']], FILTERS.length, 'filters and tests') + head(
       'Ansible filters and tests',
-      `One page for each of ${nFilters} filters and ${nTests} tests. Each row shows an example and the value it returned; all ${nExamples} examples were run in ansible-core ${esc(version)}.`,
+      `One page for each of ${nFilters} filters and ${nTests} tests. Each row shows an example and the value it returned; all ${nExamples} examples were run in every ansible-core version from ${esc(version)}.`,
       hasGuide ? '<p class="hnote">New to filters? Start with the <a href="/guides/ansible-jinja2-filters">Jinja2 filters guide</a>, then come back here.</p>' : '',
     ),
     aside: rail(FILTER_GROUPS, 'filters', counts),
@@ -230,7 +231,7 @@ function testsPage({ refPath, filterResults }) {
 // ── errors ────────────────────────────────────────────────────────────────
 
 /** The line a person would recognise from their terminal, and when it happens. */
-function errorGist(out) {
+export function errorGist(out) {
   const lines = out.split('\n')
   // The result is JSON on one line, or pretty-printed over several.
   const fatal = out.match(/^fatal: \[([^\]]+)\]: (FAILED|UNREACHABLE)! => (\{.*\}|\{\n[\s\S]*?\n\})$/m)
@@ -300,7 +301,7 @@ function errorsPage({ errorResults }) {
     description: `${ERRORS.length} common Ansible errors, each reproduced with a real playbook, with the fix: undefined variables, 'dict object' has no attribute, YAML syntax errors and more.`,
     hero: band([['Errors', '/errors/']], ERRORS.length, 'errors') + head(
       'Common Ansible errors',
-      `Search for part of the message you got. Each page shows the output of a small playbook that reproduces the error in ansible-core ${esc(versionLabel(errorResults.ansible))}, why it happens and how to fix it. ${nPre} stop the run before any task, ${nRun} fail a task.`,
+      `Search for part of the message you got. Each page shows the output of a small playbook that reproduces the error in every ansible-core version from ${esc(versionLabel(errorResults.ansible))}, why it happens and how to fix it. ${nPre} stop the run before any task, ${nRun} fail a task.`,
     ),
     aside: rail(ERROR_GROUPS, 'errors', counts),
     body: `<h2 class="vh">All errors</h2>\n${sections}\n${NONE}`,
@@ -356,7 +357,22 @@ function guidesPage({ guides }) {
   }
 }
 
-export function buildIndexes({ guides, refPath, filterResults, errorResults }) {
+const span = () => `${CORE_VERSIONS[CORE_VERSIONS.length - 1]} to ${CORE_VERSIONS[0]}`
+
+export function buildIndexes({ guides, refPath, filterResults: filterData, errorResults: errorData }) {
+  // Rows show the newest version's result. For errors, the newest version
+  // that still prints the message the page is about, since that is the
+  // message the row names.
+  const fv = normalizeResults(filterData).versions
+  const ev = normalizeResults(errorData).versions
+  const filterResults = { ansible: `core ${span()}`, results: fv[CORE_VERSIONS[0]].results }
+  const errorResults = {
+    ansible: `core ${span()}`,
+    results: Object.fromEntries(ERRORS.map((e) => {
+      const v = CORE_VERSIONS.find((c) => ev[c].results[e.slug]?.includes(e.expect)) ?? CORE_VERSIONS[CORE_VERSIONS.length - 1]
+      return [e.slug, ev[v].results[e.slug]]
+    })),
+  }
   return [
     guidesPage({ guides }),
     filtersPage({ refPath, filterResults, guides }),

@@ -23,6 +23,7 @@ import { ERRORS } from './errors.js'
 import { MODULES, MODULE_GROUPS } from './modules.js'
 import { handover, ARROW_LEFT, ARROW_RIGHT } from './util.js'
 import { linkReferences } from './autolink.js'
+import { VERSION_CSS, versionHeadScript, VERSION_SCRIPT } from './versioned.js'
 import { fitTitle, fitDescription, GUIDE_META, fileDates, longDate } from './meta.js'
 
 const SITE = 'https://ansible101.com'
@@ -296,6 +297,15 @@ td:first-child{color:var(--ink3);white-space:nowrap}
 .lbl{font-size:13px;font-weight:700;color:var(--ink3);margin:14px 0 4px}
 .note{font-size:14px;color:var(--ink3)}
 .trylink{font-size:14px;margin:-6px 0 18px}
+.vswitch{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 22px;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:2px;font-size:14px}
+.vswitch label{font-weight:700}
+.vswitch select{height:32px;padding:0 28px 0 10px;font:700 14px/1 'Atkinson Hyperlegible',system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23686862' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 8px center/14px no-repeat;border:2px solid var(--line2);border-radius:2px;appearance:none;cursor:pointer}
+.vswitch select:hover{border-color:var(--ink3)}
+.vswitch select:focus-visible{outline:none;border-color:var(--signal)}
+.vswitch .vwhy{color:var(--ink2);flex:1 1 220px}
+.vnote{font-size:14px;color:var(--ink3);margin:-4px 0 18px}
+.vdiff{font-size:14px;color:var(--ink2);margin:0 0 8px}
+.vr>.lbl:first-child{margin-top:14px}
 .runex{margin:0 0 8px}
 .runopen{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:14px;margin:-6px 0 18px}
 .btn2{display:inline-flex;align-items:center;height:36px;font:inherit;font-weight:700;font-size:14px;color:var(--ink);background:var(--panel);border:2px solid var(--ink);border-radius:2px;padding:0 12px;cursor:pointer}
@@ -476,7 +486,8 @@ ${dates ? `<meta property="article:modified_time" content="${dates.modified}" />
 <meta name="twitter:card" content="summary_large_image" />
 ${[...fonts.matchAll(/url\((\/assets\/atkinson-hyperlegible-latin-[47]00-normal[^)]*\.woff2)\)/g)].map((m) => `<link rel="preload" href="${m[1]}" as="font" type="font/woff2" crossorigin />`).join('\n')}
 ${THEME_SCRIPT}
-<style>${fonts}${GUIDE_CSS}</style>
+${body.includes('data-v=') || body.includes('data-core-switch') || body.includes('data-agree') ? versionHeadScript(body.match(/data-core-default="([\d.]+)"/)?.[1]) : ''}
+<style>${fonts}${GUIDE_CSS}${VERSION_CSS}</style>
 ${jsonLd ? ldScript(jsonLd) : ''}
 </head>
 <body>
@@ -496,7 +507,7 @@ ${side}
 ${body}
 </main>
 </div>
-${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}${runnerFile && body.includes('data-run-open') ? `<script type="module" src="/${runnerFile}"></script>` : ''}
+${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}${body.includes('data-core-switch') ? VERSION_SCRIPT : ''}${runnerFile && body.includes('data-run-open') ? `<script type="module" src="/${runnerFile}"></script>` : ''}
 <footer>
   <nav aria-label="Sections"><a href="/guides/">Guides</a><a href="/modules/">Modules</a><a href="/filters/">Filters and tests</a><a href="/errors/">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
   <p>Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.

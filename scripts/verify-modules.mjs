@@ -9,14 +9,21 @@
  * so nothing outside /tmp is touched. HTTP examples use a local server and
  * git examples a local repository, so nothing goes to the network.
  *
- * Needs ansible-playbook on PATH (on Windows it runs through WSL, distro
- * Ubuntu). Fails if a first run doesn't end the way the example expects.
+ * Runs once per ansible-core version in seo/versions.js (set up by
+ * scripts/ansible-versions.sh; on Windows inside WSL):
+ *
+ *   npm run verify:modules               every version
+ *   npm run verify:modules -- --core 2.22
+ *
+ * Fails if a first run in the oldest version doesn't end the way the
+ * example expects; newer versions that end differently are listed.
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { MODULES } from '../seo/modules.js'
+import { CORE_VERSIONS } from '../seo/versions.js'
+import { sh, toWsl, shq, onWindows, coresToRun, coreEnv, writeResults, systemPaths } from './core.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const base = path.join(root, 'node_modules', '.cache', 'verify-modules')
@@ -28,26 +35,12 @@ const toFake = (s) => s.replace(SYS, (_m, pre, dir) => `${pre}${FAKE}/${dir}/`)
 // Map the throwaway paths back, and keep the local user's name off the pages.
 let users = null
 const fromFake = (s) => {
-  let out = s.replaceAll('/tmp/a101mod/project', '/home/user/project').replaceAll(`${FAKE}/`, '/')
+  let out = systemPaths(s).replaceAll('/tmp/a101mod/project', '/home/user/project').replaceAll(`${FAKE}/`, '/')
   users ??= [...new Set([sh('whoami').trim(), process.env.USER, process.env.USERNAME].filter((u) => u && u.length > 2))]
   for (const u of users) out = out.replace(new RegExp(`\\b${u}\\b`, 'g'), 'deploy')
   return out
 }
 
-const onWindows = process.platform === 'win32'
-const toWsl = (p) => {
-  const m = p.match(/^([A-Za-z]):\\(.*)$/)
-  return m ? `/mnt/${m[1].toLowerCase()}/${m[2].replaceAll('\\', '/')}` : p
-}
-const shq = (s) => `'${String(s).replaceAll("'", "'\\''")}'`
-function sh(cmd) {
-  const [bin, args] = onWindows ? ['wsl', ['-d', 'Ubuntu', '--', 'bash', '-lc', cmd]] : ['bash', ['-lc', cmd]]
-  try {
-    return execFileSync(bin, args, { maxBuffer: 16 * 1024 * 1024 }).toString()
-  } catch (e) {
-    return (e.stdout?.toString() ?? '') + (e.stderr?.toString() ?? '')
-  }
-}
 
 const indent = (text, n) => text.split('\n').map((l) => (l ? ' '.repeat(n) + l : l)).join('\n')
 
@@ -62,8 +55,13 @@ function clean(out) {
     .trim()
 }
 
-const results = {}
+const oldest = CORE_VERSIONS[CORE_VERSIONS.length - 1]
+const failedRe = /^(fatal:|ERROR!|\[ERROR\])/m
 let failed = 0
+for (const minor of coresToRun()) {
+const coreVars = coreEnv(minor)
+const results = {}
+const differ = []
 for (const mod of MODULES) {
   mod.examples.forEach((ex, i) => {
     const key = `${mod.name}#${i}`
@@ -92,7 +90,7 @@ for (const mod of MODULES) {
     // WSL expands $VARS in its command line, so the setup goes in a script file.
     write('stop.sh', 'kill "$(cat /tmp/a101mod.http)" 2>/dev/null || true\n')
     write('prep.sh', `set -e\n${prep.join('\n')}\n`)
-    const env = 'ANSIBLE_NOCOLOR=1 ANSIBLE_FORCE_COLOR=0 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_DEPRECATION_WARNINGS=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ANSIBLE_INVENTORY_UNPARSED_WARNING=false'
+    const env = coreVars + ' ANSIBLE_NOCOLOR=1 ANSIBLE_FORCE_COLOR=0 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_DEPRECATION_WARNINGS=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ANSIBLE_INVENTORY_UNPARSED_WARNING=false'
     const run = `${env} ansible-playbook -i localhost, site.yml --diff${ex.verbose ? ' -v' : ''} 2>&1`
     const work = '/tmp/a101mod/project'
     const cmd = [
@@ -107,16 +105,19 @@ for (const mod of MODULES) {
     const raw = sh(`${cmd}; true`)
     const [first, second = ''] = raw.split('@@SECOND@@')
     const r = { first: clean(first), second: clean(second) }
-    const firstState = /^(fatal:|ERROR!)/m.test(r.first) ? 'failed' : /^changed:/m.test(r.first) ? 'changed' : 'ok'
+    const firstState = failedRe.test(r.first) ? 'failed' : /^changed:/m.test(r.first) ? 'changed' : 'ok'
     if (ex.expect && ex.expect !== firstState) {
-      failed += 1
-      console.log(`\n[${key}] expected the first run to be ${ex.expect}, got ${firstState}:\n${r.first}\n`)
+      differ.push(`${key} (${firstState})`)
+      if (minor === oldest) {
+        failed += 1
+        console.log(`\n[${key}] expected the first run to be ${ex.expect}, got ${firstState}:\n${r.first}\n`)
+      }
     }
     results[key] = r
   })
 }
-
-const version = sh('ansible --version | head -1').trim()
-fs.writeFileSync(path.join(root, 'seo', 'module-results.json'), `${JSON.stringify({ ansible: version, results }, null, 1)}\n`)
-console.log(`${Object.keys(results).length} module examples run twice with ${version}. ${failed} didn't end as expected.`)
+const version = sh(`${coreVars} ansible --version | head -1`).trim()
+writeResults(path.join(root, 'seo', 'module-results.json'), minor, version, results)
+console.log(`${Object.keys(results).length} module examples run twice with ${version}.${differ.length ? ` Ended differently: ${differ.join(', ')}` : ''}`)
+}
 if (failed) process.exit(1)

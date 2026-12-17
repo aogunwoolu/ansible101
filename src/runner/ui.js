@@ -36,7 +36,10 @@ export function openRunner(block, btn) {
   const vars0 = block.querySelector('[data-run-vars]')?.textContent ?? ''
   const expr0 = block.querySelector('[data-run-expr]')?.textContent ?? ''
   const appLink = block.querySelector('[data-run-app]')
-  const agrees = block.dataset.agree !== '0'
+  // The ansible-core versions whose result Ansible101's engine matches.
+  const agreeWith = (block.dataset.agree ?? '').split(' ').filter(Boolean)
+  const core = () => document.documentElement.dataset.core
+  const agrees = () => !core() || agreeWith.includes(core())
   const id = (s) => `run-${s}-${uid}`
 
   const box = el('section', { class: 'runner', 'aria-labelledby': id('title') })
@@ -66,7 +69,8 @@ export function openRunner(block, btn) {
   out.append(outCode)
   body.append(out)
 
-  const warn = el('p', { class: 'runwarn' }, 'For this example Ansible101 gives a different answer from Ansible. The result from ansible-core, below, is the one to trust.')
+  const warn = el('p', { class: 'runwarn' })
+  const warnText = () => `For this example Ansible101 gives a different answer from ansible-core ${core()}. The result from ansible-core, below, is the one to trust.`
   warn.hidden = true
   body.append(warn)
 
@@ -105,7 +109,8 @@ export function openRunner(block, btn) {
       outCode.textContent = r.omitted ? r.result : formatValue(r.value)
     }
     const edited = expr !== expr0.trim() || varsText.trim() !== vars0.trim()
-    warn.hidden = agrees || edited
+    warn.hidden = agrees() || edited
+    warn.textContent = warnText()
     const hash = encodeState(expr, Object.keys(facts).length ? facts : null, [], {})
     if (hash) open.href = `/jinja#${hash}`
   }
@@ -115,6 +120,7 @@ export function openRunner(block, btn) {
   varsIn.addEventListener('input', later)
   exprIn.addEventListener('input', later)
   reset.addEventListener('click', () => { varsIn.value = vars0; exprIn.value = expr0; run(); exprIn.focus() })
+  document.addEventListener('a101:core', run)
 
   // The editor takes the place of the static variables and expression; the
   // result Ansible returned stays below it for comparison.
@@ -125,8 +131,7 @@ export function openRunner(block, btn) {
     if (label?.classList.contains('lbl')) label.hidden = true
     shown.hidden = true
   }
-  const coreLabel = block.querySelector('[data-run-core]')
-  if (coreLabel) coreLabel.textContent = `${coreLabel.textContent}, for the original example`
+  for (const coreLabel of block.querySelectorAll('[data-run-core]')) coreLabel.textContent = `${coreLabel.textContent}, for the original example`
   block.querySelector('h3')?.after(box)
   btn.closest('.runopen')?.remove()
   run()

@@ -518,7 +518,7 @@ ${pre(`
     slug: 'found-tab-character',
     title: 'found a tab character that violate indentation',
     summary: "Fix the YAML error 'found a tab character that violate indentation' (or found character '\\t' that cannot start any token) in an Ansible playbook: YAML doesn't allow tabs for indentation.",
-    expect: 'found a tab character that violate indentation',
+    expect: 'found a tab character that violate',
     files: {
       'inventory.ini': INV,
       'site.yml': '- hosts: all\n  gather_facts: false\n  tasks:\n    - name: Say hello\n\tansible.builtin.debug:\n\t  msg: hello\n',

@@ -30,11 +30,14 @@ It can be installed as an app (the install button in the address bar on Chrome a
 Alongside the guides, [ansible101.com/filters](https://ansible101.com/filters) has a page per Jinja2 filter and test, and [ansible101.com/errors](https://ansible101.com/errors) a page per common error. Their examples are checked against real Ansible rather than written by hand:
 
 ```bash
-npm run verify:filters   # runs every filter example in ansible-playbook, records the output
-npm run verify:errors    # reproduces every error, records the exact message
+bash scripts/ansible-versions.sh   # once: one ansible-core per version, in ~/.ansible101-versions
+npm run verify:filters   # runs every filter example in each version, records the output
+npm run verify:errors    # reproduces every error in each version, records the exact output
+npm run verify:modules   # runs every module example twice in each version
+npm run verify:all       # all three; add -- --core 2.22 to any of them for one version
 ```
 
-Both need `ansible-playbook` on the PATH (on Windows they run it through WSL). `verify:filters` also runs each example through Ansible101's own engine and lists any differences. The build fails if a page has no recorded result. After deploying, `npm run indexnow` tells Bing and other IndexNow search engines about every URL in the sitemap.
+The versions are listed in `seo/versions.js` (currently ansible-core 2.17 to 2.22). Each page has a switch for the version whose results it shows; where every version agrees, it says so instead. On Windows the scripts run in WSL. `verify:filters` also runs each example through Ansible101's own engine and lists any differences. The build fails if a page has no recorded result for a version. After deploying, `npm run indexnow` tells Bing and other IndexNow search engines about every URL in the sitemap.
 
 ## What it understands
 

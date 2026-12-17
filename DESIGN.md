@@ -137,6 +137,7 @@ The static pages use the same sign system, in Read mode:
 - Every page has the blue location band. A list page shows its breadcrumb and how many items it holds; a detail page shows its breadcrumb, its position ("7 of 95 filters and tests") as the big number, and previous/next pictogram buttons with the name of the next page.
 - Prose is set at 16px with a measure of 35em (the lead paragraph, 18px, at 31em): Atkinson Hyperlegible is wide, so `ch` units overshoot. Code blocks and tables keep the full column.
 - A page hands over to the app once, at the end: a plain panel with one sentence and the arrow-inset button.
+- Results are recorded in several ansible-core versions. A page whose results differ between versions has one version switch (a plain select in a quiet panel, under the source line); each differing result is labelled with its versions ("Result in ansible-core 2.19 to 2.22"). A page where every version agrees says so in one line instead. The choice carries from page to page. Without JavaScript every variant shows, labelled.
 - "Edit and run" opens a panel built like the app's Panel (pictogram header, 2px-bordered fields that turn blue on focus), above the result recorded from Ansible.
 
 ## Elevation & Depth

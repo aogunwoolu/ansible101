@@ -9,6 +9,8 @@ import { MODULES, MODULE_GROUPS } from './modules.js'
 import { esc, pre, handover } from './util.js'
 import { band, head, rail, group, itemList, NONE, searchText, clip } from './indexes.js'
 import { fitTitle, fitDescription, fileDates, longDate } from './meta.js'
+import { CORE_VERSIONS } from './versions.js'
+import { groupResults, variants, versionSwitch, rangeLabel, resultsFor, sameRun } from './versioned.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const byName = new Map(MODULES.map((m) => [m.name, m]))
@@ -34,7 +36,7 @@ function readable(out) {
   }).join('\n').replace(/"discovered_interpreter_python": "[^"]*",?\n\s*/g, '')
 }
 
-const outcome = (out) => (/^(fatal:|ERROR!)/m.test(out) ? 'failed' : /^changed:/m.test(out) ? 'changed' : /^skipping:/m.test(out) && !/^ok:/m.test(out) ? 'skipped' : 'ok')
+const outcome = (out) => (/^(fatal:|ERROR!|\[ERROR\])/m.test(out) ? 'failed' : /^changed:/m.test(out) ? 'changed' : /^skipping:/m.test(out) && !/^ok:/m.test(out) ? 'skipped' : 'ok')
 
 function linkTo(ref) {
   if (byName.has(ref)) return `<a href="/modules/${ref}"><code>${esc(ref)}</code></a>`
@@ -46,33 +48,40 @@ function linkTo(ref) {
 
 export function buildModulePages({ exampleUrl }) {
   const data = JSON.parse(fs.readFileSync(path.join(here, 'module-results.json'), 'utf8'))
-  const version = versionLabel(data.ansible)
+  const version = rangeLabel(CORE_VERSIONS)
+  const newest = resultsFor(data)
   const pages = []
 
   for (const m of MODULES) {
+    let differing = 0
     const examples = m.examples.map((ex, i) => {
-      const r = data.results[`${m.name}#${i}`]
-      if (!r) throw new Error(`seo: no recorded run for module ${m.name} example ${i}. Run npm run verify:modules`)
-      const first = outcome(r.first)
-      const second = outcome(r.second)
+      const groups = groupResults(data, `${m.name}#${i}`, sameRun)
+      if (groups.length > 1) differing += 1
+      const runs = variants(groups, (g, multi) => {
+        const r = g.result
+        const first = outcome(r.first)
+        const second = outcome(r.second)
+        const same = r.second === r.first
+        const secondNote = first === 'failed' ? ''
+          : second === 'ok' && first === 'changed' ? '<p class="verdict ok">Nothing changed the second time: the task is idempotent.</p>'
+            : second === 'skipped' ? '<p class="verdict ok">Skipped the second time, because the <code>creates</code> path now exists.</p>'
+              : second === 'changed' ? '<p class="verdict warn">It reported changed again on the second run.</p>' : ''
+        const inV = multi ? ` in ansible-core ${rangeLabel(g.versions)}` : ''
+        return `<p class="lbl">First run${inV}</p>
+${pre(readable(r.first))}
+${first === 'failed' ? '' : same ? `<p class="lbl">Second run${inV}</p>\n<p class="note">The same as the first run.</p>` : `<p class="lbl">Second run${inV}</p>\n${pre(readable(r.second))}`}
+${secondNote}`
+      })
       const before = Object.entries(ex.files ?? {}).filter(([p]) => !p.endsWith('/.keep'))
         .map(([p, c]) => `<p class="lbl">${esc(p)}, before the run</p>\n${pre(c || '(empty)')}`).join('\n')
       const project = Object.entries(ex.project ?? {}).map(([p, c]) => `<p class="lbl">${esc(p)}</p>\n${pre(c)}`).join('\n')
-      const same = r.second === r.first
-      const secondNote = first === 'failed' ? ''
-        : second === 'ok' && first === 'changed' ? '<p class="verdict ok">Nothing changed the second time: the task is idempotent.</p>'
-          : second === 'skipped' ? '<p class="verdict ok">Skipped the second time, because the <code>creates</code> path now exists.</p>'
-            : second === 'changed' ? '<p class="verdict warn">It reported changed again on the second run.</p>' : ''
       const tryUrl = exampleUrl({ path: '/snippet', yaml: ex.task })
       return `<h3>${esc(ex.title)}</h3>
 ${before}
 ${project}
 <p class="lbl">Task</p>
 ${pre(ex.task)}
-<p class="lbl">First run</p>
-${pre(readable(r.first))}
-${first === 'failed' ? '' : same ? '<p class="lbl">Second run</p>\n<p class="note">The same as the first run.</p>' : `<p class="lbl">Second run</p>\n${pre(readable(r.second))}`}
-${secondNote}
+${runs}
 <p class="trylink"><a href="${esc(tryUrl)}">Open this task in Ansible101</a></p>`
     }).join('\n')
 
@@ -81,6 +90,7 @@ ${secondNote}
     const body = `<h1>Ansible <code>${esc(m.name)}</code> module</h1>
 <p class="lede">${esc(m.summary.split('. ')[0].replace(/\.$/, ''))}.</p>
 <p class="note">Module: <code>${esc(m.fqcn)}</code>${dates ? ` · Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time>` : ''}</p>
+${versionSwitch({ what: 'output', differs: differing && `${differing === m.examples.length ? (differing === 1 ? 'The output' : 'The output of every example') : `The output of ${differing} of ${m.examples.length} examples`} changes between versions.` })}
 ${m.intro}
 <h2>Options you'll use</h2>
 <table>
@@ -90,7 +100,7 @@ ${m.params.map(([n, d]) => `<tr><td><code>${esc(n)}</code></td><td>${esc(d)}</td
 </tbody>
 </table>
 <h2>Examples</h2>
-<p class="note">Each example was run twice with <code>ansible-playbook --diff</code> in ansible-core ${esc(version)}. The first run shows what changes; the second shows whether running it again changes anything. JSON results are indented for reading.</p>
+<p class="note">Each example was run twice with <code>ansible-playbook --diff</code> in every ansible-core version from ${esc(version)}. The first run shows what changes; the second shows whether running it again changes anything. JSON results are indented for reading.</p>
 ${examples}
 ${m.notes.length ? `<h2>Things to know</h2>\n<ul>\n${m.notes.map((n) => `<li>${n}</li>`).join('\n')}\n</ul>` : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
@@ -112,7 +122,7 @@ ${handover('Paste a task into Ansible101 to get a plain-English explanation of w
   const groups = MODULE_GROUPS.map((g) => ({ ...g, items: MODULES.filter((m) => m.group === g.id) }))
   for (const m of MODULES) if (!MODULE_GROUPS.some((g) => g.id === m.group)) throw new Error(`seo: module ${m.name} has no group`)
   const row = (m) => {
-    const r = data.results[`${m.name}#0`]
+    const r = newest.results[`${m.name}#0`]
     const first = outcome(r.first)
     const second = outcome(r.second)
     const runs = first === 'failed' ? 'fails' : second === first ? first : `${first}, then ${second}`

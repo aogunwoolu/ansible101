@@ -10,7 +10,8 @@
     "verify:filters": "node scripts/verify-filters.mjs",
     "verify:errors": "node scripts/verify-errors.mjs",
     "indexnow": "node scripts/indexnow.mjs",
-    "verify:modules": "node scripts/verify-modules.mjs"
+    "verify:modules": "node scripts/verify-modules.mjs",
+    "verify:all": "node scripts/verify-filters.mjs && node scripts/verify-errors.mjs && node scripts/verify-modules.mjs"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.1",

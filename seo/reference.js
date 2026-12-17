@@ -15,6 +15,9 @@ import { evaluateExpression } from '../src/lib/jinja2Engine.js'
 import { MORE_FILTERS } from './filters-more.js'
 import { MORE_ERRORS } from './errors-more.js'
 import { fitTitle, fitDescription, FILTER_HOOKS, ERROR_TITLES, fileDates, longDate } from './meta.js'
+import { CORE_VERSIONS } from './versions.js'
+import { groupResults, variants, versionSwitch, rangeLabel, resultsFor, sameRun } from './versioned.js'
+import { errorGist } from './indexes.js'
 
 for (const n of Object.keys(FILTER_HOOKS)) {
   if (!FILTERS.some((f) => f.name === n)) throw new Error(`seo: seo/meta.js has a title for ${n}, which isn't a filter or test`)
@@ -64,26 +67,28 @@ function linkTo(ref) {
 
 let guideTitles = new Map()
 
+// Ansible prints dictionary keys sorted; the order isn't part of the value.
+const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v)
+
+/** A result as compared between versions and with the app's engine. */
+function sameValue(ex, r) {
+  if (r.error) return 'ERROR'
+  const v = sortKeys(r.value === undefined ? null : r.value)
+  return JSON.stringify(ex.unordered && Array.isArray(v) ? [...v].sort() : v)
+}
+
 /** Does Ansible101's own engine return what Ansible returned for this example? */
 function engineAgrees(ex, real) {
   const bare = ex.expr.match(/^\{\{([\s\S]*)\}\}$/)
   if (!bare) return false
-  const mine = evaluateExpression(bare[1].trim(), ex.vars)
-  // Ansible prints dictionary keys sorted; the order isn't part of the value.
-  const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys)
-    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v)
-  const norm = (r) => {
-    if (r.error) return 'ERROR'
-    const v = sortKeys(r.value === undefined ? null : r.value)
-    return JSON.stringify(ex.unordered && Array.isArray(v) ? [...v].sort() : v)
-  }
-  return norm(real) === norm(mine)
+  return sameValue(ex, real) === sameValue(ex, evaluateExpression(bare[1].trim(), ex.vars))
 }
 
 /** "Example: {{ x | f }} returns 'y'." from the first example short enough to quote. */
 function exampleSentence(f, filterResults) {
   for (const ex of f.examples) {
-    const r = filterResults.results[exampleKey(ex)]
+    const r = resultsFor(filterResults).results[exampleKey(ex)]
     if (!r || r.error || r.value === undefined) continue
     const v = JSON.stringify(r.value)
     if (ex.expr.length + v.length > 90) continue
@@ -101,22 +106,26 @@ export function buildReference({ guides, exampleUrl }) {
   // ── filter and test pages
   for (const f of FILTERS) {
     const kindWord = f.kind === 'test' ? 'test' : 'filter'
+    let differing = 0
     const examples = f.examples.map((ex) => {
-      const r = filterResults.results[exampleKey(ex)]
-      if (!r) throw new Error(`seo: no recorded Ansible result for ${f.name}: ${ex.expr}. Run npm run verify:filters`)
+      const groups = groupResults(filterResults, exampleKey(ex), (r) => sameValue(ex, r))
+      if (groups.length > 1) differing += 1
       const vars = Object.keys(ex.vars).length ? yaml.dump(ex.vars, { flowLevel: 2, lineWidth: 100 }).trim() : null
-      const out = r.error ? { label: 'Result', text: `Error: ${r.error}` } : formatValue(r.value)
       const tryUrl = exampleUrl({ path: '/jinja', yaml: ex.expr, facts: ex.vars })
+      const results = variants(groups, (g, multi) => {
+        const out = g.result.error ? { label: 'Result', text: `Error: ${g.result.error}` } : formatValue(g.result.value)
+        const asText = out.label === 'Result' ? '' : ' (a string, shown as text)'
+        return `<p class="lbl" data-run-core>${multi ? `Result in ansible-core ${rangeLabel(g.versions)}` : 'Result from ansible-core'}${asText}</p>\n${pre(out.text)}`
+      })
       const shown = `<h3>${esc(ex.title)}</h3>
 ${vars ? `<p class="lbl">Variables</p>\n${pre(vars).replace('<pre>', '<pre data-run-vars>')}` : ''}
 <p class="lbl">Expression</p>
 ${pre(ex.expr).replace('<pre>', '<pre data-run-expr>')}
-<p class="lbl" data-run-core>${out.label === 'Result' ? 'Result from ansible-core' : 'Result from ansible-core (a string, shown as text)'}</p>
-${pre(out.text)}`
+${results}`
       if (f.noTry) return shown
-      // The runner warns when Ansible101's engine disagrees with Ansible here.
-      const agree = engineAgrees(ex, r)
-      return `<div class="runex" data-run data-agree="${agree ? 1 : 0}">
+      // The runner warns when Ansible101's engine disagrees with the version picked.
+      const agree = groups.filter((g) => engineAgrees(ex, g.result)).flatMap((g) => g.versions)
+      return `<div class="runex" data-run data-agree="${agree.join(' ')}">
 ${shown}
 <p class="runopen"><button type="button" class="btn2" data-run-open hidden>Edit and run</button><a data-run-app href="${esc(tryUrl)}">Open in Ansible101</a></p>
 </div>`
@@ -130,15 +139,17 @@ ${shown}
     const grp = FILTER_GROUPS.find((g) => g.names.includes(f.name))
     const siblings = grp.names.filter((n) => n !== f.name && !(f.related ?? []).includes(n)).map(linkTo).filter(Boolean)
     const dates = fileDates(MORE_FILTERS.some((m) => m.name === f.name) ? 'seo/filters-more.js' : 'seo/filters.js', 'seo/filter-results.json')
-    const version = versionLabel(filterResults.ansible)
+    const span = rangeLabel(CORE_VERSIONS)
+    const n = f.examples.length
 
     const body = `<h1>Ansible <code>${esc(shown)}</code> ${kindWord}</h1>
 <p class="lede">${esc(f.summary)}</p>
 ${pre(f.syntax)}
 <p class="note">Source: ${esc(f.source)}${dates ? ` · Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time>` : ''}</p>
+${versionSwitch({ what: 'results', differs: differing && `${differing === n ? (n === 1 ? 'The result' : 'Every result') : `${differing} of ${n} results`} on this page ${differing === 1 && n > 1 ? 'changes' : 'change'} between versions.` })}
 ${f.intro}
 <h2>Examples</h2>
-<p class="note">Each result below is what ansible-core ${esc(versionLabel(filterResults.ansible))} returned for the example. Expressions are written as they appear inside double quotes in a YAML file.</p>
+<p class="note">Each result below is what ansible-core returned for the example, in every version from ${span}. Expressions are written as they appear inside double quotes in a YAML file.</p>
 ${examples}
 ${notes.length ? `<h2>Things to know</h2>\n<ul>\n${notes.map((n) => `<li>${n}</li>`).join('\n')}\n</ul>` : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
@@ -158,7 +169,7 @@ ${f.noTry ? `<p class="note">Ansible101's Jinja2 view doesn't evaluate <code>${e
         `Ansible ${shown} ${kindWord}: examples with real output`,
         `Ansible ${shown} ${kindWord}: examples`,
       ),
-      description: fitDescription(f.summary, exampleSentence(f, filterResults), [`Every example tested in ansible-core ${version}.`, `Tested in ansible-core ${version}.`]),
+      description: fitDescription(f.summary, exampleSentence(f, filterResults), [`Every example tested in ansible-core ${span}.`, `Tested in ansible-core ${span}.`]),
       body,
       dates,
       crumbs: [['Filters and tests', '/filters/'], [f.name, refPath(f)]],
@@ -166,32 +177,42 @@ ${f.noTry ? `<p class="note">Ansible101's Jinja2 view doesn't evaluate <code>${e
   }
 
   // ── error pages
+  const span = rangeLabel(CORE_VERSIONS)
   for (const e of ERRORS) {
-    const out = errorResults.results[e.slug]
-    if (!out) throw new Error(`seo: no recorded output for error ${e.slug}. Run npm run verify:errors`)
-    const shown = collapseRepeats(out.split('\n').filter((l) => !/^PLAY RECAP|^[\w.-]+\s+: ok=/.test(l)).join('\n').trim())
-    // A fatal line carries the message as JSON with \n escapes; print it readably too.
-    let decoded = ''
-    const fatal = shown.match(/FAILED! => (\{.*\})$/m)
-    if (fatal) {
-      try {
-        const msg = JSON.parse(fatal[1]).msg
-        if (typeof msg === 'string' && msg.includes('\n')) decoded = `<p class="lbl">The message with its line breaks</p>\n${pre(msg)}`
-      } catch { /* leave it raw */ }
-    }
+    const groups = groupResults(errorResults, e.slug, sameRun)
+    // Versions that print something else for this playbook say so, and show it.
+    const printed = variants(groups, (g, multi) => {
+      const out = g.result
+      const shown = collapseRepeats(out.split('\n').filter((l) => !/^PLAY RECAP|^[\w.-]+\s+: ok=/.test(l)).join('\n').trim())
+      // A fatal line carries the message as JSON with \n escapes; print it readably too.
+      let decoded = ''
+      const fatal = shown.match(/FAILED! => (\{.*\})$/m)
+      if (fatal) {
+        try {
+          const msg = JSON.parse(fatal[1]).msg
+          if (typeof msg === 'string' && msg.includes('\n')) decoded = `<p class="lbl">The message with its line breaks</p>\n${pre(msg)}`
+        } catch { /* leave it raw */ }
+      }
+      const range = rangeLabel(g.versions)
+      const head = !multi ? ''
+        : out.includes(e.expect) ? `<p class="lbl">ansible-core ${range}</p>`
+          : `<p class="lbl">ansible-core ${range}</p>\n<p class="vdiff">ansible-core ${range} ${g.versions.length === 1 ? "doesn't" : "don't"} print this message for this playbook. What ${g.versions.length === 1 ? 'it prints' : 'they print'} instead:</p>`
+      return `${head}\n${pre(shown)}\n${decoded}`
+    })
+    const newer = groups.find((g) => !g.result.includes(e.expect))
+    const newGist = newer ? errorGist(newer.result) : null
     const files = Object.entries(e.files).filter(([n]) => n !== 'inventory.ini')
     const cmd = `ansible-playbook ${(e.args ?? ['-i', 'inventory.ini', 'site.yml']).join(' ')}`
     const related = (e.related ?? []).map(linkTo).filter(Boolean)
     const grp = ERROR_GROUPS.find((g) => g.slugs.includes(e.slug))
     const siblings = grp.slugs.filter((s) => s !== e.slug && !(e.related ?? []).includes(s)).map(linkTo).filter(Boolean)
     const dates = fileDates(MORE_ERRORS.some((m) => m.slug === e.slug) ? 'seo/errors-more.js' : 'seo/errors.js', 'seo/error-results.json')
-    const version = versionLabel(errorResults.ansible)
     const body = `<h1>${esc(e.title)}</h1>
 <p class="lede">${esc(e.summary)}</p>
+${versionSwitch({ what: 'output', prefer: groups.find((g) => g.result.includes(e.expect))?.versions[0], differs: groups.length > 1 && (newer ? `ansible-core ${rangeLabel(newer.versions)} ${newer.versions.length === 1 ? 'prints' : 'print'} something else for this playbook.` : 'The output changes between versions.') })}
 <h2>What Ansible prints</h2>
-<p class="note">Reproduced with ansible-core ${esc(version)} by running <code>${esc(cmd)}</code> on the playbook below. Other versions word some messages slightly differently.${dates ? ` Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time>.` : ''}</p>
-${pre(shown)}
-${decoded}
+<p class="note">Reproduced by running <code>${esc(cmd)}</code> on the playbook below, in every ansible-core version from ${span}.${dates ? ` Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time>.` : ''}</p>
+${printed}
 ${files.map(([n, c]) => `<p class="lbl">${esc(n)}</p>\n${pre(c)}`).join('\n')}
 ${e.body}
 ${e.example ? handover('Check this in Ansible101 before you run anything. It reads the YAML in your browser and nothing is uploaded.', exampleUrl(e.example), 'Open the example') : ''}
@@ -208,7 +229,10 @@ ${siblings.length ? `<h2>Other errors: ${esc(grp.name)}</h2>\n<ul>\n${siblings.m
         `Ansible: ${e.title}`,
         e.title,
       ].filter(Boolean)),
-      description: fitDescription(e.summary, [`Reproduced in ansible-core ${version}, with the exact output and the fix.`, `Reproduced in ansible-core ${version}.`]),
+      // The newer wording is what people on newer versions paste into a search.
+      description: fitDescription(e.summary,
+        newGist && newGist.text && newGist.text.length < 90 ? `From ansible-core ${newer.versions[newer.versions.length - 1]}: "${newGist.text.replace(/\s+/g, ' ')}"` : '',
+        [`Reproduced in ansible-core ${span}, with the exact output and the fix.`, `Reproduced in ansible-core ${span}.`]),
       body,
       dates,
       crumbs: [['Errors', '/errors/'], [e.title, `/errors/${e.slug}`]],
