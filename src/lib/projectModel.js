@@ -12,7 +12,7 @@
  * This module only INDEXES structure. Variable collection + precedence ordering
  * live in precedence.js.
  */
-import yaml from 'js-yaml'
+import { loadYaml } from './yamlSchema.js'
 
 const YAML_RE = /\.(ya?ml)$/i
 const JSON_RE = /\.json$/i
@@ -28,7 +28,7 @@ function isVarsFilePath(path) {
 
 export function parseYamlSafe(content) {
   try {
-    const parsed = yaml.load(content)
+    const parsed = loadYaml(content)
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
   } catch {
     return {}
@@ -38,7 +38,7 @@ export function parseYamlSafe(content) {
 /** A YAML doc is a playbook if it is a list whose entries look like plays. */
 function parsePlays(content) {
   try {
-    const parsed = yaml.load(content)
+    const parsed = loadYaml(content)
     if (!Array.isArray(parsed) || parsed.length === 0) return null
     const isImport = (p) => 'import_playbook' in p || 'ansible.builtin.import_playbook' in p
     const arePlays = parsed.every(
@@ -140,6 +140,18 @@ function mainFile(files, dir) {
   return files[`${dir}/main.yml`] ?? files[`${dir}/main.yaml`] ?? null
 }
 
+/**
+ * A role's defaults or vars: main.yml, or every file in a main/ directory
+ * (merged in name order), which Ansible also reads.
+ */
+function roleVarsFrom(files, dir) {
+  const one = mainFile(files, dir)
+  if (one != null) return parseYamlSafe(one)
+  const parts = Object.keys(files).filter((p) => p.startsWith(`${dir}/main/`) && (YAML_RE.test(p) || JSON_RE.test(p))).sort()
+  return Object.assign({}, ...parts.map((p) => parseYamlSafe(files[p])))
+}
+const hasRolePart = (files, dir) => mainFile(files, dir) != null || Object.keys(files).some((p) => p.startsWith(`${dir}/main/`))
+
 /** Index local roles found under any `roles/<role>/…`. */
 function collectRoles(files) {
   const roles = {}
@@ -158,15 +170,13 @@ function collectRoles(files) {
       })
       .find(Boolean)
     if (!base) continue
-    const defaults = mainFile(files, `${base}/defaults`)
-    const vars = mainFile(files, `${base}/vars`)
     const tasks = mainFile(files, `${base}/tasks`)
     const meta = mainFile(files, `${base}/meta`)
     const metaParsed = meta ? parseYamlSafe(meta) : {}
     roles[name] = {
       base,
-      defaults: defaults ? parseYamlSafe(defaults) : {},
-      vars: vars ? parseYamlSafe(vars) : {},
+      defaults: roleVarsFrom(files, `${base}/defaults`),
+      vars: roleVarsFrom(files, `${base}/vars`),
       hasTasks: Boolean(tasks),
       dependencies: Array.isArray(metaParsed.dependencies) ? metaParsed.dependencies : [],
     }
@@ -175,14 +185,12 @@ function collectRoles(files) {
   for (const base of bare) {
     const name = basename(base)
     if (roles[name]) continue
-    const defaults = mainFile(files, `${base}/defaults`)
-    const vars = mainFile(files, `${base}/vars`)
     const meta = mainFile(files, `${base}/meta`)
     const metaParsed = meta ? parseYamlSafe(meta) : {}
     roles[name] = {
       base,
-      defaults: defaults ? parseYamlSafe(defaults) : {},
-      vars: vars ? parseYamlSafe(vars) : {},
+      defaults: roleVarsFrom(files, `${base}/defaults`),
+      vars: roleVarsFrom(files, `${base}/vars`),
       hasTasks: true,
       dependencies: Array.isArray(metaParsed.dependencies) ? metaParsed.dependencies : [],
     }
@@ -201,7 +209,7 @@ function bareRoleDirs(files) {
     if (!m) continue
     const base = m[1]
     if (/(^|\/)roles\/[^/]+$/.test(base) || base.includes('ansible_collections/')) continue
-    const hasRoleParts = ['defaults', 'vars', 'meta', 'handlers'].some((d) => mainFile(files, `${base}/${d}`))
+    const hasRoleParts = ['defaults', 'vars', 'meta', 'handlers'].some((d) => hasRolePart(files, `${base}/${d}`))
     if (hasRoleParts) out.add(base)
   }
   return [...out]
@@ -249,8 +257,6 @@ function collectCollectionRoles(files) {
     seen.add(fqcn)
     const i = path.indexOf(`ansible_collections/${ns}/${coll}/roles/${role}/`)
     const base = path.slice(0, i) + `ansible_collections/${ns}/${coll}/roles/${role}`
-    const defaults = mainFile(files, `${base}/defaults`)
-    const vars = mainFile(files, `${base}/vars`)
     const meta = mainFile(files, `${base}/meta`)
     const metaParsed = meta ? parseYamlSafe(meta) : {}
     out[fqcn] = {
@@ -258,8 +264,8 @@ function collectCollectionRoles(files) {
       ns,
       coll,
       role,
-      defaults: defaults ? parseYamlSafe(defaults) : {},
-      vars: vars ? parseYamlSafe(vars) : {},
+      defaults: roleVarsFrom(files, `${base}/defaults`),
+      vars: roleVarsFrom(files, `${base}/vars`),
       dependencies: Array.isArray(metaParsed.dependencies) ? metaParsed.dependencies : [],
     }
   }

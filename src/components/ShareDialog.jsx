@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import yaml from 'js-yaml'
+import { loadYaml } from '../lib/yamlSchema'
 import { Share2, X, Link2, Download, Lock, ShieldCheck, AlertTriangle, ChevronRight } from 'lucide-react'
 import { Button, FieldLabel } from './ui'
 import { encodeState, encodeLockedState, shareUrlFor, MAX_LINK_HASH, shareFileContent, SHARE_FILE_EXT } from '../lib/shareUrl'
@@ -79,7 +80,7 @@ export default function ShareDialog({
     const get = (name) => fixed.find((f) => f.name === name)?.content
     let sharedFacts = facts
     if (factsText && chosen.some((s) => s.file === 'mock facts')) {
-      try { sharedFacts = yaml.load(get('mock facts')) } catch { sharedFacts = facts }
+      try { sharedFacts = loadYaml(get('mock facts')) } catch { sharedFacts = facts }
     }
     const files = isPlaybook && !taskOnly ? fixed.filter((f) => keep.some((k) => k.name === f.name)).map((f) => ({ ...keep.find((k) => k.name === f.name), content: f.content })) : []
     const view = withView && isPlaybook && !taskOnly ? viewState : null

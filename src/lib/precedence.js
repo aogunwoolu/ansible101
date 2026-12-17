@@ -3,7 +3,7 @@
  * winning value of every variable plus every losing candidate, each tagged
  * with its source and level. Rendering Jinja2 is left to the caller.
  */
-import yaml from 'js-yaml'
+import { loadYaml } from './yamlSchema.js'
 import { matchHostPattern } from './ansibleLimit.js'
 import { parseYamlSafe } from './projectModel.js'
 
@@ -196,7 +196,7 @@ function roleTaskList(role, files) {
   const path = files[`${role.base}/tasks/main.yml`] !== undefined ? `${role.base}/tasks/main.yml`
     : files[`${role.base}/tasks/main.yaml`] !== undefined ? `${role.base}/tasks/main.yaml` : null
   if (!path) return { tasks: [], path: null }
-  try { const parsed = yaml.load(files[path]); return { tasks: Array.isArray(parsed) ? parsed : [], path } } catch { return { tasks: [], path } }
+  try { const parsed = loadYaml(files[path]); return { tasks: Array.isArray(parsed) ? parsed : [], path } } catch { return { tasks: [], path } }
 }
 
 // ── runtime var declarations (for the mock panel) ────────────────────────────

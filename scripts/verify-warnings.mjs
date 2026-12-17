@@ -10,7 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import yaml from 'js-yaml'
+import { loadYaml } from '../src/lib/yamlSchema.js'
 import { WARNING_CASES } from '../src/lib/warningCases.js'
 import { computeWarnings } from '../src/lib/warnings.js'
 import { buildProjectModel } from '../src/lib/projectModel.js'
@@ -33,8 +33,8 @@ export function warningsFor(files, mainPath = 'site.yml', inventory = null) {
   const extra = Object.entries(files).filter(([n]) => n !== mainPath).map(([name, content], i) => ({ id: String(i), name, content }))
   const projectModel = buildProjectModel([{ id: '__main__', name: mainPath, content: files[mainPath] }, ...extra])
   const registry = {}
-  for (const f of extra) if (/\.ya?ml$/i.test(f.name)) { const p = yaml.load(f.content); if (p) registry[f.name] = Array.isArray(p) ? p : [p] }
-  const doc = yaml.load(files[mainPath])
+  for (const f of extra) if (/\.ya?ml$/i.test(f.name)) { const p = loadYaml(f.content); if (p) registry[f.name] = Array.isArray(p) ? p : [p] }
+  const doc = loadYaml(files[mainPath])
   const plays = Array.isArray(doc) ? doc : [doc]
   const model = buildRunModel(plays, { facts: DEFAULT_FACTS, registry, sources: projectModel.files, mainPath })
   const invPath = inventory ?? projectModel.inventoryCandidates[0]?.path ?? ''

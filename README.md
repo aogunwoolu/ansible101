@@ -48,7 +48,8 @@ The versions are listed in `seo/versions.js` (currently ansible-core 2.17 to 2.2
 
 - `block` / `rescue` / `always`, `include_tasks`, `import_tasks`, `include_role` and `import_role` (with `tasks_from`), `import_playbook`, role `meta/main.yml` dependencies, roles with only defaults or vars
 - Roles from `roles/` next to the playbook or at the root, and from vendored collections (`collections/ansible_collections/ns/coll/roles/...`)
-- `loop` and `with_*`, `notify` and `listen`, role handlers
+- `loop` and `with_*`, `notify` and `listen`, role handlers (also notified as `role : handler`)
+- Role `defaults/` and `vars/` as `main.yml` or a `main/` directory; `!vault` and `!unsafe` values (a vault-encrypted value counts as set; a fully encrypted file is noted, and checks it could explain are paused)
 - `group_vars/` and `host_vars/` next to the inventory or the playbook, `vars_files` (including first-found lists), `vars_prompt`, magic variables (`inventory_hostname`, `groups`, `group_names`)
 - Ansible's Jinja2 filters and tests: `map`, `selectattr`, `combine`, `default`, `regex_replace`, `dict2items`, `version`, `match` and many more
 

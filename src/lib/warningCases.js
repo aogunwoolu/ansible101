@@ -196,6 +196,92 @@ ${dbg('migrating', '      when: migrate\n')}` },
     },
   },
   {
+    // A play on one group: db01 doesn't matter here. (Every play was once
+    // checked against every host.)
+    id: 'play-on-one-group', rule: null, fails: false, prints: 'port 80',
+    files: { 'inventory.ini': INV, 'group_vars/web.yml': 'app_port: 80\n', 'site.yml': `- hosts: web
+  gather_facts: false
+  tasks:
+${dbg('port {{ app_port }}')}` },
+  },
+  {
+    // localhost isn't in the inventory; Ansible provides it anyway.
+    id: 'implicit-localhost', rule: null, fails: false, prints: 'out /tmp',
+    files: { 'inventory.ini': INV, 'group_vars/web.yml': 'app_port: 80\n', 'site.yml': `- hosts: localhost
+  gather_facts: false
+  vars:
+    out_dir: /tmp
+  tasks:
+${dbg('out {{ out_dir }}')}` },
+  },
+  {
+    // notify: "role : handler" reaches the role's handler.
+    id: 'role-prefixed-notify', rule: null, fails: false, prints: 'restarting nginx',
+    files: {
+      'inventory.ini': INV,
+      'roles/nginx/tasks/main.yml': '- name: Configure\n  ansible.builtin.debug:\n    msg: configured\n',
+      'roles/nginx/handlers/main.yml': '- name: restart nginx\n  ansible.builtin.debug:\n    msg: restarting nginx\n',
+      'site.yml': `- hosts: web
+  gather_facts: false
+  roles:
+    - nginx
+  tasks:
+    - name: Change something
+      ansible.builtin.command: "true"
+      notify: "nginx : restart nginx"
+`,
+    },
+  },
+  {
+    // !unsafe is an Ansible tag: the file must still be read, so region is set.
+    id: 'unsafe-tag', rule: null, fails: false, prints: 'eu {{ raw }}',
+    files: { 'inventory.ini': INV, 'group_vars/all.yml': 'region: eu\nliteral: !unsafe "{{ raw }}"\n', 'site.yml': `- hosts: web
+  gather_facts: false
+  tasks:
+${dbg('{{ region }} {{ literal }}')}` },
+  },
+  {
+    // Defaults split into a defaults/main/ directory.
+    id: 'role-defaults-dir', rule: null, fails: false, prints: 'port 8080',
+    files: {
+      'inventory.ini': INV,
+      'roles/app/defaults/main/ports.yml': 'app_port: 8080\n',
+      'roles/app/tasks/main.yml': '- name: Show\n  ansible.builtin.debug:\n    msg: "port {{ app_port }}"\n',
+      'site.yml': '- hosts: web\n  gather_facts: false\n  roles:\n    - app\n',
+    },
+  },
+  {
+    // A gitignored secrets file: listed as missing, and what it might set isn't reported.
+    id: 'missing-vars-file', rule: null, fails: true, missing: ['secrets.yml'],
+    files: { 'inventory.ini': INV, 'group_vars/all.yml': 'region: eu\n', 'site.yml': `- hosts: web
+  gather_facts: false
+  vars_files:
+    - secrets.yml
+  tasks:
+${dbg('{{ db_password }} in {{ region }}')}` },
+  },
+  {
+    // Secrets in a vault-encrypted file (no password here, so not run).
+    id: 'vault-file', rule: null, noRun: true,
+    files: {
+      'inventory.ini': INV,
+      'group_vars/all/vars.yml': 'db_password: "{{ vault_db_password }}"\n',
+      'group_vars/all/vault.yml': '$ANSIBLE_VAULT;1.1;AES256\n6162636465666768\n',
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+${dbg('{{ db_password }} {{ vault_db_password }}')}`,
+    },
+  },
+  {
+    // One secret encrypted inline: the rest of the file still counts.
+    id: 'inline-vault', rule: null, noRun: true,
+    files: { 'inventory.ini': INV, 'group_vars/all.yml': 'api_key: !vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  6162636465\nregion: eu\n', 'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+${dbg('{{ api_key }} {{ region }}')}` },
+  },
+  {
     // A tidy project: everything set, guarded, notified and named. Ansible runs it
     // cleanly and the check must report nothing.
     id: 'clean-project', rule: null, fails: false,

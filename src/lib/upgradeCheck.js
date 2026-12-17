@@ -11,7 +11,7 @@
  *   breaks  2.19 stops with an error here.
  *   check   2.19 may stop, or gives a different value; look at it.
  */
-import yaml from 'js-yaml'
+import { loadAllYaml } from './yamlSchema.js'
 
 export const RULES = {
   'non-boolean': { severity: 'breaks', title: 'Condition isn’t true or false' },
@@ -47,7 +47,7 @@ const isVarsFile = (p) => /(^|\/)(group_vars|host_vars)\//.test(p) || /(^|\/)rol
 const typeOf = (v) => (v === null || v === undefined ? 'null' : Array.isArray(v) ? 'list' : typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? (Number.isInteger(v) ? 'int' : 'float') : typeof v === 'string' ? (/\{\{|\{%/.test(v) ? 'template' : 'str') : 'dict')
 
 function loadDocs(text) {
-  try { return yaml.loadAll(text ?? '', null, { json: true }) } catch { return [] }
+  try { return loadAllYaml(text ?? '', { json: true }) } catch { return [] }
 }
 
 /** Variable name → where it's set and with what type; register name → module. */

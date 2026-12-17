@@ -4,7 +4,7 @@
  * engine, and the "Open in Ansible101" button always carries the current
  * edit. Built as the app's Panel: a pictogram header, then the fields.
  */
-import yaml from 'js-yaml'
+import { loadYaml } from '../lib/yamlSchema'
 import { renderJinja2 } from '../lib/jinja2Engine.js'
 import { encodeState } from '../lib/shareUrl.js'
 
@@ -88,7 +88,7 @@ export function openRunner(block, btn) {
     const varsText = varsIn.value
     if (varsText.trim()) {
       try {
-        facts = yaml.load(varsText)
+        facts = loadYaml(varsText)
         if (facts === null || typeof facts !== 'object' || Array.isArray(facts)) throw new Error('not a mapping')
       } catch {
         out.classList.add('bad')

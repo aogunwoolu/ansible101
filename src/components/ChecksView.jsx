@@ -60,13 +60,16 @@ const PAUSE_WHY = {
   'no-vars': 'no group_vars, host_vars or role defaults are loaded',
   dynamic: 'variables are loaded from a templated file name',
   'dynamic-inventory': 'the hosts come from a dynamic inventory, which also sets variables of its own (tags, IP addresses and the like)',
+  'missing-vars': 'a vars file it loads isn’t here (listed above)',
+  vault: 'some variables are in files encrypted with ansible-vault',
 }
-const ADD_WHAT = {
-  missing: 'the missing files',
-  'no-inventory': 'the inventory',
-  'no-vars': 'group_vars or role defaults',
-  dynamic: 'test values',
-  'dynamic-inventory': 'its output',
+const HOW_TO_RUN = {
+  missing: 'Add the missing files to run them.',
+  'no-inventory': 'Add the inventory to run them.',
+  'no-vars': 'Add group_vars or role defaults to run them.',
+  dynamic: 'Give those variables test values to run them.',
+  'missing-vars': 'Add that file, or a copy with stand-in values, to run them.',
+  vault: 'Add a copy with stand-in values, or give those variables test values, to run them.',
 }
 
 export function warningSummary({ findings, paused = [] }) {
@@ -86,7 +89,7 @@ function PausedNote({ paused, dynamicInventory }) {
         <p key={why} className="max-w-[46em]">
           <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. {why === 'dynamic-inventory' ? (
             <>To run {titles.length === 1 ? 'it' : 'them'}, save what it finds with <code className="font-mono text-ink">ansible-inventory -i {dynamicInventory ?? 'aws_ec2.yml'} --list &gt; inventory.json</code>, add that file, and pick it as the inventory in Variables.</>
-          ) : <> Add {ADD_WHAT[why]} to run {titles.length === 1 ? 'it' : 'them'}.</>}
+          ) : <> {titles.length === 1 ? HOW_TO_RUN[why].replace(/\bthem\b/, 'it') : HOW_TO_RUN[why]}</>}
         </p>
       ))}
     </div>

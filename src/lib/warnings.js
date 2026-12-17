@@ -16,6 +16,7 @@ import { forEachTask } from './runModel.js'
 import { resolveHostVars } from './precedence.js'
 import { matchHostPattern } from './ansibleLimit.js'
 import { evaluateWhen } from './jinja2Engine.js'
+import { isVaultFile } from './yamlSchema.js'
 
 export const WARNING_RULES = {
   'notify-missing': { severity: 'error', title: 'notify names no handler' },
@@ -114,9 +115,12 @@ export function computeWarnings(opts) {
   for (const p of model.plays) {
     if (p.kind !== 'play') continue
     const pat = p.hosts == null ? 'all' : (Array.isArray(p.hosts) ? p.hosts.join(':') : String(p.hosts)).replace(/,/g, ':')
+    // matchHostPattern gives a Set. A pattern that matches nothing runs on no
+    // hosts (Ansible skips the play), except localhost, which Ansible provides
+    // itself when the inventory doesn't list it; its variables aren't checked.
     let hosts = []
-    try { hosts = matchHostPattern(pat, groups) } catch { hosts = allHosts }
-    playHosts.set(p.key, hosts.length ? hosts : allHosts)
+    try { hosts = [...matchHostPattern(pat, groups)] } catch { hosts = /\{\{/.test(pat) ? [] : allHosts }
+    playHosts.set(p.key, hosts)
   }
   const targeted = [...new Set([...playHosts.values()].flat())]
   const checkedHosts = targeted.slice(0, MAX_HOSTS)
@@ -147,6 +151,39 @@ export function computeWarnings(opts) {
     playOpaque.set(p.key, opaque)
     if (opaque) incomplete = true
   }
+  // vars_files and include_vars files that aren't here (a gitignored
+  // secrets.yml, say): whatever they set is unknown.
+  const playbookDir = activePlaybook?.path?.includes('/') ? activePlaybook.path.slice(0, activePlaybook.path.lastIndexOf('/')) : ''
+  const found = (ref, ...dirs) => [ref, ...dirs.filter(Boolean).map((d) => `${d}/${ref}`)].some((p) => files[p] !== undefined) || paths.some((p) => p.endsWith(`/${ref}`))
+  let varsUnseen = false
+  const noteMissingVars = (ref, at, kind) => {
+    varsUnseen = true
+    if (!ignoredMissing.includes(ref) && !missing.some((m) => m.path === ref)) missing.push({ label: ref, path: ref, kind, key: at?.key ?? null, file: at?.sourceFile ?? activePlaybook?.path ?? null, line: at?.line ?? null })
+  }
+  for (const play of activePlaybook?.plays ?? []) {
+    for (const entry of [].concat(play?.vars_files ?? [])) {
+      // A list inside vars_files is "first found": fine if any one exists.
+      const options = [].concat(entry).filter((r) => typeof r === 'string')
+      if (!options.length || options.some((r) => /\{\{/.test(r))) { if (options.length) varsUnseen = true; continue }
+      if (!options.some((r) => found(r, playbookDir, playbookDir && `${playbookDir}/vars`))) noteMissingVars(options[0], null, 'vars_files')
+    }
+  }
+  forEachTask(model.plays.flatMap((p) => p.children ?? []), (it) => {
+    const t = it.task
+    if (!t || typeof t !== 'object') return
+    const v = t.include_vars ?? t['ansible.builtin.include_vars'] ?? t['ansible.legacy.include_vars']
+    if (v === undefined) return
+    const ref = typeof v === 'string' ? v : (v?.file ?? v?.dir ?? null)
+    if (typeof ref !== 'string' || /\{\{/.test(ref) || (typeof v === 'object' && v?.dir)) { varsUnseen = true; return }
+    const roleBase = it.sourceFile?.match(/^(.*?roles\/[^/]+)\//)?.[1]
+    const fileDir = it.sourceFile?.includes('/') ? it.sourceFile.slice(0, it.sourceFile.lastIndexOf('/')) : ''
+    if (!found(ref, playbookDir, fileDir, roleBase && `${roleBase}/vars`, playbookDir && `${playbookDir}/vars`)) noteMissingVars(ref, it, 'include_vars')
+  })
+  // Files encrypted with ansible-vault (group_vars/all/vault.yml, ...) set
+  // variables that can't be read.
+  const vaultFiles = paths.filter((p) => isVaultFile(files[p]))
+  const groupsOf = (h) => ['all', ...Object.entries(groups).filter(([, hs]) => hs.includes(h)).map(([g]) => g)]
+  const vaultFor = (h) => vaultFiles.some((p) => groupsOf(h).some((g) => new RegExp(`(^|/)group_vars/${g.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|\\.ya?ml$|$)`).test(p)) || new RegExp(`(^|/)host_vars/${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|\\.ya?ml$|$)`).test(p))
   const hasInventory = Boolean(invPath && files[invPath])
   // A dynamic inventory (aws_ec2.yml and other plugin configs, or a script)
   // only says where to look: the hosts, their groups and the variables the
@@ -155,9 +192,9 @@ export function computeWarnings(opts) {
   const dynamicInventory = invPath ? isDynamicInv(invPath) : paths.some(isDynamicInv)
   const varsVisible = hasInventory && (paths.some((p) => /(^|\/)(group_vars|host_vars)\/|(^|\/)roles\/[^/]+\/(defaults|vars)\//.test(p)) || /^\s*[\w.-]+\s+\S*\w+=|^\s*vars\s*:|:vars\]/m.test(files[invPath] ?? ''))
   const gates = {
-    'undefined-var': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : null,
-    'never-set': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
-    'never-runs': dynamicInventory ? 'dynamic-inventory' : incomplete ? 'missing' : null,
+    'undefined-var': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : null,
+    'never-set': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : vaultFiles.length ? 'vault' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
+    'never-runs': dynamicInventory ? 'dynamic-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : null,
     'notify-missing': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
     'handler-unused': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
   }
@@ -218,12 +255,13 @@ export function computeWarnings(opts) {
             if (!missingOn.length) continue
             reported.add(name)
             if (missingOn.length < hosts.length) {
-              if (gates['undefined-var']) continue
+              // An encrypted vars file for those hosts may well set it.
+              if (gates['undefined-var'] || missingOn.some(vaultFor)) continue
               const setFor = hosts.find((h) => definedOn(name, h))
               const src = res.get(setFor)?.vars[name]?.winner?.source
               add('undefined-var', it, name, `${name} isn’t set for ${list(missingOn)}${src?.path ? `; it comes from ${src.path} for ${setFor}` : ''}. Ansible stops with "'${name}' is undefined" on ${missingOn.length === 1 ? 'that host' : 'those hosts'}.`, `Set it for every host this play runs on (group_vars/all.yml, or role defaults), or use ${name} | default(...)`, { hosts: missingOn })
             } else if (!gates['never-set'] && !definedAnywhere(name)) {
-              add('never-set', it, name, `${name} isn’t set anywhere in the project, so this only works if it’s passed with -e or comes from a dynamic inventory.`, `Give it a default in the role or group_vars/all.yml, or use ${name} | default(...)`)
+              add('never-set', it, name, `${name} isn’t set anywhere in the project, so this only works if it’s passed with -e (or an AWX survey) or comes from a dynamic inventory.`, `Give it a default in the role or group_vars/all.yml, or use ${name} | default(...). If it’s passed in, give it a test value (Test values, under the editor) to check with it.`)
             }
           }
         }
@@ -352,7 +390,8 @@ function list(hosts) {
 function locate(files, path, name) {
   if (!path || files[path] !== undefined) return { file: path, line: null }
   const keyRe = new RegExp(`^\\s*["']?${name}["']?\\s*:`, 'm')
-  const candidates = Object.keys(files).filter((p) => p === `${path}.yml` || p === `${path}.yaml` || p === `${path}.json` || p.startsWith(`${path}/`))
+  const dir = path.replace(/\.ya?ml$/i, '')
+  const candidates = Object.keys(files).filter((p) => p === `${path}.yml` || p === `${path}.yaml` || p === `${path}.json` || p.startsWith(`${path}/`) || p.startsWith(`${dir}/`))
   const hit = candidates.find((p) => keyRe.test(files[p] ?? '')) ?? candidates[0]
   if (!hit) return { file: path, line: null }
   const idx = (files[hit] ?? '').split('\n').findIndex((l) => keyRe.test(l))

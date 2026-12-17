@@ -3,6 +3,7 @@
  * placeholder, and "just this task". Everything here runs in the browser.
  */
 import yaml from 'js-yaml'
+import { loadYaml } from './yamlSchema.js'
 
 // ── which files ────────────────────────────────────────────────────────────
 
@@ -63,7 +64,7 @@ export function filesToShare(extraFiles, model, { inventoryPaths = [], extraVars
 
 function looksLikePlaybook(text) {
   try {
-    const doc = yaml.load(text ?? '')
+    const doc = loadYaml(text ?? '')
     return Array.isArray(doc) && doc.some((p) => p && typeof p === 'object' && ('hosts' in p || 'import_playbook' in p || 'ansible.builtin.import_playbook' in p))
   } catch {
     return false

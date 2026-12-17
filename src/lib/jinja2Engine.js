@@ -8,6 +8,7 @@
  */
 import nunjucks from 'nunjucks'
 import yaml from 'js-yaml'
+import { loadYaml } from './yamlSchema.js'
 
 let env = null
 
@@ -582,7 +583,7 @@ function getEnv() {
   add('from_json', (v) => { try { return JSON.parse(v) } catch { return v } })
   add('to_yaml', (v, _pos, kw) => yaml.dump(v, { flowLevel: Math.max(0, nesting(v) - 1), sortKeys: kw.sort_keys ?? true, noArrayIndent: true, lineWidth: -1 }))
   add('to_nice_yaml', (v, [indent = 4], kw) => yaml.dump(v, { indent: kw.indent ?? indent, sortKeys: kw.sort_keys ?? true, noArrayIndent: true, lineWidth: -1 }))
-  add('from_yaml', (v) => { try { return yaml.load(String(v ?? '')) } catch { return v } })
+  add('from_yaml', (v) => { try { return loadYaml(String(v ?? '')) } catch { return v } })
 
   for (const [name, fn] of Object.entries(TESTS)) {
     env.addTest(name, (v, ...rest) => { const { pos, kw } = splitArgs(rest); return fn(v, pos, kw) })

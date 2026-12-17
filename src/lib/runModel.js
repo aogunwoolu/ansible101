@@ -465,13 +465,19 @@ export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, 
 
     // Link notify → handlers by name or listen.
     const byName = new Map()
-    for (const h of handlers) for (const n of [h.task.name, ...h.listen]) if (n) byName.set(n, [...(byName.get(n) ?? []), h])
+    const link = (n, h) => byName.set(n, [...(byName.get(n) ?? []), h])
+    for (const h of handlers) {
+      for (const n of [h.task.name, ...h.listen]) if (n) link(n, h)
+      // A role's handler can also be notified as "role : handler" (FQCN or short role name).
+      if (h.role && h.task.name) for (const r of new Set([h.role, String(h.role).split('.').pop()])) link(`${r}:${h.task.name}`, h)
+    }
+    const lookup = (n) => byName.get(n) ?? (() => { const m = /^\s*([^:]+?)\s*:\s*(.+?)\s*$/.exec(n); return m ? byName.get(`${m[1]}:${m[2]}`) : undefined })()
     forEachTask(sections, (t) => {
       if (!t.notify?.length) return
       t.notifyTargets = []
       t.notifyMissing = []
       for (const n of t.notify) {
-        const hs = byName.get(n)
+        const hs = lookup(n)
         if (hs) for (const h of hs) { t.notifyTargets.push(h.key); h.notifiedBy.push(t.key) }
         else t.notifyMissing.push(n)
       }

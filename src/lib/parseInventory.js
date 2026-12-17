@@ -33,7 +33,7 @@
  *       web:
  *         hosts: { web-01: , web-02: }
  */
-import yaml from 'js-yaml'
+import { loadYaml } from './yamlSchema.js'
 
 // ── shared helpers ───────────────────────────────────────────────────────────
 
@@ -260,7 +260,7 @@ function extractYamlGroup(node, groupName, out, gv, hv) {
 }
 
 function parseYamlInventory(text) {
-  const parsed = yaml.load(text)
+  const parsed = loadYaml(text)
   if (!parsed || typeof parsed !== 'object') return null
 
   const out = {}

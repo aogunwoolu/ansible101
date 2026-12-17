@@ -5,7 +5,7 @@
  *   'snippet'   – single task or task fragment
  *   'jinja2'    – a Jinja2 / Nunjucks expression
  */
-import yaml from 'js-yaml'
+import { loadYaml } from './yamlSchema.js'
 
 /**
  * Jinja2 expression heuristic: contains {{ ... }} or {% ... %} but
@@ -21,7 +21,7 @@ function looksLikeJinja2(text) {
  */
 function looksLikePlaybook(text) {
   try {
-    const parsed = yaml.load(text)
+    const parsed = loadYaml(text)
     if (Array.isArray(parsed) && parsed.length > 0) {
       const first = parsed[0]
       return (
@@ -51,7 +51,7 @@ const MODULE_KEYS = new Set([
 
 function looksLikeSnippet(text) {
   try {
-    const parsed = yaml.load(text)
+    const parsed = loadYaml(text)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const keys = Object.keys(parsed)
       return keys.some((k) => MODULE_KEYS.has(k))

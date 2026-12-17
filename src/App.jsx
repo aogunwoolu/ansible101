@@ -2,7 +2,7 @@
 import React, {
   useState, useCallback, useEffect, useMemo, useRef, Suspense, lazy,
 } from 'react'
-import yaml from 'js-yaml'
+import { loadYaml } from './lib/yamlSchema'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
@@ -342,7 +342,7 @@ export default function App() {
     for (const f of debouncedExtraFiles) {
       if (!/\.ya?ml$/i.test(f.name)) continue
       try {
-        const parsed = yaml.load(f.content)
+        const parsed = loadYaml(f.content)
         if (parsed) registry[f.name] = Array.isArray(parsed) ? parsed : [parsed]
       } catch (e) {
         errors[f.id] = { message: e.reason || e.message, line: e.mark?.line ?? 0, column: e.mark?.column ?? 0 }
@@ -354,7 +354,7 @@ export default function App() {
   const parsed = useMemo(() => {
     if (mode !== 'playbook') return { plays: [], error: null }
     try {
-      const doc = yaml.load(debouncedPlaybook)
+      const doc = loadYaml(debouncedPlaybook)
       return { plays: doc ? (Array.isArray(doc) ? doc : [doc]) : [], error: null }
     } catch (e) {
       return { plays: [], error: { message: e.reason || e.message, line: e.mark?.line ?? 0, column: e.mark?.column ?? 0 } }
@@ -1524,7 +1524,7 @@ function ModeBand({ mode }) {
 function SnippetView({ text, facts, onExample }) {
   const task = useMemo(() => {
     try {
-      const doc = yaml.load(text)
+      const doc = loadYaml(text)
       const t = Array.isArray(doc) ? doc[0] : doc
       return t && typeof t === 'object' ? t : null
     } catch { return null }
