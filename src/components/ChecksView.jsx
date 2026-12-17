@@ -5,11 +5,11 @@
  * finding has its file and line, a fix, and a link to the task in Run order.
  */
 import React, { useState } from 'react'
-import { CircleCheck, CircleX, ListOrdered, MapPin, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleX, EyeOff, FileQuestion, ListOrdered, MapPin, TriangleAlert } from 'lucide-react'
 import { Pictogram } from './ui'
 import UpgradeSection, { upgradeSummary } from './UpgradeView'
 
-function Warning({ f, onJump, onSelect }) {
+function Warning({ f, onJump, onSelect, onMute }) {
   const error = f.severity === 'error'
   return (
     <li className="border-t border-line px-4 py-3 first:border-t-0">
@@ -45,26 +45,87 @@ function Warning({ f, onJump, onSelect }) {
           <p className="min-w-0 flex-1 rounded-sm border border-line bg-panel px-2.5 py-1.5 font-mono text-xs leading-relaxed text-ink">{f.fix}</p>
         </div>
       )}
+      {onMute && (
+        <button type="button" onClick={() => onMute(f.rule)} className="mt-2 inline-flex items-center gap-1 text-xs text-ink3 underline decoration-1 underline-offset-2 hover:text-ink">
+          <EyeOff size={11} /> Don&apos;t show this kind of warning
+        </button>
+      )}
     </li>
   )
 }
 
-export function warningSummary({ findings }) {
+const PAUSE_WHY = {
+  missing: 'some roles or files it uses aren’t loaded',
+  'no-inventory': 'there’s no inventory',
+  'no-vars': 'no group_vars, host_vars or role defaults are loaded',
+  dynamic: 'variables are loaded from a templated file name',
+}
+const ADD_WHAT = {
+  missing: 'the missing files',
+  'no-inventory': 'the inventory',
+  'no-vars': 'group_vars or role defaults',
+  dynamic: 'test values',
+}
+
+export function warningSummary({ findings, paused = [] }) {
   const errors = findings.filter((f) => f.severity === 'error').length
   const warnings = findings.length - errors
-  if (!findings.length) return 'Nothing here looks wrong'
+  if (!findings.length) return paused.length ? 'Nothing wrong in what’s loaded' : 'Nothing here looks wrong'
   return [errors && `${errors} will fail`, warnings && `${warnings} to check`].filter(Boolean).join(', ')
 }
 
+/** Which checks were skipped, grouped by why, as one or two plain sentences. */
+function PausedNote({ paused }) {
+  const byWhy = new Map()
+  for (const p of paused) byWhy.set(p.why, [...(byWhy.get(p.why) ?? []), p.title])
+  return (
+    <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
+      {[...byWhy].map(([why, titles]) => (
+        <p key={why} className="max-w-[46em]">
+          <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. Add {ADD_WHAT[why]} to run {titles.length === 1 ? 'it' : 'them'}.
+        </p>
+      ))}
+    </div>
+  )
+}
+
+/** Files the project uses but doesn't have: listed once, calmly, not underlined. */
+function MissingFiles({ missing, onJump, onSelect }) {
+  return (
+    <section aria-labelledby="missing-heading" className="border-t border-line px-4 py-3">
+      <h3 id="missing-heading" className="mb-1 flex items-center gap-1.5 text-sm font-bold">
+        <FileQuestion size={14} className="text-changed" /> {missing.length} file{missing.length === 1 ? '' : 's'} not loaded
+      </h3>
+      <p className="mb-2 max-w-[46em] text-xs text-ink2">Ansible stops where these are used if they don&apos;t exist when it runs. If you just didn&apos;t add them, that&apos;s fine: drop them in to check more, or ignore them in the file list.</p>
+      <ul className="space-y-1">
+        {missing.map((m) => (
+          <li key={m.path} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+            <code className="font-mono text-ink">{m.path}</code>
+            {m.file && (
+              <button type="button" onClick={() => (m.key && onSelect ? onSelect(m.key) : onJump?.(m.file, m.line))}
+                className="text-ink3 underline decoration-1 underline-offset-2 hover:text-ink">
+                used in {m.file}{m.line ? `:${m.line}` : ''}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /**
- * warnings: computeWarnings() result or null when turned off.
+ * warnings: computeWarnings() result (minus muted kinds) or null when turned off.
  * upgrade: checkUpgrade() result or null when turned off.
+ * muted: rule ids the person hid; onMute(rule) hides one, onUnmuteAll shows them again.
  */
-export default function ChecksView({ warnings, upgrade, onJump, onSelect }) {
+export default function ChecksView({ warnings, upgrade, muted = [], onMute, onUnmuteAll, onJump, onSelect }) {
   const [onlyErrors, setOnlyErrors] = useState(false)
   const findings = warnings?.findings ?? []
   const errors = findings.filter((f) => f.severity === 'error')
   const shown = onlyErrors ? errors : findings
+  const paused = warnings?.paused ?? []
+  const missing = warnings?.missing ?? []
   const anyBad = errors.length > 0 || (upgrade?.findings ?? []).some((f) => f.severity === 'breaks')
   const anything = findings.length > 0 || (upgrade?.findings.length ?? 0) > 0
 
@@ -77,8 +138,8 @@ export default function ChecksView({ warnings, upgrade, onJump, onSelect }) {
             {[warnings && warningSummary(warnings), upgrade && upgradeSummary(upgrade)].filter(Boolean).join('. ')}
           </h2>
           <p className="text-xs text-ink3">
-            {warnings
-              ? `Read without running it, for ${warnings.hostsChecked === warnings.hostsTotal ? `${warnings.hostsTotal} host${warnings.hostsTotal === 1 ? '' : 's'}` : `the first ${warnings.hostsChecked} of ${warnings.hostsTotal} hosts`} in the inventory. Turn checks on or off in the ⋯ menu.`
+            {warnings && warnings.hostsTotal > 0 && !paused.some((p) => p.why === 'no-inventory')
+              ? `Read without running it, for ${warnings.hostsChecked === warnings.hostsTotal ? `${warnings.hostsTotal} host${warnings.hostsTotal === 1 ? '' : 's'}` : `the first ${warnings.hostsChecked} of ${warnings.hostsTotal} hosts`}. Turn checks on or off in the ⋯ menu.`
               : 'Turn checks on or off in the ⋯ menu.'}
           </p>
         </div>
@@ -92,11 +153,19 @@ export default function ChecksView({ warnings, upgrade, onJump, onSelect }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {warnings && shown.length > 0 && (
-          <ul aria-label="Warnings">{shown.map((f, i) => <Warning key={`${f.rule}:${f.file}:${f.line}:${i}`} f={f} onJump={onJump} onSelect={onSelect} />)}</ul>
+          <ul aria-label="Warnings">{shown.map((f, i) => <Warning key={`${f.rule}:${f.file}:${f.line}:${i}`} f={f} onJump={onJump} onSelect={onSelect} onMute={onMute} />)}</ul>
+        )}
+        {warnings && missing.length > 0 && <MissingFiles missing={missing} onJump={onJump} onSelect={onSelect} />}
+        {warnings && paused.length > 0 && <PausedNote paused={paused} />}
+        {warnings && muted.length > 0 && (
+          <p className="border-t border-line px-4 py-3 text-xs text-ink2">
+            {muted.length} kind{muted.length === 1 ? '' : 's'} of warning hidden.{' '}
+            <button type="button" onClick={onUnmuteAll} className="text-signalink underline decoration-1 underline-offset-2 hover:decoration-2">Show {muted.length === 1 ? 'it' : 'them'} again</button>
+          </p>
         )}
         {warnings && (
           <p className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
-            <span className="max-w-[46em] inline-block">What will fail is checked against real runs of ansible-core 2.17 and 2.22. Values from -e, gathered facts and dynamic inventories aren&apos;t known here, so anything that depends on them is left alone; give them test values to include them.</span>
+            <span className="inline-block max-w-[46em]">What will fail is checked against real runs of ansible-core 2.17 and 2.22. Values from -e, gathered facts and dynamic inventories aren&apos;t known here, so anything that depends on them is left alone; give them test values to include them.</span>
           </p>
         )}
         {upgrade && <UpgradeSection result={upgrade} onJump={onJump} />}
@@ -104,3 +173,4 @@ export default function ChecksView({ warnings, upgrade, onJump, onSelect }) {
     </div>
   )
 }
+

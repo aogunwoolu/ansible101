@@ -22,7 +22,6 @@ export const WARNING_RULES = {
   'undefined-var': { severity: 'error', title: 'Variable isn’t set for every host' },
   'never-set': { severity: 'warning', title: 'Variable isn’t set anywhere in the project' },
   'register-order': { severity: 'error', title: 'Used before it’s registered' },
-  'missing-file': { severity: 'error', title: 'File not found' },
   'handler-unused': { severity: 'warning', title: 'Handler nothing notifies' },
   'never-wins': { severity: 'warning', title: 'Set here, but never used: something else always wins' },
   'unused-var': { severity: 'warning', title: 'Variable set but never used' },
@@ -92,11 +91,13 @@ const hasLoop = (task) => task && (task.loop !== undefined || Object.keys(task).
 
 /**
  * opts: { model, projectModel, activePlaybook, inventoryData, invPath, facts,
- * mocks, extraVarsLayers }. Returns { findings, hostsChecked, hostsTotal }.
+ * mocks, extraVarsLayers, ignoredMissing }. Returns { findings, missing, paused,
+ * hostsChecked, hostsTotal }: missing lists files the project uses but doesn't
+ * have (minus ignored ones), paused the checks skipped because of what's missing.
  */
 export function computeWarnings(opts) {
-  const { model, projectModel, activePlaybook, inventoryData, invPath, facts = {}, mocks = {}, extraVarsLayers = [] } = opts
-  if (!model) return { findings: [], hostsChecked: 0, hostsTotal: 0 }
+  const { model, projectModel, activePlaybook, inventoryData, invPath, facts = {}, mocks = {}, extraVarsLayers = [], ignoredMissing = [] } = opts
+  if (!model) return { findings: [], missing: [], paused: [], hostsChecked: 0, hostsTotal: 0 }
   const files = projectModel?.files ?? {}
   const findings = []
   const add = (rule, at, needle, message, fix, extra = {}) => {
@@ -124,6 +125,38 @@ export function computeWarnings(opts) {
   const definedAnywhere = (name) => [...res.values()].some((r) => r.vars[name]) || name in facts
   const dynamicIncludeVars = Object.values(files).some((t) => /include_vars\s*:[^\n]*\{\{/.test(t ?? ''))
 
+  // ── what can't be seen ──
+  // A pasted playbook often comes without its roles, included files,
+  // inventory or group_vars. Anything those could explain (a variable they
+  // set, a handler a role defines) isn't reported, and the result says which
+  // checks were paused and why, so quiet doesn't read as "all clear".
+  const paths = Object.keys(files)
+  const missing = []
+  const playOpaque = new Map()
+  let incomplete = false
+  for (const p of model.plays) {
+    if (p.kind === 'missing') { incomplete = true; continue }
+    let opaque = false
+    forEachTask(p.children ?? [], (it) => {
+      if (it.kind !== 'missing' && !it.dynamic) return
+      opaque = true
+      if (!it.dynamic && !it.cycle && !it.depthLimited && it.suggestedPath && !ignoredMissing.includes(it.suggestedPath) && !missing.some((m) => m.path === it.suggestedPath)) {
+        missing.push({ label: it.label, path: it.suggestedPath, kind: it.missingKind ?? null, key: it.key, file: it.sourceFile ?? null, line: it.line ?? null })
+      }
+    })
+    playOpaque.set(p.key, opaque)
+    if (opaque) incomplete = true
+  }
+  const hasInventory = Boolean(invPath && files[invPath])
+  const varsVisible = hasInventory && (paths.some((p) => /(^|\/)(group_vars|host_vars)\/|(^|\/)roles\/[^/]+\/(defaults|vars)\//.test(p)) || /^\s*[\w.-]+\s+\S*\w+=|^\s*vars\s*:|:vars\]/m.test(files[invPath] ?? ''))
+  const gates = {
+    'undefined-var': !hasInventory ? 'no-inventory' : incomplete ? 'missing' : null,
+    'never-set': !hasInventory ? 'no-inventory' : incomplete ? 'missing' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
+    'never-runs': incomplete ? 'missing' : null,
+    'notify-missing': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
+    'handler-unused': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
+  }
+
   // ── walk the run in order ──
   const registeredSoFar = new Set()
   const registeredLater = new Map()
@@ -140,17 +173,15 @@ export function computeWarnings(opts) {
       const entry = model.index.get(it.key)
       const chain = [...(entry?.parents ?? []), it]
 
-      // Missing files
-      if (it.kind === 'missing' && !it.dynamic) {
-        add('missing-file', it, String(it.label).split('/').pop(), `${it.missingKind === 'role' ? 'The role' : 'The file'} ${it.label} isn’t in the project, so Ansible stops when it gets here.`, it.suggestedPath ? `Add ${it.suggestedPath}, or fix the path.` : 'Fix the name or path.')
-        return
-      }
+      // Missing files are listed (see `missing`), not underlined: the file list
+      // already marks them, and most of the time they just weren't added.
+      if (it.kind === 'missing') return
       const task = it.task
       if (!task || typeof task !== 'object' || it.kind === 'play') return
 
-      // notify → no handler
+      // notify → no handler (unless a role or file it could come from is missing)
       for (const n of it.notifyMissing ?? []) {
-        if (/\{\{/.test(n)) continue
+        if (/\{\{/.test(n) || playOpaque.get(play.key)) continue
         const near = handlerNames(play).find((h) => h.toLowerCase() === n.toLowerCase())
         add('notify-missing', it, n, `No handler is called or listens for "${n}" in this play${near ? ` (there’s one called "${near}": names are case-sensitive)` : ''}. Ansible stops with "The requested handler '${n}' was not found".`, near ? `Write notify: ${near}` : 'Match the handler’s name exactly, including case, or add listen: to the handler.')
       }
@@ -182,10 +213,11 @@ export function computeWarnings(opts) {
             if (!missingOn.length) continue
             reported.add(name)
             if (missingOn.length < hosts.length) {
+              if (gates['undefined-var']) continue
               const setFor = hosts.find((h) => definedOn(name, h))
               const src = res.get(setFor)?.vars[name]?.winner?.source
               add('undefined-var', it, name, `${name} isn’t set for ${list(missingOn)}${src?.path ? `; it comes from ${src.path} for ${setFor}` : ''}. Ansible stops with "'${name}' is undefined" on ${missingOn.length === 1 ? 'that host' : 'those hosts'}.`, `Set it for every host this play runs on (group_vars/all.yml, or role defaults), or use ${name} | default(...)`, { hosts: missingOn })
-            } else if (!definedAnywhere(name) && !dynamicIncludeVars) {
+            } else if (!gates['never-set'] && !definedAnywhere(name)) {
               add('never-set', it, name, `${name} isn’t set anywhere in the project, so this only works if it’s passed with -e or comes from a dynamic inventory.`, `Give it a default in the role or group_vars/all.yml, or use ${name} | default(...)`)
             }
           }
@@ -211,7 +243,7 @@ export function computeWarnings(opts) {
       }
 
       // Never runs with these values
-      if (it.kind === 'task' && task.when !== undefined && hosts.length) {
+      if (it.kind === 'task' && task.when !== undefined && hosts.length && !gates['never-runs']) {
         const conds = (Array.isArray(task.when) ? task.when : [task.when]).map(String)
         const names = new Set(conds.flatMap((c) => [...rootNames(c)]))
         const pure = names.size > 0 && [...names].every((n) => !local.has(n) && hosts.every((h) => {
@@ -232,7 +264,7 @@ export function computeWarnings(opts) {
     forEachTask(play.children ?? [], (it) => { for (const n of it.notify ?? []) if (/\{\{/.test(n)) dynamicNotify.push(n) })
     const misspelt = new Set()
     forEachTask(play.children ?? [], (it) => { for (const n of it.notifyMissing ?? []) misspelt.add(String(n).toLowerCase()) })
-    if (!dynamicNotify.length) {
+    if (!dynamicNotify.length && !playOpaque.get(play.key)) {
       forEachTask(play.children ?? [], (it) => {
         const names = [it.task?.name, it.label, ...(it.listen ?? [])].filter(Boolean).map((s) => String(s).toLowerCase())
         if (it.kind === 'handler' && !(it.notifiedBy?.length) && !names.some((s) => misspelt.has(s))) {
@@ -262,8 +294,7 @@ export function computeWarnings(opts) {
   // "Never used" is only safe to say when every place a variable could be read
   // is in the project: no missing or dynamic includes, no role without its
   // tasks, and every template or copied file present.
-  const paths = Object.keys(files)
-  let opaque = dynamicIncludeVars
+  let opaque = dynamicIncludeVars || incomplete
   forEachTask(model.plays.flatMap((p) => p.children ?? []), (it) => {
     if (it.kind === 'missing' || it.dynamic) opaque = true
     const t = it.task
@@ -294,7 +325,9 @@ export function computeWarnings(opts) {
 
   const order = { error: 0, warning: 1 }
   findings.sort((a, b) => order[a.severity] - order[b.severity] || String(a.file).localeCompare(String(b.file)) || (a.line ?? 0) - (b.line ?? 0))
-  return { findings, hostsChecked: checkedHosts.length, hostsTotal: targeted.length }
+  const paused = Object.entries(gates).filter(([, why]) => why).map(([rule, why]) => ({ rule, title: WARNING_RULES[rule].title, why }))
+  if (opaque) paused.push({ rule: 'unused-var', title: WARNING_RULES['unused-var'].title, why: incomplete ? 'missing' : 'dynamic' })
+  return { findings, missing, paused, hostsChecked: checkedHosts.length, hostsTotal: targeted.length }
 }
 
 function handlerNames(play) {

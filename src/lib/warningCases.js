@@ -5,6 +5,7 @@
  *   fails    Ansible must stop with an error (true) or must not (false)
  *   warns    text Ansible itself must print as a warning
  *   prints   text that must appear in Ansible's output (to confirm a value)
+ *   missing  files the check must list as missing (they're listed, not underlined)
  */
 const INV = '[web]\nweb01 ansible_connection=local\n[db]\ndb01 ansible_connection=local\n'
 const dbg = (msg, extra = '') => `    - name: Show
@@ -36,10 +37,10 @@ ${dbg('port {{ app_port }}')}` },
   },
   {
     id: 'set-nowhere', rule: 'never-set', fails: true,
-    files: { 'inventory.ini': INV, 'site.yml': `- hosts: web
+    files: { 'inventory.ini': INV, 'group_vars/all.yml': 'region: eu\n', 'site.yml': `- hosts: web
   gather_facts: false
   tasks:
-${dbg('token {{ api_token }}')}` },
+${dbg('token {{ api_token }} in {{ region }}')}` },
   },
   {
     id: 'register-order', rule: 'register-order', fails: true,
@@ -53,7 +54,7 @@ ${dbg('{{ out.stdout }}')}    - name: Run it
 ` },
   },
   {
-    id: 'missing-file', rule: 'missing-file', fails: true,
+    id: 'missing-file', rule: null, missing: ['tasks/setup.yml'], fails: true,
     files: { 'inventory.ini': INV, 'site.yml': `- hosts: web
   gather_facts: false
   tasks:
@@ -116,6 +117,32 @@ ${dbg('one')}${dbg('two')}` },
   gather_facts: false
   tasks:
 ${dbg('migrating', '      when: migrate\n')}` },
+  },
+  {
+    // A playbook pasted on its own: its roles, included file, inventory and
+    // group_vars aren't there. Ansible can't run it, but nothing the check
+    // can't see is its fault: no warnings, just the missing files listed.
+    id: 'pasted-playbook', rule: null, fails: true,
+    missing: ['roles/common/tasks/main.yml', 'roles/nginx/tasks/main.yml', 'tasks/db.yml'],
+    files: { 'inventory.ini': INV, 'site.yml': `- hosts: web
+  become: false
+  gather_facts: false
+  roles:
+    - common
+    - nginx
+  tasks:
+    - name: Deploy the app
+      ansible.builtin.debug:
+        msg: "/etc/{{ app_name }}/app.conf owned by {{ app_user }}"
+      notify: Restart app
+    - ansible.builtin.import_tasks: tasks/db.yml
+    - name: Open the port
+      ansible.builtin.debug:
+        msg: "{{ app_port }}/tcp"
+      when: enable_firewall
+` },
+    // The app reads it without the inventory too (only site.yml pasted).
+    alone: true,
   },
   {
     // A tidy project: everything set, guarded, notified and named. Ansible runs it

@@ -15,7 +15,7 @@ import { WARNING_CASES } from '../src/lib/warningCases.js'
 import { computeWarnings } from '../src/lib/warnings.js'
 import { buildProjectModel } from '../src/lib/projectModel.js'
 import { buildRunModel } from '../src/lib/runModel.js'
-import { parseInventoryText } from '../src/lib/parseInventory.js'
+import { parseInventoryText, syntheticInventory } from '../src/lib/parseInventory.js'
 import { DEFAULT_FACTS } from '../src/lib/defaultFacts.js'
 import { SAMPLE_PROJECT } from '../src/lib/sampleProject.js'
 import { CORE_VERSIONS } from '../seo/versions.js'
@@ -38,8 +38,9 @@ export function warningsFor(files, mainPath = 'site.yml') {
   const plays = Array.isArray(doc) ? doc : [doc]
   const model = buildRunModel(plays, { facts: DEFAULT_FACTS, registry, sources: projectModel.files, mainPath })
   const invPath = projectModel.inventoryCandidates[0]?.path ?? ''
-  const inventoryData = invPath ? parseInventoryText(projectModel.files[invPath]) : { groups: {} }
   const activePlaybook = projectModel.playbookCandidates.find((p) => p.path === mainPath) ?? null
+  const parsed = invPath ? parseInventoryText(projectModel.files[invPath]) : null
+  const inventoryData = parsed?.groups ? parsed : syntheticInventory(activePlaybook?.plays)
   return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: DEFAULT_FACTS })
 }
 
@@ -57,8 +58,14 @@ for (const c of WARNING_CASES) {
     if (c.warns && !out.includes(c.warns)) say(`expected the warning "${c.warns}"`)
     if (c.prints && !out.includes(c.prints)) say(`expected the output to include "${c.prints}"`)
   }
-  const { findings } = warningsFor(c.files)
+  const { findings, missing } = warningsFor(c.files)
   const rules = findings.map((f) => f.rule)
+  const gotMissing = missing.map((m) => m.path).sort()
+  if (JSON.stringify(gotMissing) !== JSON.stringify((c.missing ?? []).slice().sort())) { problems += 1; console.log(`[${c.id}] missing files listed: ${JSON.stringify(gotMissing)}, expected ${JSON.stringify(c.missing ?? [])}`) }
+  if (c.alone) {
+    const lone = warningsFor({ 'site.yml': c.files['site.yml'] }).findings
+    if (lone.length) { problems += 1; console.log(`[${c.id}] with only site.yml the check reported ${JSON.stringify(lone.map((f) => f.rule))}, expected nothing`) }
+  }
   const ok = c.rule ? rules.includes(c.rule) && rules.every((r) => r === c.rule) : rules.length === 0
   if (!ok) { problems += 1; console.log(`[${c.id}] the check reported ${JSON.stringify(findings.map((f) => `${f.rule} ${f.file}:${f.line}`))}, expected ${c.rule ?? 'nothing'}`) }
 }

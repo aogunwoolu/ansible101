@@ -755,15 +755,20 @@ export default function App() {
     return syntheticInventory(activePlaybook?.plays)
   }, [invPath, projectModel, activePlaybook])
   // ── checks: warnings and the 2.19 upgrade check, each only when turned on ──
-  const warnings = useMemo(() => {
+  const allWarnings = useMemo(() => {
     if (!checks.warnings || mode !== 'playbook' || !model) return null
     try {
-      return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: { ...facts, ...userVars }, mocks, extraVarsLayers })
+      return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: { ...facts, ...userVars }, mocks, extraVarsLayers, ignoredMissing: ignoredMissingRefs })
     } catch (e) {
       console.warn('[ansible101] warnings failed', e)
       return null
     }
-  }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers])
+  }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers, ignoredMissingRefs])
+  // Kinds of warning the person chose not to see.
+  const muted = useMemo(() => checks.muted ?? [], [checks.muted])
+  const warnings = useMemo(() => (allWarnings ? { ...allWarnings, findings: allWarnings.findings.filter((f) => !muted.includes(f.rule)) } : null), [allWarnings, muted])
+  const muteRule = useCallback((rule) => setChecks((c) => ({ ...c, muted: [...new Set([...(c.muted ?? []), rule])] })), [])
+  const unmuteAll = useCallback(() => setChecks((c) => ({ ...c, muted: [] })), [])
   const upgrade = useMemo(() => (checks.upgrade && mode === 'playbook' ? checkUpgrade(projectModel.files) : null), [checks.upgrade, mode, projectModel])
   const checksCount = (warnings?.findings.length ?? 0) + (upgrade?.findings.length ?? 0)
   // Run order marks: the worst finding per task.
@@ -1244,7 +1249,7 @@ export default function App() {
 
             {activeView === 'checks' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
-                <ChecksView warnings={warnings} upgrade={upgrade} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
+                <ChecksView warnings={warnings} upgrade={upgrade} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
               </div>
             ) : activeView === 'resolve' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
