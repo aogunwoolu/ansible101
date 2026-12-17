@@ -38,7 +38,7 @@ function Step({ step, last }) {
               href={refUrl}
               target="_blank"
               rel="noreferrer"
-              className="ml-auto shrink-0 text-xs text-signalink underline underline-offset-2 hover:decoration-2"
+              className="-my-1 ml-auto shrink-0 py-1 text-xs text-signalink underline underline-offset-2 hover:decoration-2"
               title={`Examples of ${step.name}, run in real Ansible`}
             >
               Examples

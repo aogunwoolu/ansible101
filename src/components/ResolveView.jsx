@@ -373,7 +373,7 @@ export default function ResolveView({
                 : <>Nothing matches. {referencedOnly && 'Try unticking "Used by the playbook".'}</>}
             </div>
           ) : resolution2 ? (
-            <table className="w-full table-fixed border-collapse">
+            <table className="w-full min-w-[620px] table-fixed border-collapse">
               <colgroup><col className="w-[30%]" /><col className="w-[35%]" /><col className="w-[35%]" /></colgroup>
               <thead className="sticky top-0 bg-panel z-10">
                 <tr className="text-xs text-ink3 text-left">
@@ -422,7 +422,7 @@ export default function ResolveView({
               </tbody>
             </table>
           ) : (
-            <table className="w-full border-collapse">
+            <table className="w-full min-w-[560px] border-collapse">
               <thead className="sticky top-0 bg-panel z-10">
                 <tr className="text-xs text-ink3 text-left">
                   <th className="px-3 py-2 font-medium">Variable</th>

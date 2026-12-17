@@ -66,9 +66,16 @@ function Extra({ id, checked, onChange, title, note, preview, warn, disabled }) 
  * view are sent. Files, device info, console messages and the open work are
  * each added only if the person chooses them, and each can be previewed.
  */
+// What's been typed survives closing and reopening the dialog (in this
+// browser tab only) until it's sent.
+const DRAFT_KEY = 'ansible101:feedbackDraft'
+function readDraft() {
+  try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY)) ?? {} } catch { return {} }
+}
+
 export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
-  const [message, setMessage] = useState('')
-  const [contact, setContact] = useState('')
+  const [message, setMessage] = useState(() => readDraft().message ?? '')
+  const [contact, setContact] = useState(() => readDraft().contact ?? '')
   const [website, setWebsite] = useState('') // honeypot: people never see or fill it
   const [files, setFiles] = useState([])
   const [fileNote, setFileNote] = useState('')
@@ -95,6 +102,13 @@ export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  useEffect(() => {
+    try {
+      if (status === 'sent' || (!message && !contact)) sessionStorage.removeItem(DRAFT_KEY)
+      else sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ message, contact }))
+    } catch { /* storage blocked */ }
+  }, [message, contact, status])
 
   const addFiles = (list) => {
     const incoming = [...list]
@@ -150,7 +164,7 @@ export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && (!message.trim() || status === 'sent')) onClose() }}>
       <div
         role="dialog"
         aria-modal="true"

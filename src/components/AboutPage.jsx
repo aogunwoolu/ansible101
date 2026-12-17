@@ -6,7 +6,7 @@ export default function AboutPage({ onNavigateHome, onFeedback }) {
   return (
     <div className="min-h-screen md:h-[100dvh] overflow-y-auto bg-ground text-ink">
       <div className="mx-auto max-w-[34rem] px-4 py-8 sm:px-6 sm:py-12">
-        <button onClick={onNavigateHome} className="inline-flex items-center gap-1.5 text-sm text-ink2 hover:text-ink">
+        <button onClick={onNavigateHome} className="-ml-2 inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
           <ArrowLeft size={14} /> Back
         </button>
 

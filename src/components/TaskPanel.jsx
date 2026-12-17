@@ -89,7 +89,7 @@ const where = (file, line) => (file ? `${file}${line ? `:${line}` : ''}` : '')
 function JumpLink({ file, line, onJump, className = '' }) {
   if (!file) return null
   return (
-    <button onClick={() => onJump?.(file, line)} className={`inline-flex min-w-0 max-w-full items-center gap-1 text-left font-mono text-xs text-signalink underline decoration-1 underline-offset-2 hover:decoration-2 ${className}`} title="Show in the editor">
+    <button onClick={() => onJump?.(file, line)} className={`-my-1 inline-flex min-w-0 max-w-full items-center gap-1 py-1 text-left font-mono text-xs text-signalink underline decoration-1 underline-offset-2 hover:decoration-2 ${className}`} title="Show in the editor">
       <MapPin size={12} className="shrink-0" />
       <span className="min-w-0 break-all">{where(file, line)}</span>
     </button>

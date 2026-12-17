@@ -239,8 +239,9 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
         {isGroup ? (
           <button
             onClick={(e) => { e.stopPropagation(); onToggle(item.key) }}
-            aria-label={collapsed ? 'Expand' : 'Collapse'}
-            className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm ${selected ? 'hover:bg-white/20' : 'hover:bg-line'}`}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${item.label ?? ''}`.trim()}
+            aria-expanded={!collapsed}
+            className={`grid h-6 w-6 shrink-0 place-items-center rounded-sm ${selected ? 'hover:bg-white/20' : 'hover:bg-line'}`}
           >
             {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>

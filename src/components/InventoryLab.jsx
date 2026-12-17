@@ -26,9 +26,20 @@ const DEFAULT_INVENTORY = {
 function ImportModal({ parsed, format, onConfirm, onCancel }) {
   const groupCount = Object.keys(parsed).length
   const hostCount  = new Set(Object.values(parsed).flat()).size
+  const boxRef = useRef(null)
+  useEffect(() => {
+    boxRef.current?.querySelector('button')?.focus()
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [onCancel])
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 ">
       <div
+        ref={boxRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Import inventory"
         className="rounded-sm border border-line bg-panel2 shadow-lg p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <FileInput size={16} className="text-ink2" />
@@ -72,13 +83,16 @@ function ImportModal({ parsed, format, onConfirm, onCancel }) {
 
 function HostPill({ name, onRemove }) {
   return (
-    <span className="inline-flex items-center gap-1 pl-2 pr-1 py-1 sm:py-0.5 rounded-sm bg-panel2 border border-line text-xs text-ink2">
+    <span className="inline-flex items-center gap-0.5 pl-2 rounded-sm bg-panel2 border border-line text-xs text-ink2">
       {name}
       <button
+        type="button"
         onClick={onRemove}
-        className="text-ink3 hover:text-failed transition-colors ml-0.5 p-1"
+        aria-label={`Remove ${name}`}
+        title={`Remove ${name}`}
+        className="grid h-6 w-6 place-items-center rounded-sm text-ink3 hover:bg-panel hover:text-failed transition-colors"
       >
-        <XCircle size={11} />
+        <XCircle size={12} />
       </button>
     </span>
   )
@@ -87,6 +101,12 @@ function HostPill({ name, onRemove }) {
 function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemoveGroup, isAll }) {
   const [input, setInput] = useState('')
   const [open, setOpen] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  useEffect(() => {
+    if (!confirmRemove) return undefined
+    const t = setTimeout(() => setConfirmRemove(false), 4000)
+    return () => clearTimeout(t)
+  }, [confirmRemove])
 
   const handleAdd = () => {
     const trimmed = input.trim()
@@ -98,20 +118,30 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
   return (
     <div className="rounded border border-line bg-panel2 mb-2 overflow-hidden">
       {/* Group header */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-panel2 border-b border-line">
-        <button onClick={() => setOpen(v => !v)} className="text-ink3 hover:text-ink2 transition-colors p-1">
-          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+      <div className="flex items-center gap-2 px-2 py-1 bg-panel2 border-b border-line">
+        {/* The whole label opens and closes the group. */}
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          aria-expanded={open}
+          className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-left hover:bg-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal"
+        >
+          {open ? <ChevronDown size={12} className="shrink-0 text-ink3" /> : <ChevronRight size={12} className="shrink-0 text-ink3" />}
+          <Users size={12} className="text-ink2 shrink-0" />
+          <span className="text-ink font-mono text-sm font-bold flex-1 truncate">{groupName}</span>
+          <span className="text-ink3 text-xs shrink-0">{hosts.length} host{hosts.length !== 1 ? 's' : ''}</span>
         </button>
-        <Users size={12} className="text-ink2 shrink-0" />
-        <span className="text-ink font-mono text-sm font-bold flex-1">{groupName}</span>
-        <span className="text-ink3 text-xs">{hosts.length} host{hosts.length !== 1 ? 's' : ''}</span>
         {!isAll && (
+          // First click asks, second click within 4 seconds removes.
           <button
-            onClick={() => onRemoveGroup(groupName)}
-            className="text-ink3 hover:text-failed transition-colors ml-1 p-1"
-            title="Remove group"
+            type="button"
+            onClick={() => { if (confirmRemove) onRemoveGroup(groupName); else setConfirmRemove(true) }}
+            onBlur={() => setConfirmRemove(false)}
+            className={`grid h-7 shrink-0 place-items-center rounded-sm transition-colors ${confirmRemove ? 'border-2 border-failed px-2 text-xs font-bold text-failed' : 'w-7 text-ink3 hover:bg-panel hover:text-failed'}`}
+            title={confirmRemove ? `Click again to remove ${groupName}` : 'Remove group'}
+            aria-label={confirmRemove ? `Confirm removing group ${groupName}` : `Remove group ${groupName}`}
           >
-            <Trash2 size={11} />
+            {confirmRemove ? 'Remove?' : <Trash2 size={12} />}
           </button>
         )}
       </div>
@@ -154,7 +184,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
               onClick={handleAdd}
               disabled={!input.trim()}
               className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-                text-xs text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-0
+                text-xs text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-7
                 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
               <Plus size={10} />
@@ -319,7 +349,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               onClick={() => onSyncToPlaybook?.({ inventory, hostvars })}
               title="Add this inventory to the Playbook project so it resolves real group_vars/host_vars"
               className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-                text-xs text-ink3 hover:text-signalink hover:border-signal transition-all min-h-[36px] sm:min-h-0"
+                text-xs text-ink3 hover:text-signalink hover:border-signal transition-all min-h-[36px] sm:min-h-7"
             >
               <ArrowRightLeft size={10} />
               Use in Playbook
@@ -330,7 +360,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
             onClick={() => fileInputRef.current?.click()}
             title="Upload inventory file"
             className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-              text-xs text-ink3 hover:text-ink hover:border-ink transition-all min-h-[36px] sm:min-h-0"
+              text-xs text-ink3 hover:text-ink hover:border-ink transition-all min-h-[36px] sm:min-h-7"
           >
             <Upload size={10} />
             Import
@@ -339,7 +369,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
           <button
             onClick={handleReset}
             className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-              text-xs text-ink3 hover:text-ink2 hover:border-line2 transition-all min-h-[36px] sm:min-h-0"
+              text-xs text-ink3 hover:text-ink2 hover:border-line2 transition-all min-h-[36px] sm:min-h-7"
           >
             <RefreshCw size={10} />
             Reset
@@ -361,7 +391,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               }}
               title="Copy command"
               className={`flex items-center gap-1 px-2 py-0.5 rounded border text-xs transition-all
-                min-h-[36px] sm:min-h-0
+                min-h-[36px] sm:min-h-7
                 ${cmdCopied
                   ? 'border-ok text-white bg-ok'
                   : 'border-line text-ink3 hover:text-ink hover:border-ink'}`}
@@ -414,7 +444,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               onClick={handleAddGroup}
               disabled={!newGroup.trim() || !!inventory[newGroup.trim()]}
               className="flex items-center gap-1 px-3 py-1 rounded border border-line
-                text-xs text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-0
+                text-xs text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-7
                 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
               <Plus size={10} />
@@ -488,7 +518,7 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
                   title={`Add "${g}" to limit filter`}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-xs
                     bg-panel2 border border-line text-ink2
-                    hover:border-signal hover:text-signalink hover:bg-signalsoft min-h-[32px] sm:min-h-0
+                    hover:border-signal hover:text-signalink hover:bg-signalsoft min-h-[32px] sm:min-h-7
                     transition-all cursor-pointer"
                 >
                   <Users size={8} className="text-ink2 shrink-0" />
@@ -616,13 +646,16 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
           outline-none transition-colors placeholder:text-ink3"
       />
       {showSugg && suggestions.length > 0 && (
-        <div className="absolute top-full left-0 right-0 z-30 mt-1 rounded border border-line bg-panel2 shadow-lg overflow-hidden">
+        <div className="absolute top-full left-0 right-0 z-30 mt-1 rounded border border-line bg-panel shadow-lg overflow-hidden">
           {suggestions.map((s, i) => (
             <button
               key={s.name}
+              type="button"
+              tabIndex={-1}
               onMouseDown={(e) => { e.preventDefault(); apply(s.name) }}
-              className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors
-                ${i === activeIdx ? 'bg-signal text-onsignal' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}
+              onMouseMove={() => { if (i !== activeIdx) setActiveIdx(i) }}
+              className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left
+                ${i === activeIdx ? 'bg-signal text-onsignal' : 'text-ink2'}`}
             >
               <span className={`text-xs px-1.5 py-px rounded font-bold
                 ${s.kind === 'group' ? 'bg-sign text-signink' : 'bg-panel2 text-ink3'}`}>
@@ -647,7 +680,7 @@ function MatchedHostBadge({ name, matched, hasHostvars, onClick, style }) {
       style={style}
       title={hasHostvars ? 'Click to view host attributes' : name}
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-xs border transition-colors
-        min-h-[34px] sm:min-h-0
+        min-h-[34px] sm:min-h-7
         ${matched
           ? 'bg-signalsoft border-signal text-signalink hover:bg-signal hover:text-onsignal'
           : 'bg-panel2 border-line text-ink3 line-through hover:border-line2'

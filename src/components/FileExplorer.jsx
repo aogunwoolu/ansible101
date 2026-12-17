@@ -123,6 +123,10 @@ function countFiles(node) {
 const padFor = (depth) => ({ paddingLeft: depth * 12 + 8 })
 
 const LS_OPEN_DIRS = 'ansible101:fileTreeOpenDirs'
+const LS_TREE_WIDTH = 'ansible101:fileTreeWidth'
+const TREE_MIN = 120
+const TREE_MAX = 420
+const clampTreeWidth = (w) => Math.max(TREE_MIN, Math.min(TREE_MAX, Math.round(w)))
 
 /* ─── context menu ───────────────────────────────────────── */
 
@@ -135,15 +139,31 @@ function ContextMenu({ x, y, items, onClose }) {
   const ref = useRef(null)
 
   useEffect(() => {
+    // Whatever had focus (a file row, when opened by keyboard) gets it back.
+    const opener = document.activeElement
+    const items = () => [...(ref.current?.querySelectorAll('button:not(:disabled)') ?? [])]
+    items()[0]?.focus()
+    const done = () => { onClose(); if (opener?.isConnected) opener.focus?.() }
     const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) onClose() }
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); done(); return }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const list = items()
+        const i = list.indexOf(document.activeElement)
+        list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus()
+      }
+      if (e.key === 'Tab') onClose()
+    }
+    // Scrolling the page closes the menu; scrolling inside it doesn't.
+    const onScroll = (e) => { if (!ref.current?.contains(e.target)) onClose() }
     document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('scroll', onClose, true)
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('scroll', onClose, true)
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('scroll', onScroll, true)
     }
   }, [onClose])
 
@@ -155,11 +175,12 @@ function ContextMenu({ x, y, items, onClose }) {
     <div
       ref={ref}
       style={{ position: 'fixed', left: Math.max(4, left), top: Math.max(4, top), zIndex: 100 }}
-      className="min-w-[180px] max-w-[260px] rounded border border-line bg-panel2 py-1 shadow-lg"
+      role="menu"
+      className="min-w-[180px] max-w-[260px] rounded border border-line bg-panel py-1 shadow-lg"
     >
       {items.map((item, i) => (
         item.divider ? (
-          <div key={`d${i}`} className="my-1 h-px bg-panel2" />
+          <div key={`d${i}`} role="separator" className="my-1 h-px bg-line" />
         ) : item.header ? (
           <div key={`h${i}`} className="px-3 py-1.5 text-xs font-mono text-ink3 whitespace-normal leading-snug">
             {item.text}
@@ -167,10 +188,11 @@ function ContextMenu({ x, y, items, onClose }) {
         ) : (
           <button
             key={item.label}
+            role="menuitem"
             disabled={item.disabled}
             onClick={() => { item.onSelect(); onClose() }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs font-mono transition-colors
-              ${item.disabled ? 'opacity-40 cursor-not-allowed' : item.danger ? 'text-failed hover:bg-failed/10' : 'text-ink2 hover:bg-panel2'}`}
+            className={`w-full flex items-center gap-2 px-3 py-1.5 text-left text-[13px] outline-none transition-colors
+              ${item.disabled ? 'opacity-40 cursor-not-allowed' : item.danger ? 'text-failed hover:bg-failed/10 focus-visible:bg-failed/10' : 'text-ink2 hover:bg-panel2 hover:text-ink focus-visible:bg-signalsoft focus-visible:text-ink'}`}
           >
             {item.Icon && <item.Icon size={11} className="shrink-0" />}
             {item.label}
@@ -207,7 +229,9 @@ function MainRow({ name, active, onSwitch, onContextMenu, renaming, onRename, on
     <div
       onClick={renaming ? undefined : onSwitch}
       onContextMenu={onContextMenu}
-      className={`w-full flex items-center gap-2 pl-2 pr-2 h-[26px] text-left transition-colors border-l-[2px] cursor-pointer
+      {...(renaming ? {} : rowKeys({ onActivate: onSwitch, onMenu: onContextMenu, label: `${name}, the main playbook${active ? ', open in the editor' : ''}` }))}
+      aria-current={active ? 'true' : undefined}
+      className={`w-full flex items-center gap-2 pl-2 pr-2 h-[26px] text-left transition-colors border-l-[2px] cursor-pointer ${ROW_FOCUS}
         ${active
           ? 'border-l-signal bg-panel2'
           : 'border-l-transparent hover:bg-panel2'
@@ -239,6 +263,32 @@ function MainRow({ name, active, onSwitch, onContextMenu, renaming, onRename, on
     </div>
   )
 }
+
+/**
+ * Makes a tree row reachable by keyboard: Tab to it, Enter or Space to open,
+ * F2 to rename, Delete to remove, and the Menu key or Shift+F10 for the same
+ * menu a right-click opens (placed under the row).
+ */
+function rowKeys({ onActivate, onMenu, onRename, onRemove, label }) {
+  return {
+    tabIndex: 0,
+    role: 'button',
+    'aria-label': label,
+    onKeyDown: (e) => {
+      if (e.target !== e.currentTarget) return
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onActivate?.(e) }
+      else if (e.key === 'F2' && onRename) { e.preventDefault(); onRename() }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && onRemove) { e.preventDefault(); onRemove() }
+      else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && onMenu) {
+        e.preventDefault()
+        const r = e.currentTarget.getBoundingClientRect()
+        onMenu({ preventDefault() {}, stopPropagation() {}, currentTarget: e.currentTarget, target: e.currentTarget, clientX: r.left + 24, clientY: r.bottom })
+      }
+    },
+  }
+}
+
+const ROW_FOCUS = 'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal'
 
 function FileRow({
   file, status, rel, depth = 0, active, renaming, onSwitch, onRemove, onRename, onStartRename, onCancelRename,
@@ -281,7 +331,9 @@ function FileRow({
       onContextMenu={onContextMenu}
       data-file-id={file.id}
       style={padFor(depth)}
-      className={`group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] cursor-pointer transition-colors
+      {...(renaming ? {} : rowKeys({ onActivate: onSwitch, onMenu: onContextMenu, onRename: onStartRename, onRemove, label: `${rel}${active ? ', open in the editor' : ''}` }))}
+      aria-current={active ? 'true' : undefined}
+      className={`group flex items-center gap-1 pr-1 h-[26px] border-l-[2px] cursor-pointer transition-colors ${ROW_FOCUS}
         ${isDragOver ? 'border-l-signal bg-signalsoft' : borderColor}
         ${active && !isDragOver ? 'bg-panel2' : !isDragOver ? 'hover:bg-panel2' : ''}`}
       onClick={renaming ? undefined : onSwitch}
@@ -311,12 +363,14 @@ function FileRow({
         <span className="w-1 h-1 rounded-full bg-failed shrink-0 mr-px" title="YAML error" />
       )}
       {!renaming && (
-        <span className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-          <button onClick={(e) => { e.stopPropagation(); onStartRename() }} className="p-px text-ink3 hover:text-ink2" title="Rename">
-            <Pencil size={11} />
+        // Shown on hover, when the row has keyboard focus, and always on touch
+        // screens, which have no hover.
+        <span className="flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shrink-0">
+          <button tabIndex={-1} onClick={(e) => { e.stopPropagation(); onStartRename() }} className="grid h-6 w-6 place-items-center rounded-sm text-ink3 hover:bg-line hover:text-ink" title="Rename (F2)" aria-label={`Rename ${rel}`}>
+            <Pencil size={12} />
           </button>
-          <button onClick={(e) => { e.stopPropagation(); onRemove() }} className="p-px text-ink3 hover:text-failed" title="Remove">
-            <X size={11} />
+          <button tabIndex={-1} onClick={(e) => { e.stopPropagation(); onRemove() }} className="grid h-6 w-6 place-items-center rounded-sm text-ink3 hover:bg-line hover:text-failed" title="Remove (Delete)" aria-label={`Remove ${rel}`}>
+            <X size={12} />
           </button>
         </span>
       )}
@@ -330,7 +384,8 @@ function MissingRow({ item, rel, depth = 0, onOpenMenu }) {
       onClick={onOpenMenu}
       onContextMenu={(e) => { e.preventDefault(); onOpenMenu(e) }}
       style={padFor(depth)}
-      className="group flex items-center gap-1 pr-1 h-[26px] hover:bg-changed/10 transition-colors cursor-pointer"
+      {...rowKeys({ onActivate: (e) => { const r = e.currentTarget.getBoundingClientRect(); onOpenMenu({ preventDefault() {}, stopPropagation() {}, currentTarget: e.currentTarget, clientX: r.left + 24, clientY: r.bottom }) }, onMenu: onOpenMenu, label: `${rel}, missing. Press Enter for options` })}
+      className={`group flex items-center gap-1 pr-1 h-[26px] hover:bg-changed/10 transition-colors cursor-pointer ${ROW_FOCUS}`}
       title="Click for details and options"
     >
       <AlertTriangle size={11} className="text-changed shrink-0" />
@@ -365,7 +420,8 @@ function FolderRow({ path, name, open, onToggle, hasMissing, count = 0, lowValue
       onClick={renaming ? undefined : onToggle}
       onContextMenu={onContextMenu}
       style={padFor(depth)}
-      className="w-full flex items-center gap-1 pr-1 h-[26px] group hover:bg-panel2 transition-colors cursor-pointer"
+      {...(renaming ? {} : { ...rowKeys({ onActivate: onToggle, onMenu: onContextMenu, label: `${name} folder` }), 'aria-expanded': open })}
+      className={`w-full flex items-center gap-1 pr-1 h-[26px] group hover:bg-panel2 transition-colors cursor-pointer ${ROW_FOCUS}`}
     >
       <ChevronRight size={12} className={`shrink-0 text-ink3 transition-transform duration-100 ${open ? 'rotate-90' : ''}`} />
       {open ? (
@@ -519,7 +575,9 @@ export default function FileExplorer({
   isMobile = false,
 }) {
   const [collapsed, setCollapsed] = useState(false)
-  const [width, setWidth] = useState(200)
+  const [width, setWidth] = useState(() => {
+    try { return clampTreeWidth(Number(localStorage.getItem(LS_TREE_WIDTH)) || 200) } catch { return 200 }
+  })
   // Which folders are open, saved so it survives reloads and tab
   // switches instead of resetting every time the explorer remounts.
   const [openDirs, setOpenDirs] = useState(() => {
@@ -652,6 +710,7 @@ export default function FileExplorer({
     onIgnoreMissing, onIgnoreAllMissing, allMissingFilenames,
   ])
 
+  // Pointer events, so the edge can be dragged with a finger or pen too.
   const onResizeStart = useCallback((e) => {
     e.preventDefault()
     isResizing.current = true
@@ -659,16 +718,29 @@ export default function FileExplorer({
     dragStartW.current = width
     const onMove = (mv) => {
       if (!isResizing.current) return
-      setWidth(Math.max(80, Math.min(320, dragStartW.current + mv.clientX - dragStartX.current)))
+      setWidth(clampTreeWidth(dragStartW.current + mv.clientX - dragStartX.current))
     }
     const onUp = () => {
       isResizing.current = false
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
     }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }, [width])
+
+  // Arrow keys move the edge 16px (Shift: 48px); Home and End go to the limits.
+  const onResizeKey = useCallback((e) => {
+    const step = e.shiftKey ? 48 : 16
+    const move = { ArrowLeft: (w) => w - step, ArrowRight: (w) => w + step, Home: () => TREE_MIN, End: () => TREE_MAX }[e.key]
+    if (!move) return
+    e.preventDefault()
+    setWidth((w) => clampTreeWidth(move(w)))
+  }, [])
+
+  useEffect(() => { try { localStorage.setItem(LS_TREE_WIDTH, String(width)) } catch { /* storage blocked */ } }, [width])
 
   if (isMobile) {
     return (
@@ -680,8 +752,8 @@ export default function FileExplorer({
               <AlertTriangle size={11} />{missingRefs.length}
             </span>
           )}
-          <button onClick={() => onAdd()} title="New file" className="p-1 text-ink3 hover:text-signalink shrink-0">
-            <Plus size={12} />
+          <button onClick={() => onAdd()} title="New file" aria-label="New file" className="grid h-6 w-6 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink shrink-0">
+            <Plus size={13} />
           </button>
         </div>
 
@@ -774,13 +846,13 @@ export default function FileExplorer({
             <EyeOff size={11} />{ignoredMissing.length}
           </button>
         )}
-        <button onClick={() => onAddFolder()} title="New folder" className="p-1 text-ink3 hover:text-signalink shrink-0">
+        <button onClick={() => onAddFolder()} title="New folder" aria-label="New folder" className="grid h-6 w-6 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink shrink-0">
           <FolderPlus size={13} />
         </button>
-        <button onClick={() => onAdd()} title="New file" className="p-1 text-ink3 hover:text-signalink shrink-0">
+        <button onClick={() => onAdd()} title="New file" aria-label="New file" className="grid h-6 w-6 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink shrink-0">
           <Plus size={13} />
         </button>
-        <button onClick={() => setCollapsed(true)} title="Hide file list" className="p-1 text-ink3 hover:text-ink2 shrink-0">
+        <button onClick={() => setCollapsed(true)} title="Hide file list" aria-label="Hide file list" className="grid h-6 w-6 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink shrink-0">
           <ChevronLeft size={13} />
         </button>
       </div>
@@ -851,12 +923,23 @@ export default function FileExplorer({
         )}
       </div>
 
-      {/* Drag the right edge to resize */}
+      {/* Drag the right edge to resize, or focus it and use the arrow keys.
+          The grab area is wider than the line it shows. */}
       <div
-        className="absolute right-0 top-0 bottom-0 w-[3px] cursor-ew-resize z-10 group/resize"
-        onMouseDown={onResizeStart}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the file list"
+        aria-valuemin={TREE_MIN}
+        aria-valuemax={TREE_MAX}
+        aria-valuenow={width}
+        tabIndex={0}
+        className="absolute -right-1 top-0 bottom-0 w-2.5 cursor-ew-resize z-10 group/resize touch-none outline-none"
+        onPointerDown={onResizeStart}
+        onKeyDown={onResizeKey}
+        onDoubleClick={() => setWidth(200)}
+        title="Drag to resize, double-click to reset"
       >
-        <div className="absolute inset-0 opacity-0 group-hover/resize:opacity-100 bg-signal transition-opacity" />
+        <div className="absolute inset-y-0 right-1 w-[3px] opacity-0 group-hover/resize:opacity-100 group-focus-visible/resize:opacity-100 bg-signal transition-opacity" />
       </div>
     </div>
   )

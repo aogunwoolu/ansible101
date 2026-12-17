@@ -10,6 +10,9 @@ export async function startTour(mode, hooks = {}) {
   const [{ driver }] = await Promise.all([import('driver.js'), import('driver.js/dist/driver.css')])
   driver({
     showProgress: true,
+    // A stray click outside the popover shouldn't throw away the tour.
+    // Escape and the close button still end it.
+    overlayClickBehavior: () => {},
     nextBtnText: 'Next',
     prevBtnText: 'Back',
     doneBtnText: 'Done',

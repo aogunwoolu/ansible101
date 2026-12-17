@@ -6,7 +6,7 @@ import yaml from 'js-yaml'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -406,6 +406,12 @@ export default function App() {
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.closest?.('.monaco-editor, [role="grid"], .driver-popover')) return
       if (e.key === 'Escape') {
+        if (menuOpen || exportOpen) {
+          const owner = menuOpen ? menuRef.current : exportRef.current
+          setMenuOpen(false); setExportOpen(false)
+          owner?.querySelector('button')?.focus()
+          return
+        }
         if (logOpen) { setLogOpen(false); return }
         setSelectedKey(null)
         setHighlight(null)
@@ -421,7 +427,7 @@ export default function App() {
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [logOpen, mode, allTasks, selectedKey, select])
+  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select])
 
   const flow = useMemo(
     () => (model && activeView === 'graph' ? layoutFlow(model, { collapsed, selectedKey, statusByKey, host: logHost }) : { nodes: [], edges: [] }),
@@ -587,10 +593,27 @@ export default function App() {
     setActiveFileId(id)
   }, [extraFiles, uniquePath])
   const addNamedFile = useCallback((path) => addFile(path, true), [addFile])
+  // Removing a file can be undone for a few seconds: it may hold edits.
+  const [undoRemove, setUndoRemove] = useState(null)
   const removeFile = useCallback((id) => {
+    const index = extraFiles.findIndex((f) => f.id === id)
+    if (index < 0) return
+    setUndoRemove({ file: extraFiles[index], index, wasActive: activeFileId === id, at: Date.now() })
     setExtraFiles((prev) => prev.filter((f) => f.id !== id))
     setActiveFileId((prev) => (prev === id ? 'main' : prev))
-  }, [])
+  }, [extraFiles, activeFileId])
+  const restoreRemoved = useCallback(() => {
+    if (!undoRemove) return
+    const { file, index, wasActive } = undoRemove
+    setExtraFiles((prev) => (prev.some((f) => f.id === file.id) ? prev : [...prev.slice(0, index), file, ...prev.slice(index)]))
+    if (wasActive) setActiveFileId(file.id)
+    setUndoRemove(null)
+  }, [undoRemove])
+  useEffect(() => {
+    if (!undoRemove) return undefined
+    const t = setTimeout(() => setUndoRemove(null), 8000)
+    return () => clearTimeout(t)
+  }, [undoRemove])
   const renameFile = useCallback((id, name) => {
     if (!isValidRelativePath(name) || pathCollides(name, extraFiles, mainPath, id)) return
     setExtraFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name } : f)))
@@ -889,6 +912,13 @@ export default function App() {
         </div>
       </header>
       {feedbackDialog}
+      {undoRemove && (
+        <div role="status" className="fixed bottom-4 left-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-sm border border-line bg-panel px-3 py-2 text-sm text-ink shadow-lg">
+          <span className="min-w-0 truncate">Removed <code className="font-mono text-xs">{undoRemove.file.name}</code></span>
+          <button type="button" onClick={restoreRemoved} className="shrink-0 rounded-sm border-2 border-ink px-2 py-0.5 text-sm font-bold hover:bg-panel2">Undo</button>
+          <button type="button" onClick={() => setUndoRemove(null)} aria-label="Dismiss" className="grid h-6 w-6 shrink-0 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink"><X size={14} /></button>
+        </div>
+      )}
 
       <WhatsNew />
       {mode === 'playbook' && (
@@ -1010,6 +1040,21 @@ export default function App() {
         {mode === 'playbook' && (
           <div className="order-1 flex w-full min-w-0 flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
             <div data-tour="view-tabs" className="flex h-10 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
+              {/* Left and right arrows move between the tabs, as tabs do elsewhere. */}
+              <div
+                role="tablist"
+                aria-label="View"
+                className="flex items-stretch gap-1"
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                  const order = ['run', 'graph', 'resolve']
+                  const next = order[(order.indexOf(activeView) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]
+                  e.preventDefault()
+                  const list = e.currentTarget
+                  setView(next)
+                  requestAnimationFrame(() => list.querySelector(`[data-view="${next}"]`)?.focus())
+                }}
+              >
               {[
                 { key: 'run', label: 'Run order', Icon: ListOrdered },
                 { key: 'graph', label: 'Graph', Icon: GitBranch },
@@ -1018,15 +1063,18 @@ export default function App() {
                 <button
                   key={key}
                   role="tab"
+                  data-view={key}
                   aria-selected={activeView === key}
+                  tabIndex={activeView === key ? 0 : -1}
                   onClick={() => setView(key)}
-                  className={`relative flex items-center gap-2 px-3 text-sm ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
+                  className={`relative flex items-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
                 >
-                  <Icon size={15} />
+                  <Icon size={15} className="shrink-0" />
                   {label}
                   {activeView === key && <span className="absolute inset-x-1 bottom-0 h-[3px] bg-signal" />}
                 </button>
               ))}
+              </div>
               <div className="ml-auto flex items-center gap-2">
                 {entryOptions.length > 1 && (
                   <>
@@ -1251,7 +1299,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-onsignal/85">
           <span className="truncate">{trail.join(' › ')}</span>
           {item.sourceFile && (
-            <button onClick={() => onJump(item.sourceFile, item.line)} className="inline-flex items-center gap-1 font-mono text-[13px] underline decoration-1 underline-offset-2 hover:decoration-2">
+            <button onClick={() => onJump(item.sourceFile, item.line)} className="-my-1 inline-flex items-center gap-1 py-1 font-mono text-[13px] underline decoration-1 underline-offset-2 hover:decoration-2">
               <MapPin size={12} />{item.sourceFile}{item.line ? `:${item.line}` : ''}
             </button>
           )}

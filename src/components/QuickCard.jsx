@@ -53,7 +53,7 @@ export default function QuickCard({ task, facts }) {
             <div className="mt-1.5 flex items-center gap-2 text-xs">
               <span className="rounded border border-line bg-panel2 px-2 py-0.5 font-mono text-ink">{module}</span>
               {docUrl && (
-                <a href={docUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink3 hover:text-signalink">
+                <a href={docUrl} target="_blank" rel="noopener noreferrer" className="-my-1 inline-flex items-center gap-1 py-1 text-ink3 hover:text-signalink">
                   <ExternalLink size={11} /> docs
                 </a>
               )}
