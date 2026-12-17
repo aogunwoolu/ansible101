@@ -148,11 +148,16 @@ export function computeWarnings(opts) {
     if (opaque) incomplete = true
   }
   const hasInventory = Boolean(invPath && files[invPath])
+  // A dynamic inventory (aws_ec2.yml and other plugin configs, or a script)
+  // only says where to look: the hosts, their groups and the variables the
+  // cloud provides (tags, private_ip_address, ...) aren't known until it runs.
+  const isDynamicInv = (p) => Boolean(p) && (/^plugin\s*:\s*\S/m.test(files[p] ?? '') || /\.(py|sh|ps1)$/i.test(p) || /^#!/.test(files[p] ?? ''))
+  const dynamicInventory = invPath ? isDynamicInv(invPath) : paths.some(isDynamicInv)
   const varsVisible = hasInventory && (paths.some((p) => /(^|\/)(group_vars|host_vars)\/|(^|\/)roles\/[^/]+\/(defaults|vars)\//.test(p)) || /^\s*[\w.-]+\s+\S*\w+=|^\s*vars\s*:|:vars\]/m.test(files[invPath] ?? ''))
   const gates = {
-    'undefined-var': !hasInventory ? 'no-inventory' : incomplete ? 'missing' : null,
-    'never-set': !hasInventory ? 'no-inventory' : incomplete ? 'missing' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
-    'never-runs': incomplete ? 'missing' : null,
+    'undefined-var': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : null,
+    'never-set': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
+    'never-runs': dynamicInventory ? 'dynamic-inventory' : incomplete ? 'missing' : null,
     'notify-missing': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
     'handler-unused': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
   }
@@ -327,7 +332,7 @@ export function computeWarnings(opts) {
   findings.sort((a, b) => order[a.severity] - order[b.severity] || String(a.file).localeCompare(String(b.file)) || (a.line ?? 0) - (b.line ?? 0))
   const paused = Object.entries(gates).filter(([, why]) => why).map(([rule, why]) => ({ rule, title: WARNING_RULES[rule].title, why }))
   if (opaque) paused.push({ rule: 'unused-var', title: WARNING_RULES['unused-var'].title, why: incomplete ? 'missing' : 'dynamic' })
-  return { findings, missing, paused, hostsChecked: checkedHosts.length, hostsTotal: targeted.length }
+  return { findings, missing, paused, dynamicInventory: dynamicInventory ? (isDynamicInv(invPath) ? invPath : paths.find(isDynamicInv)) : null, hostsChecked: checkedHosts.length, hostsTotal: targeted.length }
 }
 
 function handlerNames(play) {

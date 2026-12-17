@@ -6,12 +6,31 @@
  *   warns    text Ansible itself must print as a warning
  *   prints   text that must appear in Ansible's output (to confirm a value)
  *   missing  files the check must list as missing (they're listed, not underlined)
+ *   noRun    not run in Ansible (it needs something not here, such as AWS)
+ *   inventory  the inventory picked in the app, when it isn't the first one found
  */
 const INV = '[web]\nweb01 ansible_connection=local\n[db]\ndb01 ansible_connection=local\n'
 const dbg = (msg, extra = '') => `    - name: Show
       ansible.builtin.debug:
         msg: "${msg}"
 ${extra}`
+
+const AWS_PLUGIN = `plugin: amazon.aws.aws_ec2
+regions:
+  - eu-west-1
+keyed_groups:
+  - key: tags.role
+    prefix: tag_role
+hostnames:
+  - private-ip-address
+`
+const AWS_PLAY = `- hosts: tag_role_web
+  gather_facts: false
+  tasks:
+    - name: Show
+      ansible.builtin.debug:
+        msg: "{{ tags.Name }} at {{ private_ip_address }} serves {{ app_port }}"
+`
 
 export const WARNING_CASES = [
   {
@@ -143,6 +162,38 @@ ${dbg('migrating', '      when: migrate\n')}` },
 ` },
     // The app reads it without the inventory too (only site.yml pasted).
     alone: true,
+  },
+  {
+    // A dynamic AWS inventory: tags and private_ip_address come from EC2, so
+    // using them without a default is fine. Nothing to report. (No AWS here,
+    // so this one isn't run in Ansible.)
+    id: 'aws-plugin-inventory', rule: null, noRun: true,
+    files: {
+      'inventory/aws_ec2.yml': AWS_PLUGIN,
+      'inventory/group_vars/tag_role_web.yml': 'app_port: 8080\n',
+      'site.yml': AWS_PLAY,
+    },
+  },
+  {
+    // The same project with what ansible-inventory --list found, picked as the
+    // inventory: real hosts and their EC2 variables, so the checks run again
+    // and catch the database host that doesn't get app_port.
+    id: 'aws-inventory-list', rule: 'undefined-var', noRun: true, inventory: 'inventory/inventory.json',
+    files: {
+      'inventory/aws_ec2.yml': AWS_PLUGIN,
+      'inventory/inventory.json': JSON.stringify({
+        _meta: { hostvars: {
+          '10.0.1.11': { tags: { Name: 'web-1', role: 'web' }, private_ip_address: '10.0.1.11' },
+          '10.0.2.21': { tags: { Name: 'db-1', role: 'db' }, private_ip_address: '10.0.2.21' },
+        } },
+        all: { children: ['ungrouped', 'aws_ec2', 'tag_role_web', 'tag_role_db'] },
+        aws_ec2: { hosts: ['10.0.1.11', '10.0.2.21'] },
+        tag_role_web: { hosts: ['10.0.1.11'] },
+        tag_role_db: { hosts: ['10.0.2.21'] },
+      }, null, 2),
+      'inventory/group_vars/tag_role_web.yml': 'app_port: 8080\n',
+      'site.yml': AWS_PLAY.replace('hosts: tag_role_web', 'hosts: aws_ec2'),
+    },
   },
   {
     // A tidy project: everything set, guarded, notified and named. Ansible runs it

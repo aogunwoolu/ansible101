@@ -29,7 +29,7 @@ const failedRe = /^(fatal:|ERROR!|\[ERROR\])/m
 let problems = 0
 
 /** What the app does with a project: models, inventory, then the warnings. */
-export function warningsFor(files, mainPath = 'site.yml') {
+export function warningsFor(files, mainPath = 'site.yml', inventory = null) {
   const extra = Object.entries(files).filter(([n]) => n !== mainPath).map(([name, content], i) => ({ id: String(i), name, content }))
   const projectModel = buildProjectModel([{ id: '__main__', name: mainPath, content: files[mainPath] }, ...extra])
   const registry = {}
@@ -37,7 +37,7 @@ export function warningsFor(files, mainPath = 'site.yml') {
   const doc = yaml.load(files[mainPath])
   const plays = Array.isArray(doc) ? doc : [doc]
   const model = buildRunModel(plays, { facts: DEFAULT_FACTS, registry, sources: projectModel.files, mainPath })
-  const invPath = projectModel.inventoryCandidates[0]?.path ?? ''
+  const invPath = inventory ?? projectModel.inventoryCandidates[0]?.path ?? ''
   const activePlaybook = projectModel.playbookCandidates.find((p) => p.path === mainPath) ?? null
   const parsed = invPath ? parseInventoryText(projectModel.files[invPath]) : null
   const inventoryData = parsed?.groups ? parsed : syntheticInventory(activePlaybook?.plays)
@@ -50,7 +50,7 @@ for (const c of WARNING_CASES) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
     fs.writeFileSync(path.join(dir, name), content)
   }
-  for (const v of versions) {
+  for (const v of c.noRun ? [] : versions) {
     const out = sh(`cd '${onWindows ? toWsl(dir) : dir}' && ${coreEnv(v)} ANSIBLE_NOCOLOR=1 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook -i inventory.ini site.yml 2>&1`)
     const failed = failedRe.test(out)
     const say = (m) => { problems += 1; console.log(`[${c.id}] ansible-core ${v}: ${m}\n${out.split('\n').filter((l) => l.trim()).slice(0, 14).map((l) => `    ${l}`).join('\n')}`) }
@@ -58,7 +58,7 @@ for (const c of WARNING_CASES) {
     if (c.warns && !out.includes(c.warns)) say(`expected the warning "${c.warns}"`)
     if (c.prints && !out.includes(c.prints)) say(`expected the output to include "${c.prints}"`)
   }
-  const { findings, missing } = warningsFor(c.files)
+  const { findings, missing } = warningsFor(c.files, 'site.yml', c.inventory ?? null)
   const rules = findings.map((f) => f.rule)
   const gotMissing = missing.map((m) => m.path).sort()
   if (JSON.stringify(gotMissing) !== JSON.stringify((c.missing ?? []).slice().sort())) { problems += 1; console.log(`[${c.id}] missing files listed: ${JSON.stringify(gotMissing)}, expected ${JSON.stringify(c.missing ?? [])}`) }

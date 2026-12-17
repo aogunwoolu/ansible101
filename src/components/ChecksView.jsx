@@ -59,12 +59,14 @@ const PAUSE_WHY = {
   'no-inventory': 'there’s no inventory',
   'no-vars': 'no group_vars, host_vars or role defaults are loaded',
   dynamic: 'variables are loaded from a templated file name',
+  'dynamic-inventory': 'the hosts come from a dynamic inventory, which also sets variables of its own (tags, IP addresses and the like)',
 }
 const ADD_WHAT = {
   missing: 'the missing files',
   'no-inventory': 'the inventory',
   'no-vars': 'group_vars or role defaults',
   dynamic: 'test values',
+  'dynamic-inventory': 'its output',
 }
 
 export function warningSummary({ findings, paused = [] }) {
@@ -75,14 +77,16 @@ export function warningSummary({ findings, paused = [] }) {
 }
 
 /** Which checks were skipped, grouped by why, as one or two plain sentences. */
-function PausedNote({ paused }) {
+function PausedNote({ paused, dynamicInventory }) {
   const byWhy = new Map()
   for (const p of paused) byWhy.set(p.why, [...(byWhy.get(p.why) ?? []), p.title])
   return (
     <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
       {[...byWhy].map(([why, titles]) => (
         <p key={why} className="max-w-[46em]">
-          <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. Add {ADD_WHAT[why]} to run {titles.length === 1 ? 'it' : 'them'}.
+          <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. {why === 'dynamic-inventory' ? (
+            <>To run {titles.length === 1 ? 'it' : 'them'}, save what it finds with <code className="font-mono text-ink">ansible-inventory -i {dynamicInventory ?? 'aws_ec2.yml'} --list &gt; inventory.json</code>, add that file, and pick it as the inventory in Variables.</>
+          ) : <> Add {ADD_WHAT[why]} to run {titles.length === 1 ? 'it' : 'them'}.</>}
         </p>
       ))}
     </div>
@@ -138,7 +142,7 @@ export default function ChecksView({ warnings, upgrade, muted = [], onMute, onUn
             {[warnings && warningSummary(warnings), upgrade && upgradeSummary(upgrade)].filter(Boolean).join('. ')}
           </h2>
           <p className="text-xs text-ink3">
-            {warnings && warnings.hostsTotal > 0 && !paused.some((p) => p.why === 'no-inventory')
+            {warnings && warnings.hostsTotal > 0 && !paused.some((p) => p.why === 'no-inventory' || p.why === 'dynamic-inventory')
               ? `Read without running it, for ${warnings.hostsChecked === warnings.hostsTotal ? `${warnings.hostsTotal} host${warnings.hostsTotal === 1 ? '' : 's'}` : `the first ${warnings.hostsChecked} of ${warnings.hostsTotal} hosts`}. Turn checks on or off in the ⋯ menu.`
               : 'Turn checks on or off in the ⋯ menu.'}
           </p>
@@ -156,7 +160,7 @@ export default function ChecksView({ warnings, upgrade, muted = [], onMute, onUn
           <ul aria-label="Warnings">{shown.map((f, i) => <Warning key={`${f.rule}:${f.file}:${f.line}:${i}`} f={f} onJump={onJump} onSelect={onSelect} onMute={onMute} />)}</ul>
         )}
         {warnings && missing.length > 0 && <MissingFiles missing={missing} onJump={onJump} onSelect={onSelect} />}
-        {warnings && paused.length > 0 && <PausedNote paused={paused} />}
+        {warnings && paused.length > 0 && <PausedNote paused={paused} dynamicInventory={warnings.dynamicInventory} />}
         {warnings && muted.length > 0 && (
           <p className="border-t border-line px-4 py-3 text-xs text-ink2">
             {muted.length} kind{muted.length === 1 ? '' : 's'} of warning hidden.{' '}
