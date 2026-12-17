@@ -9,7 +9,8 @@ Paste a playbook, or open a project folder or .zip, at [ansible101.com](https://
 - **Variables:** for each host in your inventory, the value every variable ends up with, the file and line that set it, and every lower-priority place it was also set. Layer `-e @file` and `-e key=value` on top, and give stand-in values to `set_fact` and `register` results.
 - **Compare with a run:** paste `ansible-playbook` output (or an AWX job's stdout) and every task is marked ok, changed, failed or skipped, per host. Tasks that never ran, or that appear in the log but not in your YAML, are listed.
 
-- **2.19 check:** every place ansible-core 2.19 and later stop or behave differently, across the whole project: conditions that aren't true or false, `{{ }}` inside `when`/`that`, `range()` without `| list`, `stat` results read without `.stat`, `async_status` numbers used as booleans, text filters applied to lists, and `{% if %}` without `{% else %}`. Each comes with the file, line and a fix. Every rule is checked against real runs of ansible-core 2.18 and 2.19 (`npm run verify:upgrade`). Also at [ansible101.com/upgrade](https://ansible101.com/upgrade).
+- **Checks:** what Ansible will stop on, and what's probably a mistake, underlined in the editor (hover for the reason and a fix), marked in Run order and listed in their own tab. Will fail: a `notify` that names no handler, a variable that isn't set for every host a play runs on, a registered result used before the task that registers it, a missing file or role. Probably a mistake: a handler nothing notifies, a definition that always loses to a higher-precedence one, a variable nothing uses, nested loops that both use `item`, two tasks with the same name, a `when` that's false for every host. Everything that will fail is confirmed against real runs of ansible-core 2.17 and 2.22, and the bundled example projects must stay quiet (`npm run verify:warnings`). On by default; turn it off in the ⋯ menu.
+- **2.19 upgrade help** (off by default; turn it on in the ⋯ menu, or open [ansible101.com/upgrade](https://ansible101.com/upgrade)): every place ansible-core 2.19 and later stop or behave differently, across the whole project: conditions that aren't true or false, `{{ }}` inside `when`/`that`, `range()` without `| list`, `stat` results read without `.stat`, `async_status` numbers used as booleans, text filters applied to lists, and `{% if %}` without `{% else %}`. Each comes with the file, line and a fix, in the Checks tab and the editor. Every rule is checked against real runs of ansible-core 2.18 and 2.19 (`npm run verify:upgrade`).
 
 There are three smaller tools beside it:
 
@@ -75,6 +76,7 @@ src/
     FlowCanvas.jsx        graph (React Flow) and FlowNodes.jsx for its nodes
     TaskPanel.jsx         the selected task: explanation, variables with file:line
     ResolveView.jsx       variables for a host
+    ChecksView.jsx        warnings and the 2.19 upgrade help
     RunLogPanel.jsx       paste a run log
     Landing.jsx, ui.jsx   landing page and shared parts
   lib/
@@ -82,6 +84,8 @@ src/
     flowLayout.js         run model → graph nodes and edges
     runLog.js             parses ansible-playbook / AWX output and matches it to tasks
     precedence.js         the 22-level variable precedence engine
+    warnings.js           what will fail and likely mistakes (cases in warningCases.js)
+    upgradeCheck.js       what changes in ansible-core 2.19
     projectModel.js       finds inventories, playbooks, roles and vars dirs in a project
     jinja2Engine.js       Nunjucks with Ansible's filters and tests
     parseInventory.js     INI / YAML / JSON inventories

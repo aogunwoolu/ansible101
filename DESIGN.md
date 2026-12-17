@@ -118,6 +118,7 @@ An airport sign system applied to a working tool. Tracing an Ansible run is find
 - **Sign black (`sign`)** carries the top bar, group headers (plays, roles, blocks) and pictogram insets.
 - **State colours** mean exactly one thing each and appear only on status chips and run-log results: `ok` green, `changed` orange, `failed` red, `skipped` grey. Panel headings never borrow them.
 - **Orange also means "needs attention"**: a missing file, an unresolved value, a stand-in inventory. It always comes with an alert icon or words, and the message text stays `ink` so it keeps its contrast; orange is the border, tint and icon. Never use it to highlight something that is fine, such as a `when:` or a `notify` list.
+- **Checks use the same two meanings.** "Will fail" is red (solid chip with a cross icon, red squiggle in the editor, red cross after the task's name in Run order); "Check" is orange (orange border and triangle icon, ink text, orange squiggle). The 2.19 help keeps its own chips: "Breaks in 2.19" solid red, "Check" dashed grey; in the editor its breaks are orange squiggles and its checks grey ones, so red squiggles only ever mean the current run will stop.
 - **Values are ink.** Jinja2 results, variables and code are never syntax-coloured with state colours: green, orange and red are already taken.
 - Text on panels uses `ink`, `ink-2`, `ink-3`; never a lighter grey than `ink-3`.
 

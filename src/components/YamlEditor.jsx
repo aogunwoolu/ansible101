@@ -1,7 +1,11 @@
 /* eslint-disable react/prop-types */
-import React, { useRef, useEffect, useCallback } from 'react'
+import React, { useRef, useEffect, useCallback, useState } from 'react'
 import MonacoEditor, { loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor/editor/editor.api'
+// The bare API leaves out hovers and problem navigation: add them so the
+// checks' squiggles explain themselves on hover, and F8 steps through them.
+import 'monaco-editor/editor/contrib/hover/browser/hoverContribution'
+import 'monaco-editor/editor/contrib/gotoError/browser/gotoError'
 import 'monaco-editor/languages/definitions/yaml/register'
 import 'monaco-editor/languages/definitions/shell/register'
 import 'monaco-editor/languages/definitions/python/register'
@@ -41,6 +45,9 @@ function defineThemes(m) {
       'editorIndentGuide.background1': '#E6E6E0',
       'editorWidget.background': '#FFFFFF',
       'editorWidget.border': '#B2B2AB',
+      'editorError.foreground': '#BE1E1E',
+      'editorWarning.foreground': '#C44200',
+      'editorInfo.foreground': '#73736C',
     },
   })
   m.editor.defineTheme(DARK, {
@@ -64,6 +71,9 @@ function defineThemes(m) {
       'editorIndentGuide.background1': '#30302E',
       'editorWidget.background': '#252524',
       'editorWidget.border': '#56564F',
+      'editorError.foreground': '#F86460',
+      'editorWarning.foreground': '#FF8C46',
+      'editorInfo.foreground': '#8E8E88',
     },
   })
 }
@@ -71,11 +81,13 @@ function defineThemes(m) {
 /**
  * Monaco editor. `path` gives each file its own model, so undo history and
  * scroll position survive switching files. `highlightLine` marks a line and
- * scrolls to it.
+ * scrolls to it. `markers` underlines findings from the checks:
+ * [{ line, needle, severity: 'error' | 'warning' | 'info', message }].
  */
-export default function YamlEditor({ value, onChange, highlightLine, language = 'yaml', parseError = null, path, theme = 'light' }) {
+export default function YamlEditor({ value, onChange, highlightLine, language = 'yaml', parseError = null, path, theme = 'light', markers = null }) {
   const editorRef = useRef(null)
   const decorations = useRef(null)
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
     const editor = editorRef.current
@@ -102,9 +114,32 @@ export default function YamlEditor({ value, onChange, highlightLine, language = 
       endColumn: model.getLineMaxColumn(line),
       message: parseError.message,
     }])
-  }, [parseError, value, path])
+  }, [parseError, value, path, mounted])
 
-  const onMount = useCallback((editor) => { editorRef.current = editor }, [])
+  // Squiggles for the checks, under the word each finding is about (or the
+  // line's text when the word isn't on it).
+  useEffect(() => {
+    const model = editorRef.current?.getModel()
+    if (!model) return
+    const sev = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning, info: monaco.MarkerSeverity.Info }
+    const count = model.getLineCount()
+    monaco.editor.setModelMarkers(model, 'a101-checks', (markers ?? []).filter((m) => m.line >= 1 && m.line <= count).map((m) => {
+      const text = model.getLineContent(m.line)
+      const at = m.needle ? text.indexOf(m.needle) : -1
+      const indent = text.length - text.trimStart().length
+      return {
+        severity: sev[m.severity] ?? monaco.MarkerSeverity.Warning,
+        startLineNumber: m.line,
+        endLineNumber: m.line,
+        startColumn: (at >= 0 ? at : indent) + 1,
+        endColumn: at >= 0 ? at + m.needle.length + 1 : model.getLineMaxColumn(m.line),
+        message: m.message,
+        source: m.source,
+      }
+    }))
+  }, [markers, value, path, mounted])
+
+  const onMount = useCallback((editor) => { editorRef.current = editor; setMounted(true) }, [])
 
   return (
     <div className="h-full w-full overflow-hidden bg-panel">

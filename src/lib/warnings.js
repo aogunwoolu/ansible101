@@ -1,0 +1,333 @@
+/**
+ * Warnings while reading a project: things Ansible will stop on, and things
+ * that run but are probably not what was meant. Each comes with the file and
+ * line, the text to underline in the editor, and the run-order item it
+ * belongs to.
+ *
+ * Severity:
+ *   error    Ansible stops here when it runs this, with these files.
+ *   warning  It runs, but this is probably a mistake.
+ *
+ * The errors (and the nested-loop warning, which Ansible prints itself) have
+ * cases in warningCases.js that scripts/verify-warnings.mjs runs in real
+ * ansible-core to confirm Ansible really does fail or warn.
+ */
+import { forEachTask } from './runModel.js'
+import { resolveHostVars } from './precedence.js'
+import { matchHostPattern } from './ansibleLimit.js'
+import { evaluateWhen } from './jinja2Engine.js'
+
+export const WARNING_RULES = {
+  'notify-missing': { severity: 'error', title: 'notify names no handler' },
+  'undefined-var': { severity: 'error', title: 'Variable isn’t set for every host' },
+  'never-set': { severity: 'warning', title: 'Variable isn’t set anywhere in the project' },
+  'register-order': { severity: 'error', title: 'Used before it’s registered' },
+  'missing-file': { severity: 'error', title: 'File not found' },
+  'handler-unused': { severity: 'warning', title: 'Handler nothing notifies' },
+  'never-wins': { severity: 'warning', title: 'Set here, but never used: something else always wins' },
+  'unused-var': { severity: 'warning', title: 'Variable set but never used' },
+  'nested-item': { severity: 'warning', title: 'Inner loop hides the outer loop’s item' },
+  'duplicate-name': { severity: 'warning', title: 'Two tasks with the same name' },
+  'never-runs': { severity: 'warning', title: 'Never runs with these values' },
+}
+
+const CONDITION_KEYS = ['when', 'until', 'failed_when', 'changed_when']
+const MAX_HOSTS = 25
+
+// Names Ansible or Jinja provide, which are never "undefined" in a playbook.
+const PROVIDED = new Set(`hostvars groups group_names inventory_hostname inventory_hostname_short inventory_dir inventory_file
+  playbook_dir role_path role_name role_names ansible_play_hosts ansible_play_batch ansible_play_hosts_all ansible_version
+  ansible_check_mode ansible_diff_mode ansible_verbosity ansible_run_tags ansible_skip_tags ansible_loop ansible_loop_var
+  ansible_index_var omit environment play_hosts ansible_parent_role_names ansible_role_name ansible_collection_name
+  ansible_config_file ansible_forks ansible_limit ansible_inventory_sources ansible_search_path ansible_facts ansible_local
+  lookup query q now undef vars loop super self varargs kwargs caller range dict lipsum cycler joiner namespace
+  true false none True False None and or not in is if else elif endif for endfor set endset recursive with without context
+  item`.split(/\s+/))
+
+/** Root variable names an expression uses, minus filters, tests, calls and attributes. */
+function rootNames(expr) {
+  const locals = new Set()
+  for (const m of expr.matchAll(/\bfor\s+(\w+)(?:\s*,\s*(\w+))?\s+in\b/g)) { locals.add(m[1]); if (m[2]) locals.add(m[2]) }
+  for (const m of expr.matchAll(/\bset\s+(\w+)\s*=/g)) locals.add(m[1])
+  const clean = expr
+    .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, '""')
+    .replace(/\|\s*[A-Za-z_][\w.]*/g, '|')
+    .replace(/\bis\s+(?:not\s+)?[A-Za-z_][\w.]*/g, ' ')
+  const out = new Set()
+  for (const m of clean.matchAll(/(?<![\w.$])([A-Za-z_]\w*)(?!\s*\()(?!\s*=[^=])/g)) {
+    const n = m[1]
+    if (!locals.has(n) && !PROVIDED.has(n) && !n.startsWith('ansible_') && !/^\d/.test(n)) out.add(n)
+  }
+  return out
+}
+
+/** The Jinja inside a value: every {{ }} / {% %} body, or the whole thing for a condition. */
+function expressionsIn(value, bare) {
+  if (typeof value !== 'string') return []
+  if (bare) return [value.replace(/^\s*\{\{-?|-?\}\}\s*$/g, '')]
+  return [...value.matchAll(/\{\{-?([\s\S]*?)-?\}\}|\{%-?([\s\S]*?)-?%\}/g)].map((m) => m[1] ?? m[2])
+}
+
+/** A name guarded by "is defined", "| default", and so on, can be missing safely. */
+const guarded = (expr, name) => new RegExp(`\\b${name}\\b[\\w.\\[\\]'"]*\\s*(\\|\\s*(default|d|mandatory)\\b|is\\s+(not\\s+)?(defined|undefined|none))`).test(expr)
+  || new RegExp(`\\b${name}\\b\\s+in\\s+(vars|hostvars)`).test(expr)
+
+/** Every value in a task's arguments that Ansible templates, with whether it's a bare condition. */
+function taskExpressions(task) {
+  const out = []
+  const visit = (v, key, bare) => {
+    if (typeof v === 'string') out.push(...expressionsIn(v, bare).map((e) => ({ key, expr: e, bare })))
+    else if (Array.isArray(v)) v.forEach((x) => visit(x, key, bare))
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) visit(x, k, false)
+  }
+  for (const [k, v] of Object.entries(task)) {
+    if (['name', 'block', 'rescue', 'always', 'notify', 'register', 'tags', 'listen', 'loop_control', 'vars'].includes(k)) continue
+    visit(v, k, CONDITION_KEYS.includes(k))
+  }
+  return out
+}
+
+const loopVarOf = (task) => task?.loop_control?.loop_var ?? 'item'
+const hasLoop = (task) => task && (task.loop !== undefined || Object.keys(task).some((k) => k.startsWith('with_')))
+
+/**
+ * opts: { model, projectModel, activePlaybook, inventoryData, invPath, facts,
+ * mocks, extraVarsLayers }. Returns { findings, hostsChecked, hostsTotal }.
+ */
+export function computeWarnings(opts) {
+  const { model, projectModel, activePlaybook, inventoryData, invPath, facts = {}, mocks = {}, extraVarsLayers = [] } = opts
+  if (!model) return { findings: [], hostsChecked: 0, hostsTotal: 0 }
+  const files = projectModel?.files ?? {}
+  const findings = []
+  const add = (rule, at, needle, message, fix, extra = {}) => {
+    let file = at.sourceFile ?? at.file
+    let line = at.line
+    if (file && files[file] === undefined) { const l = locate(files, file, needle); file = l.file; line = l.line ?? line }
+    findings.push({ rule, severity: WARNING_RULES[rule].severity, title: WARNING_RULES[rule].title, file, line: lineNear(files, file, line, needle), needle, key: at.key ?? null, message, fix, ...extra })
+  }
+
+  // Hosts each play runs on, and what every variable is on each of them.
+  const groups = inventoryData?.groups ?? {}
+  const allHosts = [...new Set(Object.values(groups).flat())].sort()
+  const playHosts = new Map()
+  for (const p of model.plays) {
+    if (p.kind !== 'play') continue
+    const pat = p.hosts == null ? 'all' : (Array.isArray(p.hosts) ? p.hosts.join(':') : String(p.hosts)).replace(/,/g, ':')
+    let hosts = []
+    try { hosts = matchHostPattern(pat, groups) } catch { hosts = allHosts }
+    playHosts.set(p.key, hosts.length ? hosts : allHosts)
+  }
+  const targeted = [...new Set([...playHosts.values()].flat())]
+  const checkedHosts = targeted.slice(0, MAX_HOSTS)
+  const res = new Map(checkedHosts.map((h) => [h, resolveHostVars(h, { projectModel, inventoryData, inventoryPath: invPath || '(inventory)', activePlaybook, facts, runtimeMocks: mocks, extraVarsLayers })]))
+  const definedOn = (name, host) => Boolean(res.get(host)?.vars[name]) || name in facts
+  const definedAnywhere = (name) => [...res.values()].some((r) => r.vars[name]) || name in facts
+  const dynamicIncludeVars = Object.values(files).some((t) => /include_vars\s*:[^\n]*\{\{/.test(t ?? ''))
+
+  // ── walk the run in order ──
+  const registeredSoFar = new Set()
+  const registeredLater = new Map()
+  const namesByPlay = new Map()
+  forEachTask(model.plays.flatMap((p) => p.children ?? []), (it) => { if (typeof it.task?.register === 'string' && !registeredLater.has(it.task.register)) registeredLater.set(it.task.register, it) })
+
+  const seen = new Set()
+  for (const play of model.plays) {
+    if (play.kind !== 'play') continue
+    const hosts = (playHosts.get(play.key) ?? []).filter((h) => res.has(h))
+    forEachTask(play.children ?? [], (it) => {
+      if (seen.has(it.key)) return
+      seen.add(it.key)
+      const entry = model.index.get(it.key)
+      const chain = [...(entry?.parents ?? []), it]
+
+      // Missing files
+      if (it.kind === 'missing' && !it.dynamic) {
+        add('missing-file', it, String(it.label).split('/').pop(), `${it.missingKind === 'role' ? 'The role' : 'The file'} ${it.label} isn’t in the project, so Ansible stops when it gets here.`, it.suggestedPath ? `Add ${it.suggestedPath}, or fix the path.` : 'Fix the name or path.')
+        return
+      }
+      const task = it.task
+      if (!task || typeof task !== 'object' || it.kind === 'play') return
+
+      // notify → no handler
+      for (const n of it.notifyMissing ?? []) {
+        if (/\{\{/.test(n)) continue
+        const near = handlerNames(play).find((h) => h.toLowerCase() === n.toLowerCase())
+        add('notify-missing', it, n, `No handler is called or listens for "${n}" in this play${near ? ` (there’s one called "${near}": names are case-sensitive)` : ''}. Ansible stops with "The requested handler '${n}' was not found".`, near ? `Write notify: ${near}` : 'Match the handler’s name exactly, including case, or add listen: to the handler.')
+      }
+
+      // Names this task (and its blocks and includes) provides itself.
+      const local = new Set()
+      for (const c of chain) {
+        const t = c.task ?? c.play
+        if (t?.vars && typeof t.vars === 'object') for (const k of Object.keys(t.vars)) local.add(k)
+        if (hasLoop(c.task)) { local.add(loopVarOf(c.task)); if (c.task.loop_control?.index_var) local.add(c.task.loop_control.index_var) }
+        const params = c.task?.include_role?.vars ?? c.task?.import_role?.vars
+        if (params) for (const k of Object.keys(params)) local.add(k)
+      }
+
+      // Variables: undefined on some hosts, set nowhere, or used before being registered.
+      if (it.kind === 'task' || it.kind === 'handler') {
+        const reported = new Set()
+        for (const { expr } of taskExpressions(task)) {
+          for (const name of rootNames(expr)) {
+            if (local.has(name) || reported.has(name) || guarded(expr, name)) continue
+            const later = registeredLater.get(name)
+            if (later && !registeredSoFar.has(name) && it.kind !== 'handler' && later.key !== it.key && ![...res.values()].some((r) => r.vars[name]?.stack.some((s) => s.level !== 19))) {
+              reported.add(name)
+              add('register-order', it, name, `${name} is registered by "${later.label}" (${later.sourceFile}:${later.line ?? '?'}), which runs after this task, so it’s undefined here.`, `Move this after "${later.label}", or guard it: ${name} is defined`)
+              continue
+            }
+            if (later) continue
+            const missingOn = hosts.filter((h) => !definedOn(name, h))
+            if (!missingOn.length) continue
+            reported.add(name)
+            if (missingOn.length < hosts.length) {
+              const setFor = hosts.find((h) => definedOn(name, h))
+              const src = res.get(setFor)?.vars[name]?.winner?.source
+              add('undefined-var', it, name, `${name} isn’t set for ${list(missingOn)}${src?.path ? `; it comes from ${src.path} for ${setFor}` : ''}. Ansible stops with "'${name}' is undefined" on ${missingOn.length === 1 ? 'that host' : 'those hosts'}.`, `Set it for every host this play runs on (group_vars/all.yml, or role defaults), or use ${name} | default(...)`, { hosts: missingOn })
+            } else if (!definedAnywhere(name) && !dynamicIncludeVars) {
+              add('never-set', it, name, `${name} isn’t set anywhere in the project, so this only works if it’s passed with -e or comes from a dynamic inventory.`, `Give it a default in the role or group_vars/all.yml, or use ${name} | default(...)`)
+            }
+          }
+        }
+      }
+      if (typeof task.register === 'string') registeredSoFar.add(task.register)
+
+      // Nested loops sharing "item"
+      if (hasLoop(task) && !task.loop_control?.loop_var) {
+        const outer = chain.slice(0, -1).reverse().find((c) => hasLoop(c.task) && loopVarOf(c.task) === 'item')
+        if (outer) {
+          add('nested-item', it, 'loop', `This loop’s item hides the item of the loop around it ("${outer.label}", ${outer.sourceFile}:${outer.line ?? '?'}). Ansible warns that 'item' is already in use, and inside here item no longer means the outer one.`, 'On the outer task: loop_control: { loop_var: outer_item }, then use outer_item where you mean the outer loop.')
+        }
+      }
+
+      // Duplicate names in one play (handlers are matched by name on purpose, so skip them)
+      if (it.kind === 'task' && typeof task.name === 'string' && !/\{\{/.test(task.name)) {
+        const byName = namesByPlay.get(play.key) ?? new Map()
+        namesByPlay.set(play.key, byName)
+        const first = byName.get(task.name)
+        if (first) add('duplicate-name', it, task.name, `Another task in this play is also called "${task.name}" (${first.sourceFile}:${first.line ?? '?'}). Logs and --start-at-task can’t tell them apart.`, 'Give each task its own name.')
+        else byName.set(task.name, it)
+      }
+
+      // Never runs with these values
+      if (it.kind === 'task' && task.when !== undefined && hosts.length) {
+        const conds = (Array.isArray(task.when) ? task.when : [task.when]).map(String)
+        const names = new Set(conds.flatMap((c) => [...rootNames(c)]))
+        const pure = names.size > 0 && [...names].every((n) => !local.has(n) && hosts.every((h) => {
+          const v = res.get(h)?.vars[n]?.winner
+          return v && v.level !== 19 && v.level !== 11 && !(typeof v.value === 'string' && /\{\{|\{%/.test(v.value))
+        }))
+        if (pure && hosts.every((h) => {
+          const ctx = Object.fromEntries(Object.entries(res.get(h).vars).map(([k, v]) => [k, v.winner.value]))
+          return conds.some((c) => { const r = evaluateWhen(c, ctx); return !r.error && r.value === false })
+        })) {
+          add('never-runs', it, conds[0].slice(0, 30), `With the values set in this project, ${conds.join(' and ')} is false for every host this play runs on (${list(hosts)}), so this task is always skipped.`, 'Check the values it depends on, or remove the task.')
+        }
+      }
+    })
+
+    // Handlers nothing notifies
+    const dynamicNotify = []
+    forEachTask(play.children ?? [], (it) => { for (const n of it.notify ?? []) if (/\{\{/.test(n)) dynamicNotify.push(n) })
+    const misspelt = new Set()
+    forEachTask(play.children ?? [], (it) => { for (const n of it.notifyMissing ?? []) misspelt.add(String(n).toLowerCase()) })
+    if (!dynamicNotify.length) {
+      forEachTask(play.children ?? [], (it) => {
+        const names = [it.task?.name, it.label, ...(it.listen ?? [])].filter(Boolean).map((s) => String(s).toLowerCase())
+        if (it.kind === 'handler' && !(it.notifiedBy?.length) && !names.some((s) => misspelt.has(s))) {
+          add('handler-unused', it, it.task?.name ?? it.label, `No task in this play notifies "${it.label}"${it.listen?.length ? ` or the topic${it.listen.length === 1 ? '' : 's'} it listens for` : ''}, so it never runs.`, 'Notify it from the task that changes what it reacts to, or remove it.')
+        }
+      })
+    }
+  }
+
+  // ── variables across hosts ──
+  const LOSER_LEVELS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 12, 14])
+  const BEATEN_BY = new Set([15, 16, 17, 18])
+  const defs = new Map()
+  for (const r of res.values()) {
+    for (const [name, v] of Object.entries(r.vars)) {
+      for (const s of v.stack) {
+        if (!s.source?.path || s.source.path.startsWith('(')) continue
+        const id = `${name}|${s.source.path}|${s.level}`
+        const d = defs.get(id) ?? { name, source: s.source, level: s.level, wins: false, winners: new Set() }
+        if (v.winner === s) d.wins = true
+        else d.winners.add(`${v.winner.level}|${v.winner.source?.path ?? ''}|${v.winner.source?.label ?? ''}`)
+        defs.set(id, d)
+      }
+    }
+  }
+  const allText = Object.entries(files).filter(([p]) => !/\.(zip|png|jpe?g)$/i.test(p)).map(([, t]) => t ?? '').join('\n')
+  // "Never used" is only safe to say when every place a variable could be read
+  // is in the project: no missing or dynamic includes, no role without its
+  // tasks, and every template or copied file present.
+  const paths = Object.keys(files)
+  let opaque = dynamicIncludeVars
+  forEachTask(model.plays.flatMap((p) => p.children ?? []), (it) => {
+    if (it.kind === 'missing' || it.dynamic) opaque = true
+    const t = it.task
+    if (!t || typeof t !== 'object') return
+    for (const [k, v] of Object.entries(t)) {
+      if (!/(^|\.)(template|copy|include_role|import_role|include_tasks|import_tasks|include_vars)$/.test(k)) continue
+      const ref = typeof v === 'string' ? v : (v?.src ?? v?.name ?? v?.file)
+      if (typeof ref !== 'string') continue
+      if (/\{\{/.test(ref)) { opaque = true; continue }
+      if (/(^|\.)(template|copy)$/.test(k) && !paths.some((p) => p === ref || p.endsWith(`/${ref}`))) opaque = true
+    }
+  })
+  const roleDirs = new Set(paths.map((p) => p.match(/^(.*?roles\/[^/]+)\/(defaults|vars|meta|handlers|templates|files)\//)?.[1]).filter(Boolean))
+  for (const r of roleDirs) if (!paths.some((p) => p.startsWith(`${r}/tasks/`))) opaque = true
+  const unusedSeen = new Set()
+  for (const d of defs.values()) {
+    if (!d.wins && LOSER_LEVELS.has(d.level) && [...d.winners].every((w) => BEATEN_BY.has(Number(w.split('|')[0])))) {
+      const [, wPath, wLabel] = [...d.winners][0].split('|')
+      add('never-wins', { sourceFile: d.source.path, line: d.source.line }, d.name, `${d.name} is set here, but ${wLabel || wPath} always wins on every host (it’s higher in Ansible’s precedence), so changing it here does nothing.`, `Change it in ${wPath || 'the place that wins'}, or move that one to role defaults if it should be overridable.`)
+    }
+    // Set but never used anywhere: the name appears nowhere except where it's set.
+    if (opaque || d.name.startsWith('ansible_') || d.name.startsWith('_') || unusedSeen.has(d.name) || ![2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15].includes(d.level)) continue
+    unusedSeen.add(d.name)
+    const uses = (allText.match(new RegExp(`\\b${d.name}\\b`, 'g')) ?? []).length
+    const sets = [...defs.values()].filter((x) => x.name === d.name).length
+    if (uses <= sets) add('unused-var', { sourceFile: d.source.path, line: d.source.line }, d.name, `Nothing in the project uses ${d.name}: no task, template or other variable mentions it.`, 'Remove it, or check for a typo where it should be used.')
+  }
+
+  const order = { error: 0, warning: 1 }
+  findings.sort((a, b) => order[a.severity] - order[b.severity] || String(a.file).localeCompare(String(b.file)) || (a.line ?? 0) - (b.line ?? 0))
+  return { findings, hostsChecked: checkedHosts.length, hostsTotal: targeted.length }
+}
+
+function handlerNames(play) {
+  const out = []
+  forEachTask(play.children ?? [], (it) => { if (it.kind === 'handler') out.push(...[it.task?.name ?? it.label, ...(it.listen ?? [])].filter(Boolean).map(String)) })
+  return out
+}
+
+function list(hosts) {
+  return hosts.length <= 3 ? hosts.join(', ') : `${hosts.slice(0, 3).join(', ')} and ${hosts.length - 3} more`
+}
+
+/**
+ * A source path as the precedence engine names it ("group_vars/web") to the
+ * file that really holds `name` (group_vars/web.yml, or a file in group_vars/web/).
+ */
+function locate(files, path, name) {
+  if (!path || files[path] !== undefined) return { file: path, line: null }
+  const keyRe = new RegExp(`^\\s*["']?${name}["']?\\s*:`, 'm')
+  const candidates = Object.keys(files).filter((p) => p === `${path}.yml` || p === `${path}.yaml` || p === `${path}.json` || p.startsWith(`${path}/`))
+  const hit = candidates.find((p) => keyRe.test(files[p] ?? '')) ?? candidates[0]
+  if (!hit) return { file: path, line: null }
+  const idx = (files[hit] ?? '').split('\n').findIndex((l) => keyRe.test(l))
+  return { file: hit, line: idx >= 0 ? idx + 1 : null }
+}
+
+/** The line, at or after a task's first line, where `needle` appears. */
+function lineNear(files, path, line, needle) {
+  const text = files[path]
+  if (!text || !needle) return line ?? null
+  const lines = text.split('\n')
+  const start = Math.max(0, (line ?? 1) - 1)
+  const end = Math.min(lines.length, start + 40)
+  for (let i = start; i < end; i += 1) if (lines[i].includes(needle)) return i + 1
+  return line ?? null
+}

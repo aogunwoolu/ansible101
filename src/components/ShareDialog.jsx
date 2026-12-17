@@ -12,7 +12,7 @@ import { Button, FieldLabel } from './ui'
 import { encodeState, encodeLockedState, shareUrlFor, MAX_LINK_HASH, shareFileContent, SHARE_FILE_EXT } from '../lib/shareUrl'
 import { filesToShare, findSecrets, replaceSecrets, taskYaml, PLACEHOLDER, kb } from '../lib/shareKit'
 
-const VIEW_LABEL = { run: 'Run order', graph: 'Graph', resolve: 'Variables', upgrade: '2.19 check' }
+const VIEW_LABEL = { run: 'Run order', graph: 'Graph', resolve: 'Variables', checks: 'Checks', upgrade: 'Checks' }
 const MIN_PASSPHRASE = 8
 
 function Check({ id, checked, onChange, children, note }) {

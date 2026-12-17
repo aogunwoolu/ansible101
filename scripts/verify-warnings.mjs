@@ -1,0 +1,85 @@
+/**
+ * Runs every case in src/lib/warningCases.js with real ansible-playbook (the
+ * oldest and newest versions in seo/versions.js) and checks:
+ *   1. Ansible fails, warns or prints what the case says
+ *   2. the warnings report exactly the expected rule (and nothing for the clean project)
+ * The project is read the same way the app reads it.
+ *
+ *   npm run verify:warnings
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import yaml from 'js-yaml'
+import { WARNING_CASES } from '../src/lib/warningCases.js'
+import { computeWarnings } from '../src/lib/warnings.js'
+import { buildProjectModel } from '../src/lib/projectModel.js'
+import { buildRunModel } from '../src/lib/runModel.js'
+import { parseInventoryText } from '../src/lib/parseInventory.js'
+import { DEFAULT_FACTS } from '../src/lib/defaultFacts.js'
+import { SAMPLE_PROJECT } from '../src/lib/sampleProject.js'
+import { CORE_VERSIONS } from '../seo/versions.js'
+import { sh, toWsl, onWindows, coreEnv } from './core.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const base = path.join(root, 'node_modules', '.cache', 'verify-warnings')
+fs.rmSync(base, { recursive: true, force: true })
+const versions = [CORE_VERSIONS[CORE_VERSIONS.length - 1], CORE_VERSIONS[0]]
+const failedRe = /^(fatal:|ERROR!|\[ERROR\])/m
+let problems = 0
+
+/** What the app does with a project: models, inventory, then the warnings. */
+export function warningsFor(files, mainPath = 'site.yml') {
+  const extra = Object.entries(files).filter(([n]) => n !== mainPath).map(([name, content], i) => ({ id: String(i), name, content }))
+  const projectModel = buildProjectModel([{ id: '__main__', name: mainPath, content: files[mainPath] }, ...extra])
+  const registry = {}
+  for (const f of extra) if (/\.ya?ml$/i.test(f.name)) { const p = yaml.load(f.content); if (p) registry[f.name] = Array.isArray(p) ? p : [p] }
+  const doc = yaml.load(files[mainPath])
+  const plays = Array.isArray(doc) ? doc : [doc]
+  const model = buildRunModel(plays, { facts: DEFAULT_FACTS, registry, sources: projectModel.files, mainPath })
+  const invPath = projectModel.inventoryCandidates[0]?.path ?? ''
+  const inventoryData = invPath ? parseInventoryText(projectModel.files[invPath]) : { groups: {} }
+  const activePlaybook = projectModel.playbookCandidates.find((p) => p.path === mainPath) ?? null
+  return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: DEFAULT_FACTS })
+}
+
+for (const c of WARNING_CASES) {
+  const dir = path.join(base, c.id)
+  for (const [name, content] of Object.entries(c.files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
+    fs.writeFileSync(path.join(dir, name), content)
+  }
+  for (const v of versions) {
+    const out = sh(`cd '${onWindows ? toWsl(dir) : dir}' && ${coreEnv(v)} ANSIBLE_NOCOLOR=1 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook -i inventory.ini site.yml 2>&1`)
+    const failed = failedRe.test(out)
+    const say = (m) => { problems += 1; console.log(`[${c.id}] ansible-core ${v}: ${m}\n${out.split('\n').filter((l) => l.trim()).slice(0, 14).map((l) => `    ${l}`).join('\n')}`) }
+    if (c.fails !== undefined && failed !== c.fails) say(`expected it to ${c.fails ? 'fail' : 'run'}`)
+    if (c.warns && !out.includes(c.warns)) say(`expected the warning "${c.warns}"`)
+    if (c.prints && !out.includes(c.prints)) say(`expected the output to include "${c.prints}"`)
+  }
+  const { findings } = warningsFor(c.files)
+  const rules = findings.map((f) => f.rule)
+  const ok = c.rule ? rules.includes(c.rule) && rules.every((r) => r === c.rule) : rules.length === 0
+  if (!ok) { problems += 1; console.log(`[${c.id}] the check reported ${JSON.stringify(findings.map((f) => `${f.rule} ${f.file}:${f.line}`))}, expected ${c.rule ?? 'nothing'}`) }
+}
+
+// The bundled example projects are realistic and must stay quiet: a false
+// positive here is a bug. The only expected finding is the precedence lesson
+// ansible-demo is built around.
+const EXPECTED = { 'ansible-demo': ['never-wins group_vars/web.yml'] }
+const readDir = (dir) => {
+  const out = {}
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (!/\.(zip|md|cfg)$/.test(e.name)) out[path.relative(dir, p).replace(/\\/g, '/')] = fs.readFileSync(p, 'utf8') } }
+  walk(dir)
+  return out
+}
+const projects = { 'sample project': Object.fromEntries(SAMPLE_PROJECT.map((f) => [f.name, f.content])) }
+for (const d of fs.readdirSync(path.join(root, 'examples'), { withFileTypes: true })) if (d.isDirectory() && d.name !== 'single-files') projects[d.name] = readDir(path.join(root, 'examples', d.name))
+for (const [name, files] of Object.entries(projects)) {
+  const got = warningsFor(files).findings.map((f) => `${f.rule} ${f.file}`).sort()
+  const want = (EXPECTED[name] ?? []).slice().sort()
+  if (JSON.stringify(got) !== JSON.stringify(want)) { problems += 1; console.log(`[example ${name}] reported ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`) }
+}
+
+console.log(`${WARNING_CASES.length} cases run in ansible-core ${versions.join(' and ')}, ${Object.keys(projects).length} example projects checked. ${problems} problem${problems === 1 ? '' : 's'}.`)
+if (problems) process.exit(1)

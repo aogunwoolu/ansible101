@@ -4,8 +4,8 @@
  * with its source and level. Rendering Jinja2 is left to the caller.
  */
 import yaml from 'js-yaml'
-import { matchHostPattern } from './ansibleLimit'
-import { parseYamlSafe } from './projectModel'
+import { matchHostPattern } from './ansibleLimit.js'
+import { parseYamlSafe } from './projectModel.js'
 
 // Low → high. Level 1 (command line connection values) carries no vars.
 export const PRECEDENCE = [

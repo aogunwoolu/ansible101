@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
-import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert } from 'lucide-react'
 import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus } from './ui'
 import { flattenModel, forEachTask } from '../lib/runModel'
 
@@ -39,7 +39,7 @@ const STRIP_COLOR = {
  */
 export default function RunList({
   model, collapsed, onToggleGroup, onExpandAll, onCollapseAll, selectedKey, onSelect,
-  statusByKey = null, hosts = [], host = null, onHostChange,
+  statusByKey = null, hosts = [], host = null, onHostChange, warningsByKey = null,
 }) {
   const scrollRef = useRef(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -176,6 +176,7 @@ export default function RunList({
                 top={(start + i) * ROW}
                 cols={cols}
                 selected={r.item.key === selectedKey}
+                warning={warningsByKey?.get(r.item.key) ?? null}
                 collapsed={collapsed.has(r.item.key)}
                 onSelect={onSelect}
                 onToggle={onToggleGroup}
@@ -197,7 +198,7 @@ export default function RunList({
   )
 }
 
-function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusByKey, hosts, host, flat, compact }) {
+function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusByKey, hosts, host, flat, compact, warning }) {
   const { item, depth } = row
   const style = { position: 'absolute', top, left: 0, right: 0, height: ROW, gridTemplateColumns: cols }
 
@@ -251,6 +252,11 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
         </span>
         <span className={`min-w-0 truncate text-sm ${isGroup ? 'font-bold' : ''} ${muted && !selected ? 'line-through decoration-1' : ''}`} title={item.label}>{item.label}</span>
         {item.loop && <RefreshCw size={12} className="shrink-0 opacity-70" aria-label="loops" />}
+        {warning && (() => {
+          const W = warning.severity === 'error' ? CircleX : TriangleAlert
+          const text = `${warning.severity === 'error' ? 'Will fail' : 'Check'}: ${warning.titles.join('; ')}`
+          return <W size={14} strokeWidth={2.4} role="img" aria-label={text} className={`shrink-0 ${selected ? '' : warning.severity === 'error' ? 'text-failed' : 'text-changed'}`}><title>{text}</title></W>
+        })()}
       </span>
       {!compact && <span title={isGroup ? undefined : item.module ?? undefined} className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>}
       <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={isGroup && item.path ? item.path : item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>

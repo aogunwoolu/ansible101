@@ -6,7 +6,7 @@ import yaml from 'js-yaml'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, CircleArrowUp,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, Check,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -14,7 +14,9 @@ import { layoutFlow } from './lib/flowLayout'
 import { parseRunLog, matchRunLog } from './lib/runLog'
 import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession, readShareFile, decodeState, isLockedHash } from './lib/shareUrl'
 import ShareDialog from './components/ShareDialog'
-import UpgradeView from './components/UpgradeView'
+import ChecksView from './components/ChecksView'
+import { computeWarnings } from './lib/warnings'
+import { checkUpgrade } from './lib/upgradeCheck'
 import UnlockScreen from './components/UnlockScreen'
 import { toMermaidFlow, toPlantUmlFlow } from './lib/exportFlowText'
 import { SAMPLE_YAML, SAMPLE_SNIPPET } from './lib/sampleYaml'
@@ -76,6 +78,7 @@ const LS = {
   inventory: 'ansible101:inventory',
   hostvars: 'ansible101:hostvars',
   theme: 'ansible101:theme',
+  checks: 'ansible101:checks',
 }
 const EDITOR_WIDTH = { def: 32, min: 20, max: 55 }
 const PANEL_WIDTH = { def: 30, min: 20, max: 45 }
@@ -188,7 +191,9 @@ export default function App() {
   const [editorPanel, setEditorPanel] = useState(null)
   const [userVars, setUserVars] = useState({})
   const [limitsShareState, setLimitsShareState] = useState(() => urlState?.limits ?? null)
-  const [view, setView] = useState(() => (globalThis.location.pathname === '/upgrade' ? 'upgrade' : readLS(LS.view, null)))
+  const [view, setView] = useState(() => (globalThis.location.pathname === '/upgrade' ? 'checks' : readLS(LS.view, null)))
+  // Warnings are on unless turned off; the 2.19 help is off unless turned on (or /upgrade was opened).
+  const [checks, setChecks] = useState(() => ({ warnings: true, upgrade: false, ...readLS(LS.checks, {}), ...(globalThis.location.pathname === '/upgrade' ? { upgrade: true } : {}) }))
   const [collapsed, setCollapsed] = useState(() => new Set())
   const [menuOpen, setMenuOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
@@ -212,6 +217,9 @@ export default function App() {
   useEffect(() => writeLS(LS.paneWidths, { editor: editorWidthPct, panel: panelWidthPct }), [editorWidthPct, panelWidthPct])
   useEffect(() => writeLS(LS.ignoredMissing, ignoredMissingRefs), [ignoredMissingRefs])
   useEffect(() => { if (view) writeLS(LS.view, view) }, [view])
+  useEffect(() => writeLS(LS.checks, checks), [checks])
+  // A link or saved view from when the 2.19 check had its own tab opens Checks with the 2.19 help on.
+  useEffect(() => { if (view === 'upgrade') { setChecks((c) => (c.upgrade ? c : { ...c, upgrade: true })); setView('checks') } }, [view])
 
   useEffect(() => {
     const onResize = () => setIsMobile(globalThis.innerWidth < 768)
@@ -391,7 +399,9 @@ export default function App() {
     if (projectDetected && view === 'graph' && !readLS(LS.view, null)) setView('resolve')
   }, [projectDetected]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const activeView = view ?? 'graph'
+  // 'upgrade' is what the 2.19 check's view was called; it's part of Checks now.
+  const checksOn = checks.warnings || checks.upgrade
+  const activeView = (() => { const v = view === 'upgrade' ? 'checks' : (view ?? 'graph'); return v === 'checks' && !checksOn ? 'run' : v })()
 
   const allTasks = useMemo(() => {
     const out = []
@@ -744,6 +754,29 @@ export default function App() {
     if (content) { const r = parseInventoryText(content); if (r.groups) return r }
     return syntheticInventory(activePlaybook?.plays)
   }, [invPath, projectModel, activePlaybook])
+  // ── checks: warnings and the 2.19 upgrade check, each only when turned on ──
+  const warnings = useMemo(() => {
+    if (!checks.warnings || mode !== 'playbook' || !model) return null
+    try {
+      return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: { ...facts, ...userVars }, mocks, extraVarsLayers })
+    } catch (e) {
+      console.warn('[ansible101] warnings failed', e)
+      return null
+    }
+  }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers])
+  const upgrade = useMemo(() => (checks.upgrade && mode === 'playbook' ? checkUpgrade(projectModel.files) : null), [checks.upgrade, mode, projectModel])
+  const checksCount = (warnings?.findings.length ?? 0) + (upgrade?.findings.length ?? 0)
+  // Run order marks: the worst finding per task.
+  const warningsByKey = useMemo(() => {
+    const m = new Map()
+    for (const f of warnings?.findings ?? []) {
+      if (!f.key) continue
+      const cur = m.get(f.key)
+      m.set(f.key, { severity: cur?.severity === 'error' || f.severity === 'error' ? 'error' : 'warning', titles: [...(cur?.titles ?? []), f.title] })
+    }
+    return m
+  }, [warnings])
+
   // Hosts a play targets come first, so the default host is a meaningful one.
   const { hosts, targeted } = useMemo(() => {
     const all = [...new Set(Object.values(inventoryData.groups).flat())].sort()
@@ -816,6 +849,18 @@ export default function App() {
   const editorValue = mode !== 'playbook' ? yamlText : activeExtra ? activeExtra.content : texts.playbook
   const editorError = mode !== 'playbook' ? null : activeExtra ? (/\.ya?ml$/i.test(activeExtra.name) ? fileErrors[activeExtra.id] ?? null : null) : parseError
   const editorPath = mode === 'playbook' ? (activeExtra?.name ?? mainPath) : `${mode}.yml`
+  // Squiggles in the editor for the file that's open.
+  const editorMarkers = useMemo(() => {
+    if (mode !== 'playbook') return null
+    const out = []
+    for (const f of warnings?.findings ?? []) {
+      if (f.file === editorPath && f.line) out.push({ line: f.line, needle: f.needle, severity: f.severity, message: `${f.title}\n\n${f.message}${f.fix ? `\n\nFix: ${f.fix}` : ''}`, source: 'Ansible101' })
+    }
+    for (const f of upgrade?.findings ?? []) {
+      if (f.file === editorPath && f.line) out.push({ line: f.line, needle: f.expr, severity: f.severity === 'breaks' ? 'warning' : 'info', message: `${f.severity === 'breaks' ? 'Breaks in ansible-core 2.19' : 'Check for 2.19'}: ${f.title}\n\n${f.message}${f.fix ? `\n\nFix: ${f.fix}` : ''}`, source: 'Ansible101 2.19 check' })
+    }
+    return out
+  }, [mode, warnings, upgrade, editorPath])
   const handleEditorChange = useCallback((v) => {
     if (mode !== 'playbook' || activeFileId === 'main') setTexts((prev) => ({ ...prev, [mode]: v ?? '' }))
     else setExtraFiles((prev) => prev.map((f) => (f.id === activeFileId ? { ...f, content: v ?? '' } : f)))
@@ -978,6 +1023,27 @@ export default function App() {
                   <button className={`${menuItem} sm:hidden`} onClick={() => { setLogOpen(true); setMenuOpen(false) }}><FileText size={15} /> Compare with a run</button>
                 )}
                 <button className={menuItem} onClick={() => runTour(mode)}><HelpCircle size={15} /> Show me around</button>
+                <div role="group" aria-label="Checks" className="my-1 border-y border-line py-1">
+                  {[
+                    { key: 'warnings', label: 'Warnings', note: 'What will fail, and likely mistakes' },
+                    { key: 'upgrade', label: '2.19 upgrade help', note: 'What ansible-core 2.19 changes' },
+                  ].map(({ key, label, note }) => (
+                    <button
+                      key={key}
+                      aria-pressed={checks[key]}
+                      className={`${menuItem} items-start`}
+                      onClick={() => setChecks((c) => ({ ...c, [key]: !c[key] }))}
+                    >
+                      <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-sm border-2 ${checks[key] ? 'border-ink bg-ink text-panel' : 'border-line2'}`}>
+                        {checks[key] && <Check size={11} strokeWidth={3} />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block">{label}</span>
+                        <span className="block text-xs text-ink3">{note}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
                 <button className={`${menuItem} ${confirmReset ? 'font-bold text-failed' : ''}`} onClick={handleReset}>
                   <RotateCcw size={15} /> {confirmReset ? 'Click again to clear everything' : 'Start over'}
                 </button>
@@ -1088,6 +1154,7 @@ export default function App() {
                       parseError={editorError}
                       path={editorPath}
                       theme={theme}
+                      markers={editorMarkers}
                     />
                   </Suspense>
                 </div>
@@ -1122,7 +1189,7 @@ export default function App() {
                 className="flex min-w-0 items-stretch gap-1 overflow-x-auto"
                 onKeyDown={(e) => {
                   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                  const order = ['run', 'graph', 'resolve', 'upgrade']
+                  const order = ['run', 'graph', 'resolve', ...(checksOn ? ['checks'] : [])]
                   const next = order[(order.indexOf(activeView) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]
                   e.preventDefault()
                   const list = e.currentTarget
@@ -1134,8 +1201,8 @@ export default function App() {
                 { key: 'run', label: 'Run order', Icon: ListOrdered },
                 { key: 'graph', label: 'Graph', Icon: GitBranch },
                 { key: 'resolve', label: 'Variables', Icon: Network },
-                { key: 'upgrade', label: '2.19 check', Icon: CircleArrowUp },
-              ].map(({ key, label, Icon }) => (
+                ...(checksOn ? [{ key: 'checks', label: 'Checks', Icon: ListChecks, count: checksCount }] : []),
+              ].map(({ key, label, Icon, count }) => (
                 <button
                   key={key}
                   role="tab"
@@ -1147,6 +1214,7 @@ export default function App() {
                 >
                   <Icon size={15} className="shrink-0" />
                   {label}
+                  {count > 0 && <span className="rounded-sm bg-panel2 px-1 font-mono text-[11px] text-ink2"><span className="sr-only">, </span>{count}<span className="sr-only"> finding{count === 1 ? '' : 's'}</span></span>}
                   {activeView === key && <span className="absolute inset-x-1 bottom-0 h-[3px] bg-signal" />}
                 </button>
               ))}
@@ -1158,7 +1226,7 @@ export default function App() {
                     <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
                   </>
                 )}
-                {model && activeView !== 'resolve' && activeView !== 'upgrade' && (
+                {model && activeView !== 'resolve' && activeView !== 'checks' && (
                   <div className="relative" ref={exportRef}>
                     <button onClick={() => setExportOpen((v) => !v)} aria-expanded={exportOpen} className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
                       <Download size={15} /> <span className="hidden lg:inline">Export</span>
@@ -1174,9 +1242,9 @@ export default function App() {
               </div>
             </div>
 
-            {activeView === 'upgrade' ? (
+            {activeView === 'checks' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
-                <UpgradeView files={projectModel.files} onJump={jumpTo} />
+                <ChecksView warnings={warnings} upgrade={upgrade} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
               </div>
             ) : activeView === 'resolve' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
@@ -1225,6 +1293,7 @@ export default function App() {
                       selectedKey={selectedKey}
                       onSelect={select}
                       statusByKey={statusByKey}
+                      warningsByKey={warningsByKey}
                       hosts={runLog?.hosts ?? []}
                       host={logHost}
                       onHostChange={setLogHost}

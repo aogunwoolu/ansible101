@@ -1,12 +1,10 @@
 /* eslint-disable react/prop-types */
 /**
- * The ansible-core 2.19 upgrade check for the open project: what 2.19 stops
- * on, and what it does differently, with the file and line and a fix.
+ * The ansible-core 2.19 upgrade check, as a section of the Checks view: what
+ * 2.19 stops on, and what it does differently, with the file and line and a fix.
  */
-import React, { useMemo, useState } from 'react'
-import { CircleArrowUp, CircleCheck, MapPin } from 'lucide-react'
-import { checkUpgrade } from '../lib/upgradeCheck'
-import { Pictogram } from './ui'
+import React, { useState } from 'react'
+import { MapPin } from 'lucide-react'
 
 function Finding({ f, onJump }) {
   const breaks = f.severity === 'breaks'
@@ -35,8 +33,17 @@ function Finding({ f, onJump }) {
   )
 }
 
-export default function UpgradeView({ files, onJump }) {
-  const { findings, scanned } = useMemo(() => checkUpgrade(files), [files])
+/** One line saying what the 2.19 check found. */
+export function upgradeSummary({ findings }) {
+  const breaks = findings.filter((f) => f.severity === 'breaks').length
+  const checks = findings.length - breaks
+  if (!findings.length) return 'Nothing here stops ansible-core 2.19'
+  return `${breaks ? `${breaks} thing${breaks === 1 ? '' : 's'} stop${breaks === 1 ? 's' : ''} 2.19` : 'Nothing stops 2.19'}${checks ? `, ${checks} to check` : ''}`
+}
+
+/** result: what checkUpgrade() returned. */
+export default function UpgradeSection({ result, onJump }) {
+  const { findings, scanned } = result
   const [onlyBreaks, setOnlyBreaks] = useState(false)
   const breaks = findings.filter((f) => f.severity === 'breaks')
   const checks = findings.filter((f) => f.severity === 'check')
@@ -44,16 +51,10 @@ export default function UpgradeView({ files, onJump }) {
   const conditionIssues = findings.some((f) => f.rule === 'non-boolean' || f.rule === 'maybe-non-boolean')
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-panel">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
-        <Pictogram icon={breaks.length ? CircleArrowUp : CircleCheck} size={32} />
-        <div className="min-w-0">
-          <h2 className="text-sm font-bold">
-            {findings.length === 0 ? 'Nothing here stops ansible-core 2.19'
-              : `${breaks.length ? `${breaks.length} thing${breaks.length === 1 ? '' : 's'} stop${breaks.length === 1 ? 's' : ''} 2.19` : 'Nothing stops 2.19'}${checks.length ? `, ${checks.length} to check` : ''}`}
-          </h2>
-          <p className="text-xs text-ink3">Checked {scanned} YAML file{scanned === 1 ? '' : 's'} for what changes from ansible-core 2.19 on (also 2.20 to 2.22).</p>
-        </div>
+    <section aria-labelledby="upgrade-heading">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-line bg-panel2 px-4 py-2">
+        <h3 id="upgrade-heading" className="text-sm font-bold">Upgrading to ansible-core 2.19</h3>
+        <p className="text-xs text-ink3">{upgradeSummary(result)}. {scanned} YAML file{scanned === 1 ? '' : 's'} checked for what changes from 2.19 on (also 2.20 to 2.22).</p>
         {breaks.length > 0 && checks.length > 0 && (
           <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-ink2">
             <input type="checkbox" checked={onlyBreaks} onChange={(e) => setOnlyBreaks(e.target.checked)} />
@@ -61,18 +62,14 @@ export default function UpgradeView({ files, onJump }) {
           </label>
         )}
       </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {shown.length > 0 && <ul aria-label="Findings">{shown.map((f, i) => <Finding key={`${f.file}:${f.line}:${f.rule}:${i}`} f={f} onJump={onJump} />)}</ul>}
-
-        <div className="border-t border-line bg-panel2 px-4 py-3 text-xs leading-relaxed text-ink2">
-          {conditionIssues && (
-            <p className="mb-2 max-w-[46em]">While you fix conditions, <code className="font-mono">ANSIBLE_ALLOW_BROKEN_CONDITIONALS=true</code> (or <code className="font-mono">allow_broken_conditionals = True</code> under <code className="font-mono">[defaults]</code> in ansible.cfg) turns that error back into a warning. Treat it as temporary.</p>
-          )}
-          <p className="mb-2 max-w-[46em]">Each rule is checked against real runs of ansible-core 2.18 and 2.19. This reads your YAML without running it, so it can&apos;t see values passed with -e (always strings), gathered facts or registered results it doesn&apos;t recognise; where a condition depends on those, it says to check it.</p>
-          <p><a href="/guides/ansible-core-2-19-upgrade" className="text-signalink underline underline-offset-2 hover:decoration-2">What changed in 2.19, with the error messages</a></p>
-        </div>
+      {shown.length > 0 && <ul aria-label="2.19 findings">{shown.map((f, i) => <Finding key={`${f.file}:${f.line}:${f.rule}:${i}`} f={f} onJump={onJump} />)}</ul>}
+      <div className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
+        {conditionIssues && (
+          <p className="mb-2 max-w-[46em]">While you fix conditions, <code className="font-mono">ANSIBLE_ALLOW_BROKEN_CONDITIONALS=true</code> (or <code className="font-mono">allow_broken_conditionals = True</code> under <code className="font-mono">[defaults]</code> in ansible.cfg) turns that error back into a warning. Treat it as temporary.</p>
+        )}
+        <p className="mb-2 max-w-[46em]">Each rule is checked against real runs of ansible-core 2.18 and 2.19. This reads your YAML without running it, so it can&apos;t see values passed with -e (always strings), gathered facts or registered results it doesn&apos;t recognise; where a condition depends on those, it says to check it.</p>
+        <p><a href="/guides/ansible-core-2-19-upgrade" className="text-signalink underline underline-offset-2 hover:decoration-2">What changed in 2.19, with the error messages</a></p>
       </div>
-    </div>
+    </section>
   )
 }

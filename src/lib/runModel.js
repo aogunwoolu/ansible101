@@ -9,7 +9,7 @@
  * precedence.js walks the same order, so a task can be shown with only the
  * variables set by the time it runs.
  */
-import { evaluateWhen, renderJinja2 } from './jinja2Engine'
+import { evaluateWhen, renderJinja2 } from './jinja2Engine.js'
 
 const MAX_DEPTH = 24
 
