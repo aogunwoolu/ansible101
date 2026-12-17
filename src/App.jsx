@@ -6,7 +6,7 @@ import yaml from 'js-yaml'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, CircleArrowUp,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -14,6 +14,7 @@ import { layoutFlow } from './lib/flowLayout'
 import { parseRunLog, matchRunLog } from './lib/runLog'
 import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession, readShareFile, decodeState, isLockedHash } from './lib/shareUrl'
 import ShareDialog from './components/ShareDialog'
+import UpgradeView from './components/UpgradeView'
 import UnlockScreen from './components/UnlockScreen'
 import { toMermaidFlow, toPlantUmlFlow } from './lib/exportFlowText'
 import { SAMPLE_YAML, SAMPLE_SNIPPET } from './lib/sampleYaml'
@@ -90,6 +91,8 @@ function writeLS(key, value) {
 
 function getModeFromPath(pathname) {
   if (pathname === '/legal') return 'about'
+  // The 2.19 check is a view of the playbook mode with its own address.
+  if (pathname === '/upgrade') return 'playbook'
   const hit = Object.entries(MODE_PATHS).find(([, p]) => p === pathname)
   return hit ? hit[0] : 'landing'
 }
@@ -185,7 +188,7 @@ export default function App() {
   const [editorPanel, setEditorPanel] = useState(null)
   const [userVars, setUserVars] = useState({})
   const [limitsShareState, setLimitsShareState] = useState(() => urlState?.limits ?? null)
-  const [view, setView] = useState(() => readLS(LS.view, null))
+  const [view, setView] = useState(() => (globalThis.location.pathname === '/upgrade' ? 'upgrade' : readLS(LS.view, null)))
   const [collapsed, setCollapsed] = useState(() => new Set())
   const [menuOpen, setMenuOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
@@ -1116,10 +1119,10 @@ export default function App() {
               <div
                 role="tablist"
                 aria-label="View"
-                className="flex items-stretch gap-1"
+                className="flex min-w-0 items-stretch gap-1 overflow-x-auto"
                 onKeyDown={(e) => {
                   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                  const order = ['run', 'graph', 'resolve']
+                  const order = ['run', 'graph', 'resolve', 'upgrade']
                   const next = order[(order.indexOf(activeView) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]
                   e.preventDefault()
                   const list = e.currentTarget
@@ -1131,6 +1134,7 @@ export default function App() {
                 { key: 'run', label: 'Run order', Icon: ListOrdered },
                 { key: 'graph', label: 'Graph', Icon: GitBranch },
                 { key: 'resolve', label: 'Variables', Icon: Network },
+                { key: 'upgrade', label: '2.19 check', Icon: CircleArrowUp },
               ].map(({ key, label, Icon }) => (
                 <button
                   key={key}
@@ -1154,7 +1158,7 @@ export default function App() {
                     <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
                   </>
                 )}
-                {model && activeView !== 'resolve' && (
+                {model && activeView !== 'resolve' && activeView !== 'upgrade' && (
                   <div className="relative" ref={exportRef}>
                     <button onClick={() => setExportOpen((v) => !v)} aria-expanded={exportOpen} className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
                       <Download size={15} /> <span className="hidden lg:inline">Export</span>
@@ -1170,7 +1174,11 @@ export default function App() {
               </div>
             </div>
 
-            {activeView === 'resolve' ? (
+            {activeView === 'upgrade' ? (
+              <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
+                <UpgradeView files={projectModel.files} onJump={jumpTo} />
+              </div>
+            ) : activeView === 'resolve' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                 <ResolveView
                   initialCompareHost={sharedCompareHost}

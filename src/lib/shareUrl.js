@@ -111,7 +111,7 @@ function compactState(yaml, facts, extraFiles = [], meta = {}) {
 function compactView(v) {
   if (!v || typeof v !== 'object') return undefined
   const out = {}
-  if (['run', 'graph', 'resolve'].includes(v.view)) out.v = v.view
+  if (['run', 'graph', 'resolve', 'upgrade'].includes(v.view)) out.v = v.view
   if (typeof v.selected === 'string' && v.selected) out.s = v.selected
   if (typeof v.host === 'string' && v.host) out.h = v.host
   if (typeof v.compareHost === 'string' && v.compareHost) out.c = v.compareHost
@@ -121,7 +121,7 @@ function compactView(v) {
 function expandView(c) {
   if (!isObject(c)) return null
   const out = {}
-  if (['run', 'graph', 'resolve'].includes(c.v)) out.view = c.v
+  if (['run', 'graph', 'resolve', 'upgrade'].includes(c.v)) out.view = c.v
   if (typeof c.s === 'string') out.selected = c.s
   if (typeof c.h === 'string') out.host = c.h
   if (typeof c.c === 'string') out.compareHost = c.c

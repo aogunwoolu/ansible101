@@ -160,6 +160,11 @@ const APP_ROUTES = [
     description: 'Paste an inventory and test --limit patterns like web:&production or all:!staging. Matching hosts are shown as you type.',
   },
   {
+    file: 'upgrade.html', path: '/upgrade',
+    title: 'Ansible 2.19 upgrade check: find what breaks before you upgrade',
+    description: 'Every place ansible-core 2.19 and later stop or act differently in a project: non-boolean conditions, {{ }} in when, range() and more, with file, line and fix.',
+  },
+  {
     file: 'about.html', path: '/about',
     title: 'About Ansible101: how it works and privacy',
     description: 'Ansible101 reads Ansible YAML in your browser and shows what it will do: run order, skipped tasks and variable values. Nothing you paste is uploaded.',

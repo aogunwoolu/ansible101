@@ -1,0 +1,519 @@
+{
+ "versions": [
+  "2.18",
+  "2.19",
+  "2.22"
+ ],
+ "results": {
+  "common-patterns": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"changed\": false, \"msg\": \"All assertions passed\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"changed\": false, \"msg\": \"All assertions passed\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"changed\": false, \"msg\": \"All assertions passed\" }"
+   }
+  },
+  "loop-item-string": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "loop-item-bool": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   }
+  },
+  "string-var": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "bool-var": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "quoted-yes": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "quoted-subexpression": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"changed\": false, \"msg\": \"All assertions passed\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "tilde-precedence": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"changed\": false, \"msg\": \"All assertions passed\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "embedded-template": {
+   "2.18": {
+    "failed": false,
+    "gist": "[WARNING]: conditional statements should not include jinja2 templating",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Syntax error in expression. Template delimiters are not supported in expressions: expected token ':', got '}'",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Syntax error in expression. Template delimiters are not supported in expressions: expected token ':', got '}'",
+    "printed": ""
+   }
+  },
+  "embedded-in-that": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"changed\": false, \"msg\": \"All assertions passed\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Syntax error in expression. Template delimiters are not supported in expressions: expected token ':', got '}'",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Syntax error in expression. Template delimiters are not supported in expressions: expected token ':', got '}'",
+    "printed": ""
+   }
+  },
+  "whole-template": {
+   "2.18": {
+    "failed": false,
+    "gist": "[WARNING]: conditional statements should not include jinja2 templating",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "range-loop": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Error rendering template: Type 'range' is unsupported for variable storage.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Error rendering template: Type 'range' is unsupported for variable storage.",
+    "printed": ""
+   }
+  },
+  "range-list": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   }
+  },
+  "stat-exists": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Action failed: ran",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Action failed: A 'failed_when' expression failed: Error while evaluating conditional: object of type 'dict' has no attribute 'exists'",
+    "printed": ""
+   }
+  },
+  "stat-stat-exists": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "rc-int": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (False) was derived from value of type 'int'. Conditionals must have a boolean result.",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (False) was derived from value of type 'int'. Conditionals must have a boolean result.",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "stdout-string": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "length-int": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'int'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (True) was derived from value of type 'int'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "and-returns-operand": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (True) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "not-string": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   }
+  },
+  "comparison": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "length-compare": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "bool-filter": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "list-of-conditions": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   }
+  },
+  "async-finished": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"ran\" }"
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (True) was derived from value of type 'int'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (True) was derived from value of type 'int'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "is-defined": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   }
+  },
+  "default-false": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   }
+  },
+  "default-string": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   },
+   "2.19": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: Conditional result (False) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   },
+   "2.22": {
+    "failed": true,
+    "gist": "[ERROR]: Task failed: A 'when' expression failed: Conditional result (False) was derived from value of type 'str'. Conditionals must have a boolean result.",
+    "printed": ""
+   }
+  },
+  "if-no-else": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"\" }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": null }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": ""
+   }
+  },
+  "replace-on-list": {
+   "2.18": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": [ \"prod1\", \"prod2\" ] }"
+   },
+   "2.19": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"['prod1', 'prod2']\" }"
+   },
+   "2.22": {
+    "failed": false,
+    "gist": "",
+    "printed": "{ \"msg\": \"['prod1', 'prod2']\" }"
+   }
+  }
+ }
+}

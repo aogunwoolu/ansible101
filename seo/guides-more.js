@@ -166,6 +166,7 @@ ${shot('pass-variables.jpg', "Ansible101 Run order view of a two-play playbook: 
     },
     body: `
 <p>ansible-core 2.19 replaced how templates are evaluated. Most playbooks keep working, but some patterns that used to pass quietly now fail with an error. This guide follows the official <a href="https://docs.ansible.com/ansible/latest/porting_guides/porting_guide_core_2.19.html">2.19 porting guide</a>. Where it doesn't cover something, this guide doesn't guess.</p>
+<p>To find these in your own project, open it in <a href="/upgrade">Ansible101's 2.19 check</a>. It lists every place below that applies, with the file, line and fix, and every rule in it is checked against real runs of ansible-core 2.18 and 2.19. It reads your files in the browser; nothing is uploaded.</p>
 
 <h2>Conditionals must return a boolean</h2>
 <p>A <code>when</code>, <code>that</code>, <code>failed_when</code> or <code>until</code> that returns anything other than true or false is now an error. Before 2.19 a non-empty string simply counted as true.</p>

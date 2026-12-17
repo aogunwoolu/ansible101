@@ -9,6 +9,8 @@ Paste a playbook, or open a project folder or .zip, at [ansible101.com](https://
 - **Variables:** for each host in your inventory, the value every variable ends up with, the file and line that set it, and every lower-priority place it was also set. Layer `-e @file` and `-e key=value` on top, and give stand-in values to `set_fact` and `register` results.
 - **Compare with a run:** paste `ansible-playbook` output (or an AWX job's stdout) and every task is marked ok, changed, failed or skipped, per host. Tasks that never ran, or that appear in the log but not in your YAML, are listed.
 
+- **2.19 check:** every place ansible-core 2.19 and later stop or behave differently, across the whole project: conditions that aren't true or false, `{{ }}` inside `when`/`that`, `range()` without `| list`, `stat` results read without `.stat`, `async_status` numbers used as booleans, text filters applied to lists, and `{% if %}` without `{% else %}`. Each comes with the file, line and a fix. Every rule is checked against real runs of ansible-core 2.18 and 2.19 (`npm run verify:upgrade`). Also at [ansible101.com/upgrade](https://ansible101.com/upgrade).
+
 There are three smaller tools beside it:
 
 - **One task:** paste a single task to get its arguments explained and templates rendered.
