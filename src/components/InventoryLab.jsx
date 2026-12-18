@@ -9,7 +9,8 @@ import {
   ArrowRightLeft,
 } from 'lucide-react'
 import { matchHostPattern } from '../lib/ansibleLimit'
-import { parseInventoryText, mergeInventories } from '../lib/parseInventory'
+import { mergeInventories } from '../lib/parseInventory'
+import { useInventoryImport, ExportCommand, ImportButton, ImportHint, ImportModal } from './InventoryImport'
 
 // ── Default sandbox inventory ────────────────────────────────────────────────
 const DEFAULT_INVENTORY = {
@@ -19,64 +20,6 @@ const DEFAULT_INVENTORY = {
   cache:      ['cache-01'],
   production: ['web-01', 'db-01', 'cache-01'],
   staging:    ['web-02', 'db-02'],
-}
-
-// ── Replace/Append modal ─────────────────────────────────────────────────────
-
-function ImportModal({ parsed, format, onConfirm, onCancel }) {
-  const groupCount = Object.keys(parsed).length
-  const hostCount  = new Set(Object.values(parsed).flat()).size
-  const boxRef = useRef(null)
-  useEffect(() => {
-    boxRef.current?.querySelector('button')?.focus()
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [onCancel])
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 ">
-      <div
-        ref={boxRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Import inventory"
-        className="rounded-sm border border-line bg-panel2 shadow-lg p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4">
-        <div className="flex items-center gap-2">
-          <FileInput size={16} className="text-ink2" />
-          <span className="text-ink font-bold">Import inventory</span>
-        </div>
-        <p className="text-ink2 text-xs leading-relaxed">
-          Detected <span className="font-bold">{format.toUpperCase()}</span> inventory with{' '}
-          <span className="text-signalink">{groupCount} group{groupCount !== 1 ? 's' : ''}</span> and{' '}
-          <span className="text-signalink">{hostCount} unique host{hostCount !== 1 ? 's' : ''}</span>.
-        </p>
-        <p className="text-ink2 text-xs">What would you like to do with your existing inventory?</p>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <button
-            onClick={() => onConfirm('replace')}
-            className="flex-1 py-2 rounded-sm border-2 border-ink bg-panel text-ink font-bold
-              text-xs hover:bg-panel2 transition-all"
-          >
-            Replace
-          </button>
-          <button
-            onClick={() => onConfirm('append')}
-            className="flex-1 py-2 rounded-sm border-2 border-signal bg-signal text-onsignal font-bold
-              text-xs hover:bg-signalhover transition-all"
-          >
-            Append
-          </button>
-          <button
-            onClick={onCancel}
-            className="px-3 py-2 rounded border border-line text-ink3
-              text-xs hover:text-ink2 transition-all"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
-  )
 }
 
 // ── Inventory Editor ─────────────────────────────────────────────────────────
@@ -199,11 +142,8 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
 
 function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsChange, onSyncToPlaybook }) {
   const [newGroup, setNewGroup]       = useState('')
-  const [isDragging, setIsDragging]   = useState(false)
-  const [importError, setImportError] = useState(null)
   const [pending, setPending]         = useState(null)
-  const [cmdCopied, setCmdCopied]     = useState(false)
-  const fileInputRef = useRef(null)
+  const imp = useInventoryImport(setPending)
 
   const allHosts = useMemo(() => [...new Set(Object.values(inventory).flat())].sort(), [inventory])
 
@@ -244,17 +184,6 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
 
   const handleReset = () => { onInventoryChange(DEFAULT_INVENTORY); onHostvarsChange({}) }
 
-  // ── Import pipeline ───────────────────────────────────────────
-  const tryImport = useCallback((text) => {
-    setImportError(null)
-    const { groups, format, hostvars, error } = parseInventoryText(text)
-    if (error || !groups) {
-      setImportError(error || 'Could not parse inventory.')
-      return
-    }
-    setPending({ groups, format, hostvars: hostvars ?? {} })
-  }, [])
-
   const handleConfirm = useCallback((mode) => {
     if (!pending) return
     onInventoryChange((prev) => mergeInventories(prev, pending.groups, mode))
@@ -266,46 +195,6 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
     setPending(null)
   }, [pending, onInventoryChange, onHostvarsChange])
 
-  // File upload
-  const handleFileChange = useCallback((e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = (ev) => tryImport(ev.target.result)
-    reader.readAsText(file)
-    e.target.value = ''
-  }, [tryImport])
-
-  // Drag & drop
-  const handleDragOver = useCallback((e) => {
-    e.preventDefault()
-    setIsDragging(true)
-  }, [])
-  const handleDragLeave = useCallback(() => setIsDragging(false), [])
-  const handleDrop = useCallback((e) => {
-    e.preventDefault()
-    setIsDragging(false)
-    const file = e.dataTransfer.files?.[0]
-    if (file) {
-      const reader = new FileReader()
-      reader.onload = (ev) => tryImport(ev.target.result)
-      reader.readAsText(file)
-    } else {
-      // Plain text dragged in
-      const text = e.dataTransfer.getData('text/plain')
-      if (text) tryImport(text)
-    }
-  }, [tryImport])
-
-  // Paste anywhere on this panel
-  const handlePaste = useCallback((e) => {
-    const text = e.clipboardData?.getData('text/plain')
-    if (text && text.trim()) {
-      e.preventDefault()
-      tryImport(text)
-    }
-  }, [tryImport])
-
   const groupOrder = ['all', ...Object.keys(inventory).filter((g) => g !== 'all').sort()]
 
   return (
@@ -314,21 +203,20 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
         <ImportModal
           parsed={pending.groups}
           format={pending.format}
-          onConfirm={handleConfirm}
+          question="What would you like to do with your existing inventory?"
+          actions={[{ label: 'Replace', onClick: () => handleConfirm('replace') }, { label: 'Append', onClick: () => handleConfirm('append'), primary: true }]}
           onCancel={() => setPending(null)}
         />
       )}
 
       <div
         className={`flex flex-col h-full overflow-hidden transition-colors
-          ${isDragging ? 'bg-signalsoft' : ''}`}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onPaste={handlePaste}
+          ${imp.isDragging ? 'bg-signalsoft' : ''}`}
+        {...imp.dropProps}
+        onPaste={imp.onPaste}
       >
         {/* Drag overlay */}
-        {isDragging && (
+        {imp.isDragging && (
           <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
             <div className="rounded-sm border-2 border-dashed border-signal bg-panel px-8 py-6 flex flex-col items-center gap-2">
               <Upload size={24} className="text-ink2" />
@@ -355,17 +243,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               Use in Playbook
             </button>
           )}
-          <button
-            data-tour="inventory-import"
-            onClick={() => fileInputRef.current?.click()}
-            title="Upload inventory file"
-            className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-              text-xs text-ink3 hover:text-ink hover:border-ink transition-all min-h-[36px] sm:min-h-7"
-          >
-            <Upload size={10} />
-            Import
-          </button>
-          <input ref={fileInputRef} type="file" accept=".json,.ini,.cfg,.yml,.yaml,.inv,*" className="hidden" onChange={handleFileChange} />
+          <ImportButton imp={imp} tour="inventory-import" />
           <button
             onClick={handleReset}
             className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
@@ -378,38 +256,8 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
 
         {/* Command hint + import bar */}
         <div className="px-4 py-2 border-b border-line bg-panel flex flex-col gap-1.5 shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="text-ink3 text-xs shrink-0">Export from Ansible:</span>
-            <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap bg-panel2 border border-line rounded px-2 py-0.5 text-xs font-mono text-ink select-all">
-              ansible-inventory -i &lt;source&gt; --list &gt; inventory.json
-            </code>
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText('ansible-inventory -i <source> --list > inventory.json')
-                setCmdCopied(true)
-                setTimeout(() => setCmdCopied(false), 2000)
-              }}
-              title="Copy command"
-              className={`flex items-center gap-1 px-2 py-0.5 rounded border text-xs transition-all
-                min-h-[36px] sm:min-h-7
-                ${cmdCopied
-                  ? 'border-ok text-white bg-ok'
-                  : 'border-line text-ink3 hover:text-ink hover:border-ink'}`}
-            >
-              {cmdCopied ? <Check size={10} /> : <Copy size={10} />}
-              {cmdCopied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <span className="text-ink3 text-xs flex flex-wrap items-center gap-1.5">
-              Then paste it here, drop the file on this panel, or click Import. JSON, INI and YAML all work.
-            </span>
-            {importError && (
-              <span className="flex items-center gap-1 text-failed text-xs sm:ml-auto">
-                <AlertTriangle size={10} />{importError}
-              </span>
-            )}
-          </div>
+          <ExportCommand command="ansible-inventory -i <source> --list > inventory.json" />
+          <ImportHint imp={imp} />
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 relative">

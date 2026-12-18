@@ -9,6 +9,7 @@ import React, { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Cloud, TriangleAlert, Check } from 'lucide-react'
 import { explainPlugin, keyedGroupPatterns, groupOrigin, exampleHosts, safeGroupName } from '../lib/dynamicInventory'
 import { dumpYaml } from '../lib/yamlSchema'
+import { useInventoryImport, ExportCommand, ImportButton, ImportHint, ImportModal } from './InventoryImport'
 
 const BUILTIN_PATTERNS = new Set(['all', 'localhost', '127.0.0.1', 'ungrouped'])
 
@@ -21,8 +22,9 @@ function patternGroups(hosts) {
 
 export default function DynamicInventoryPanel({ path, cfg, plays = [], standInText = '', onStandInChange, onUseList, standInActive, groups = {}, simErrors = [] }) {
   const [open, setOpen] = useState(!standInActive)
-  const [pasted, setPasted] = useState('')
-  const [pasteError, setPasteError] = useState(null)
+  // Real output comes in the same way as on the Inventory tab: paste, drop or Import.
+  const [pending, setPending] = useState(null)
+  const imp = useInventoryImport(setPending)
   const sentences = useMemo(() => explainPlugin(cfg), [cfg])
   const patterns = useMemo(() => keyedGroupPatterns(cfg), [cfg])
   const used = useMemo(() => {
@@ -32,25 +34,25 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
   }, [plays, cfg])
   const base = path.split('/').pop().replace(/\.ya?ml$/i, '')
   const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : ''
-  const listPath = `${dir}${base}.list.json`
+  const listFile = `${base}.list.json`
+  const importPath = (format) => `${dir}${base}.list.${format === 'ini' ? 'ini' : format === 'yaml' ? 'yml' : 'json'}`
   const hostGroups = useMemo(() => {
     const out = {}
     for (const [g, hs] of Object.entries(groups)) if (g !== 'all') for (const h of hs) (out[h] ??= []).push(g)
     return out
   }, [groups])
 
-  const usePasted = () => {
-    try {
-      const doc = JSON.parse(pasted)
-      if (!doc || typeof doc !== 'object' || (!doc._meta && !doc.all)) throw new Error('That doesn’t look like ansible-inventory --list output (no "_meta" or "all").')
-      setPasteError(null)
-      onUseList?.(listPath, JSON.stringify(doc, null, 2))
-    } catch (e) {
-      setPasteError(e.message.startsWith('That') ? e.message : `Not valid JSON: ${e.message}`)
-    }
-  }
-
   return (
+    <>
+    {pending && (
+      <ImportModal
+        parsed={pending.groups}
+        format={pending.format}
+        question={`Add it to the project as ${importPath(pending.format)} and use it as the inventory?`}
+        actions={[{ label: 'Use it', primary: true, onClick: () => { onUseList?.(importPath(pending.format), pending.text); setPending(null) } }]}
+        onCancel={() => setPending(null)}
+      />
+    )}
     <section className="rounded-sm border border-line bg-panel2 text-xs text-ink" aria-label="Dynamic inventory">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left">
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -119,19 +121,20 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
             )}
           </div>
 
-          <div>
-            <h4 className="mb-1 font-bold">Or use what it really finds</h4>
-            <p className="mb-1 leading-relaxed text-ink2">Run this where your cloud access is, and paste the output. It becomes an inventory file in the project (<code className="font-mono">{listPath}</code>); nothing is uploaded.</p>
-            <pre className="mb-1.5 overflow-x-auto rounded-sm border border-line bg-panel px-2 py-1 font-mono">ansible-inventory -i {path} --list</pre>
-            <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={3} spellCheck={false} aria-label="ansible-inventory --list output" placeholder='{"_meta": {"hostvars": {...}}, "all": {...}}'
-              className="w-full rounded-sm border border-line bg-panel px-2 py-1.5 font-mono text-xs text-ink outline-none focus:border-line2" />
-            <div className="mt-1 flex items-center gap-2">
-              <button type="button" disabled={!pasted.trim()} onClick={usePasted} className="rounded-sm border-2 border-ink px-2 py-0.5 font-bold disabled:border-line disabled:text-ink3">Use this output</button>
-              {pasteError && <span className="text-failed">{pasteError}</span>}
+          <div {...imp.dropProps} onPaste={imp.onPaste} className={`-mx-1 rounded-sm px-1 py-0.5 ${imp.isDragging ? 'bg-signalsoft' : ''}`}>
+            <div className="mb-1 flex items-center gap-2">
+              <h4 className="flex-1 font-bold">Or use what it really finds</h4>
+              <ImportButton imp={imp} />
+            </div>
+            <p className="mb-1.5 leading-relaxed text-ink2">Run this where your cloud access is. The result becomes an inventory file in the project and is used instead of the stand-in hosts; nothing is uploaded.</p>
+            <div className="flex flex-col gap-1.5">
+              <ExportCommand command={`ansible-inventory -i ${path} --list > ${listFile}`} />
+              <ImportHint imp={imp} where="this section" />
             </div>
           </div>
         </div>
       )}
     </section>
+    </>
   )
 }
