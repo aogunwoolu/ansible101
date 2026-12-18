@@ -116,10 +116,45 @@ export function ImportHint({ imp, where = 'this panel' }) {
   )
 }
 
-/** What was found, and what to do with it. actions: [{ label, onClick, primary }]. */
-export function ImportModal({ parsed, format, question, actions, onCancel }) {
+/** "Detected JSON inventory with 3 groups and 1 unique host." */
+function Detected({ parsed, format }) {
   const groupCount = Object.keys(parsed).length
   const hostCount = new Set(Object.values(parsed).flat()).size
+  return (
+    <>
+      Detected <span className="font-bold">{String(format).toUpperCase()}</span> inventory with{' '}
+      <span className="text-signalink">{groupCount} group{groupCount !== 1 ? 's' : ''}</span> and{' '}
+      <span className="text-signalink">{hostCount} unique host{hostCount !== 1 ? 's' : ''}</span>.
+    </>
+  )
+}
+
+const actionClass = (primary) => `rounded-sm border-2 font-bold text-xs transition-all ${primary ? 'border-signal bg-signal text-onsignal hover:bg-signalhover' : 'border-ink bg-panel text-ink hover:bg-panel2'}`
+
+/**
+ * What was found and what to do with it, in place: for when nothing is at
+ * risk, so there's nothing to stop and confirm (the dynamic inventory panel).
+ */
+export function ImportSummary({ parsed, format, question, actions, onCancel }) {
+  // Bring it into view where it appeared, with the first action ready for Enter.
+  const ref = useRef(null)
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); ref.current?.querySelector('button')?.focus({ preventScroll: true }) }, [parsed])
+  return (
+    <div ref={ref} role="status" className="mt-2 flex flex-col gap-2 rounded-sm border border-line bg-panel px-3 py-2 text-xs">
+      <p className="text-ink2 leading-relaxed"><Detected parsed={parsed} format={format} /> {question}</p>
+      <div className="flex flex-wrap gap-2">
+        {actions.map((a) => <button key={a.label} type="button" onClick={a.onClick} className={`px-3 py-1 ${actionClass(a.primary)}`}>{a.label}</button>)}
+        <button type="button" onClick={onCancel} className="px-3 py-1 rounded border border-line text-ink3 hover:text-ink2 transition-all">Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The same, as a dialog: for when the choice can lose work (Replace on the
+ * Inventory tab). actions: [{ label, onClick, primary }].
+ */
+export function ImportModal({ parsed, format, question, actions, onCancel }) {
   const boxRef = useRef(null)
   useEffect(() => {
     boxRef.current?.querySelector('button')?.focus()
@@ -130,21 +165,17 @@ export function ImportModal({ parsed, format, question, actions, onCancel }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 ">
       <div ref={boxRef} role="dialog" aria-modal="true" aria-label="Import inventory"
-        className="rounded-sm border border-line bg-panel2 shadow-lg p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4">
+        className="rounded-sm border border-line bg-panel2 shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)] p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <FileInput size={16} className="text-ink2" />
           <span className="text-ink font-bold">Import inventory</span>
         </div>
-        <p className="text-ink2 text-xs leading-relaxed">
-          Detected <span className="font-bold">{String(format).toUpperCase()}</span> inventory with{' '}
-          <span className="text-signalink">{groupCount} group{groupCount !== 1 ? 's' : ''}</span> and{' '}
-          <span className="text-signalink">{hostCount} unique host{hostCount !== 1 ? 's' : ''}</span>.
-        </p>
+        <p className="text-ink2 text-xs leading-relaxed"><Detected parsed={parsed} format={format} /></p>
         <p className="text-ink2 text-xs">{question}</p>
         <div className="flex flex-col gap-2 sm:flex-row">
           {actions.map((a) => (
             <button key={a.label} type="button" onClick={a.onClick}
-              className={`flex-1 py-2 rounded-sm border-2 font-bold text-xs transition-all ${a.primary ? 'border-signal bg-signal text-onsignal hover:bg-signalhover' : 'border-ink bg-panel text-ink hover:bg-panel2'}`}>
+              className={`flex-1 py-2 ${actionClass(a.primary)}`}>
               {a.label}
             </button>
           ))}

@@ -9,7 +9,7 @@ import React, { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Cloud, TriangleAlert, Check } from 'lucide-react'
 import { explainPlugin, keyedGroupPatterns, groupOrigin, exampleHosts, safeGroupName } from '../lib/dynamicInventory'
 import { dumpYaml } from '../lib/yamlSchema'
-import { useInventoryImport, ExportCommand, ImportButton, ImportHint, ImportModal } from './InventoryImport'
+import { useInventoryImport, ExportCommand, ImportButton, ImportHint, ImportSummary } from './InventoryImport'
 
 const BUILTIN_PATTERNS = new Set(['all', 'localhost', '127.0.0.1', 'ungrouped'])
 
@@ -43,16 +43,6 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
   }, [groups])
 
   return (
-    <>
-    {pending && (
-      <ImportModal
-        parsed={pending.groups}
-        format={pending.format}
-        question={`Add it to the project as ${importPath(pending.format)} and use it as the inventory?`}
-        actions={[{ label: 'Use it', primary: true, onClick: () => { onUseList?.(importPath(pending.format), pending.text); setPending(null) } }]}
-        onCancel={() => setPending(null)}
-      />
-    )}
     <section className="rounded-sm border border-line bg-panel2 text-xs text-ink" aria-label="Dynamic inventory">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left">
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -131,10 +121,19 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
               <ExportCommand command={`ansible-inventory -i ${path} --list > ${listFile}`} />
               <ImportHint imp={imp} where="this section" />
             </div>
+            {/* Nothing is lost by using it (it's a new file, and the picker switches back), so no dialog. */}
+            {pending && (
+              <ImportSummary
+                parsed={pending.groups}
+                format={pending.format}
+                question={`Add it to the project as ${importPath(pending.format)} and use it as the inventory?`}
+                actions={[{ label: 'Use it', primary: true, onClick: () => { onUseList?.(importPath(pending.format), pending.text); setPending(null) } }]}
+                onCancel={() => setPending(null)}
+              />
+            )}
           </div>
         </div>
       )}
     </section>
-    </>
   )
 }
