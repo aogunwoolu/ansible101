@@ -58,6 +58,8 @@ function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wr
         onPaneClick={() => onSelect?.(null)}
         nodesConnectable={false}
         nodesDraggable={false}
+        // Connectors carry no action, so Tab goes straight from node to node.
+        edgesFocusable={false}
         elementsSelectable
         onlyRenderVisibleElements={nodes.length > 200}
         minZoom={0.08}

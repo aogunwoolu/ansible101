@@ -47,7 +47,7 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
   const problems = used.filter(([g, u]) => !u.origin || (standInActive && !groups[g]?.length)).length
   const made = [
     ...(cfg.info.group ? [{ name: cfg.info.group, how: 'every host it finds' }] : []),
-    ...patterns.map((p) => ({ name: safeGroupName(p.pattern.replace(/<.*>/, '…')), how: <>one per value of <code className="font-mono">{p.key}</code>{p.parent ? <>, inside <code className="font-mono">{safeGroupName(p.parent)}</code></> : null}{p.defaultValue ? <>; empty: <code className="font-mono">{p.defaultValue}</code></> : null}</> })),
+    ...patterns.map((p) => ({ name: `${safeGroupName(p.pattern.slice(0, p.pattern.indexOf('<')))}<${p.key}>`, how: <>one per value of <code className="font-mono">{p.key}</code>{p.parent ? <>, inside <code className="font-mono">{safeGroupName(p.parent)}</code></> : null}{p.defaultValue ? <>; empty: <code className="font-mono">{p.defaultValue}</code></> : null}</> })),
     ...Object.entries(cfg.groups).map(([g, cond]) => ({ name: safeGroupName(g), how: <>when <code className="font-mono">{String(cond)}</code></> })),
   ]
   const hostCount = Object.keys(hostGroups).length
@@ -85,7 +85,7 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
                     return (
                       <li key={g} className="flex items-start gap-1.5">
                         {u.origin && !empty ? <Check size={12} className="mt-0.5 shrink-0 text-ok" /> : <TriangleAlert size={12} className="mt-0.5 shrink-0 text-changed" />}
-                        <span><code className="font-mono">{g}</code> <span className="text-ink2">{!u.origin ? 'isn’t a group this inventory makes' : empty ? 'has none of the stand-in hosts: check the spelling' : u.origin}</span></span>
+                        <span><code className="font-mono">{g}</code> <span className="text-ink2">{!u.origin ? 'isn’t a group this inventory makes' : empty ? `has none of the stand-in hosts: give one ${u.origin.replace(/^hosts whose /, '')}` : u.origin}</span></span>
                       </li>
                     )
                   })}
@@ -114,7 +114,7 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
                   className="w-full rounded-sm border border-line bg-panel px-2 py-1.5 font-mono text-xs text-ink outline-none focus:border-line2"
                 />
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  {!standInText && <button type="button" onClick={() => onStandInChange?.(dumpYaml(exampleHosts(cfg)))} className="rounded-sm border border-line px-2 py-0.5 hover:border-line2">Start from an example</button>}
+                  {!standInText && <button type="button" onClick={() => onStandInChange?.(dumpYaml(exampleHosts(cfg, used.map(([g]) => g))))} className="rounded-sm border border-line px-2 py-0.5 hover:border-line2">Start from an example</button>}
                   {standInText && <button type="button" onClick={() => onStandInChange?.('')} className="rounded-sm px-2 py-0.5 text-ink2 hover:text-ink">Clear</button>}
                   {simErrors.length > 0 && <span className="text-changed">{simErrors[0]}</span>}
                 </div>

@@ -21,6 +21,7 @@ import RuntimeMocksPanel from './RuntimeMocksPanel'
 import MockContextPanel from './MockContextPanel'
 import Select from './Select'
 import ImportControls from './ImportControls'
+import { PathLine } from './ui'
 import DynamicInventoryPanel from './DynamicInventoryPanel'
 
 /** Render a value against the host context. Returns {raw, rendered, error, undef, unresolved}. */
@@ -63,7 +64,7 @@ export default function ResolveView({
   projectModel, mainPath = 'playbook.yml', facts = {}, onFactsChange, onUseInFlow, onOpenInJinja2, onAddFiles, onOpenLimits, onJump, dropProps = {}, isDragging = false, isProcessing = false, dropError = null,
   invPath, onInvPathChange, host, onHostChange, inventoryData, hosts,
   picked, setPicked, pairs, setPairs, mocks, setMocks, extraVarsLayers, initialCompareHost = null,
-  standInText = '', onStandInChange, onUseInventoryList,
+  standInText = '', onStandInChange, onUseInventoryList, compactSide = false,
 }) {
   const persisted = useMemo(() => loadResolverState(), [])
   const invCandidates = projectModel.inventoryCandidates
@@ -273,8 +274,10 @@ export default function ResolveView({
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Find a variable"
             aria-label="Find a variable"
+            data-find
             className="w-full bg-transparent text-xs text-ink outline-none placeholder:text-ink3"
           />
+          {!filter && <kbd className="hidden rounded-sm border border-line px-1 font-mono text-xs text-ink3 sm:inline" title="Press / to find">/</kbd>}
         </label>
         <FilterMenu
           options={[
@@ -300,7 +303,7 @@ export default function ResolveView({
           />
         </div>
       )}
-      {isMobile && resolution && (
+      {(isMobile || (compactSide && !selectedVar)) && resolution && (
         <div className="shrink-0 border-b border-line bg-panel px-3 py-2">
           <HostSummary resolution={resolution} host={host} synthetic={inventoryData.synthetic && !inventoryData.plugin} encryptedFiles={encryptedFiles} onJump={onJump} onOpenLimits={onOpenLimits}
             onUseInFlow={() => onUseInFlow?.(handoffContext())} onOpenInJinja2={() => onOpenInJinja2?.(handoffContext())} compact />
@@ -341,7 +344,7 @@ export default function ResolveView({
                       onClick={() => setSelectedVar(name)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVar(name) } }}
                       tabIndex={0}
-                      className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-panel2' : 'hover:bg-panel2'}`}
+                      className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-signalsoft' : 'hover:bg-panel2'}`}
                     >
                       <td className="px-3 py-1.5 align-top">
                         <span className={`block text-xs font-mono break-all ${referenced.has(name) ? 'text-signalink' : 'text-ink2'}`}>{name}</span>
@@ -359,7 +362,7 @@ export default function ResolveView({
                             {info ? (
                               <>
                                 <ValueText v={renderVal(info.winner.value, ctx)} />
-                                <SourceLine winner={info.winner} onJump={onJump} />
+                                <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} />
                               </>
                             ) : <span className="text-xs text-ink3">not set</span>}
                           </td>
@@ -377,7 +380,7 @@ export default function ResolveView({
                 <tr className="text-xs text-ink3 text-left">
                   <th className="px-3 py-2 font-medium">Variable</th>
                   <th className="px-3 py-2 font-medium">Final value</th>
-                  {!isMobile && <th className="px-3 py-2 font-medium">Set by</th>}
+                  {!isMobile && <th className="px-3 py-2 font-medium" title="The number is the precedence level, 1 to 22: higher wins. -e is 22.">Set by <span className="font-normal text-ink3">(level · file)</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -392,7 +395,7 @@ export default function ResolveView({
                       onClick={() => setSelectedVar(name)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVar(name) } }}
                       tabIndex={0}
-                      className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-panel2' : 'hover:bg-panel2'}`}
+                      className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-signalsoft' : 'hover:bg-panel2'}`}
                     >
                       <td className="px-3 py-1.5 align-top">
                         <span className={`text-xs font-mono ${referenced.has(name) ? 'text-signalink' : 'text-ink2'}`}>{name}</span>
@@ -400,18 +403,18 @@ export default function ResolveView({
                           <span className="ml-1.5 text-xs text-ink3" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'} that lost`}>+{shadowed}</span>
                         )}
                         {/* On a phone the source sits under the name instead of in its own column. */}
-                        {isMobile && <SourceLine winner={info.winner} onJump={onJump} />}
+                        {isMobile && <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} />}
                       </td>
-                      <td className="px-3 py-1.5 align-top max-w-[280px]">
+                      <td className="min-w-[16ch] max-w-[280px] px-3 py-1.5 align-top">
                         {v.locked || v.store ? <SecretText v={v} /> : v.rendered != null
                           ? (
                             <div className="flex flex-col">
-                              <span className={`text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
-                              <span className="text-xs font-mono text-ink3 break-all">{v.raw}</span>
+                              <span className={`text-xs font-mono break-words ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
+                              <span className="text-xs font-mono text-ink3 break-words">{v.raw}</span>
                             </div>
                           )
                           : (
-                            <span className={`text-xs font-mono break-all ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
+                            <span className={`text-xs font-mono break-words ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
                           )}
                         {v.error && <span className="block text-xs text-changed">{v.error}</span>}
                       </td>
@@ -422,13 +425,7 @@ export default function ResolveView({
                           <span className="min-w-0">
                             <span className="block truncate max-w-[220px] text-xs text-ink2" title={info.winner.source?.label}>{info.winner.source?.label}</span>
                             {info.winner.source?.path && !info.winner.source.path.startsWith('(') && (
-                              <button
-                                onClick={(e) => { e.stopPropagation(); onJump?.(info.winner.source.path, info.winner.source.line) }}
-                                className="block truncate max-w-[220px] font-mono text-xs text-signalink underline underline-offset-2"
-                                title="Show in the editor"
-                              >
-                                {info.winner.source.path}{info.winner.source.line ? `:${info.winner.source.line}` : ''}
-                              </button>
+                              <span className="block max-w-[260px]"><SourceLink files={projectModel.files} source={info.winner.source} name={name} onJump={onJump} /></span>
                             )}
                           </span>
                         </div>
@@ -442,8 +439,8 @@ export default function ResolveView({
           )}
         </div>
 
-        {/* Precedence stack: side panel on desktop */}
-        {!isMobile && (
+        {/* Precedence stack: side panel on desktop. With the source pane also open on a smaller screen, only while a variable is picked. */}
+        {!isMobile && (!compactSide || selectedVar) && (
           <div data-tour="resolver-stack" className="w-[40%] min-w-[280px] shrink-0 border-l border-line overflow-y-auto bg-panel">
             {!anySel ? (
               resolution ? (
@@ -526,21 +523,43 @@ function ValueText({ v }) {
   return <span className={`block text-xs font-mono break-all ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
 }
 
-/** Precedence level, source and a jump link, on one line under a value. */
-function SourceLine({ winner, onJump }) {
-  const path = winner.source?.path
+/**
+ * The file and line a value really comes from. Sources can name a directory
+ * (group_vars/prod) or a file without a line (an INI inventory): find the file
+ * and the line that sets this name, so there's always something to open.
+ */
+function locateSource(files, source, name) {
+  const path = source?.path
+  if (!path || path.startsWith('(')) return { path: null, line: null }
+  const re = new RegExp(`(^|\\s)["']?${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*[:=]`)
+  const lineIn = (p) => { const i = String(files[p] ?? '').split('\n').findIndex((l) => re.test(l)); return i >= 0 ? i + 1 : null }
+  if (files[path] !== undefined) return { path, line: source.line ?? lineIn(path) }
+  const candidates = Object.keys(files).filter((p) => p === `${path}.yml` || p === `${path}.yaml` || p === `${path}.json` || p.startsWith(`${path}/`))
+  for (const p of candidates) { const l = lineIn(p); if (l) return { path: p, line: l } }
+  return candidates[0] ? { path: candidates[0], line: null } : { path, line: source.line ?? null }
+}
+
+/** The source as a link that keeps file:line readable however narrow the column. */
+function SourceLink({ files, source, name, onJump }) {
+  const { path, line } = locateSource(files, source, name)
+  if (!path) return <span className="truncate text-xs text-ink2">{source?.label}</span>
   return (
-    <span className="mt-0.5 flex w-full items-center gap-1.5 min-w-0">
+    <button
+      onClick={(e) => { e.stopPropagation(); onJump?.(path, line) }}
+      className="flex min-w-0 max-w-full text-left font-mono text-xs text-signalink underline underline-offset-2"
+      title={`${source?.label}: ${path}${line ? `:${line}` : ''}. Show in the editor`}
+    >
+      <PathLine path={path} line={line} />
+    </button>
+  )
+}
+
+/** Precedence level, source and a jump link, on one line under a value. */
+function SourceLine({ winner, onJump, files = {}, name }) {
+  return (
+    <span className="mt-0.5 flex w-full min-w-0 items-center gap-1.5">
       <LevelChip level={winner.level} />
-      {path && !path.startsWith('(') ? (
-        <button
-          onClick={(e) => { e.stopPropagation(); onJump?.(path, winner.source.line) }}
-          className="min-w-0 truncate text-left font-mono text-xs text-signalink underline underline-offset-2"
-          title={`${winner.source?.label}: ${path}${winner.source.line ? `:${winner.source.line}` : ''}. Show in the editor`}
-        >
-          {path}{winner.source.line ? `:${winner.source.line}` : ''}
-        </button>
-      ) : <span className="truncate text-xs text-ink2">{winner.source?.label}</span>}
+      <SourceLink files={files} source={winner.source} name={name} onJump={onJump} />
     </span>
   )
 }

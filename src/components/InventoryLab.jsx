@@ -182,7 +182,17 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
     setNewGroup('')
   }
 
-  const handleReset = () => { onInventoryChange(DEFAULT_INVENTORY); onHostvarsChange({}) }
+  const [confirmReset, setConfirmReset] = useState(false)
+  useEffect(() => {
+    if (!confirmReset) return undefined
+    const t = setTimeout(() => setConfirmReset(false), 4000)
+    return () => clearTimeout(t)
+  }, [confirmReset])
+  const handleReset = () => {
+    if (!confirmReset) { setConfirmReset(true); return }
+    setConfirmReset(false)
+    onInventoryChange(DEFAULT_INVENTORY); onHostvarsChange({})
+  }
 
   const handleConfirm = useCallback((mode) => {
     if (!pending) return
@@ -246,11 +256,11 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
           <ImportButton imp={imp} tour="inventory-import" />
           <button
             onClick={handleReset}
-            className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-              text-xs text-ink3 hover:text-ink2 hover:border-line2 transition-all min-h-[36px] sm:min-h-7"
+            title="Go back to the example inventory"
+            className={`ml-1 flex items-center gap-1 px-2 py-0.5 rounded-sm border text-xs transition-all min-h-[36px] sm:min-h-7 ${confirmReset ? 'border-failed font-bold text-failed' : 'border-line text-ink3 hover:text-ink2 hover:border-line2'}`}
           >
             <RefreshCw size={10} />
-            Reset
+            {confirmReset ? 'Click again to reset' : 'Reset'}
           </button>
         </div>
 
@@ -609,7 +619,8 @@ function GroupResultCard({ groupName, groupHosts, matchedSet, limit, hostvars, o
 }
 
 function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, onLimitChange }) {
-  const [showRef, setShowRef] = useState(false)
+  // Examples are where you start, so they're open until a pattern is typed.
+  const [showRef, setShowRef] = useState(() => !limit)
 
   // Also support comma-separated (ansible accepts both : and ,)
   const normalisedLimit = limit.replace(/,/g, ':')
@@ -716,8 +727,19 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
           )}
         </div>
 
-        {/* Per-group breakdown */}
+        {/* With a pattern: what it hits, group by group. Without one: just the hosts, since the groups are on the left. */}
         <div data-tour="limit-results">
+        {!matchedSet ? (
+          <>
+            <div className="mb-2 text-xs text-ink2">Type a pattern to see which of these {allHosts.length} hosts it hits. Click a host for its variables.</div>
+            <div className="flex flex-wrap gap-1.5">
+              {allHosts.map((h) => (
+                <MatchedHostBadge key={h} name={h} matched neutral hasHostvars={!!(hostvars?.[h] && Object.keys(hostvars[h]).length > 0)} onClick={() => onHostClick?.(h)} />
+              ))}
+            </div>
+          </>
+        ) : (
+        <>
         <div className="text-xs text-ink2 mb-2">
           Groups
         </div>
@@ -734,6 +756,8 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
             />
           )
         ))}
+        </>
+        )}
         </div>
       </div>
     </div>

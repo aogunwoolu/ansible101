@@ -173,6 +173,8 @@ export default function App() {
   const initialMode = useMemo(() => modeFromLocation(urlState), [urlState])
   const [mode, setMode] = useState(initialMode)
   const [isMobile, setIsMobile] = useState(() => globalThis.innerWidth < 768)
+  // Below this width, the source pane plus the run and the task panel would be four columns.
+  const [roomy, setRoomy] = useState(() => globalThis.innerWidth >= 1680)
   const [checkingSession, setCheckingSession] = useState(() => !urlState)
 
   const [texts, setTexts] = useState(() => {
@@ -234,7 +236,7 @@ export default function App() {
   useEffect(() => { if (view === 'upgrade') { setChecks((c) => (c.upgrade ? c : { ...c, upgrade: true })); setView('checks') } }, [view])
 
   useEffect(() => {
-    const onResize = () => setIsMobile(globalThis.innerWidth < 768)
+    const onResize = () => { setIsMobile(globalThis.innerWidth < 768); setRoomy(globalThis.innerWidth >= 1680) }
     globalThis.addEventListener('resize', onResize)
     return () => globalThis.removeEventListener('resize', onResize)
   }, [])
@@ -490,8 +492,14 @@ export default function App() {
         setHighlight(null)
         return
       }
-      // Step through the run from anywhere (the run list handles its own keys).
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k') && mode === 'playbook' && allTasks.length && !document.querySelector('.driver-active')) {
+      // "/" goes to the view's Find box, as in most tools with a search field.
+      if (e.key === '/' && mode === 'playbook' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const find = document.querySelector('[data-find]')
+        if (find) { e.preventDefault(); find.focus(); find.select?.() }
+        return
+      }
+      // Step through the run from anywhere on Run order or Graph (the run list handles its own keys).
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k') && mode === 'playbook' && (activeView === 'run' || activeView === 'graph') && allTasks.length && !document.querySelector('.driver-active')) {
         const i = allTasks.findIndex((t) => t.key === selectedKey)
         const forward = e.key === 'ArrowDown' || e.key === 'j'
         const target = i === -1 ? allTasks[0] : allTasks[i + (forward ? 1 : -1)]
@@ -500,7 +508,7 @@ export default function App() {
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select])
+  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select, activeView])
 
   const flow = useMemo(
     () => (model && activeView === 'graph' ? layoutFlow(model, { collapsed, selectedKey, statusByKey, host: logHost }) : { nodes: [], edges: [] }),
@@ -1045,6 +1053,9 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-ground text-ink md:h-screen md:overflow-hidden">
+      <a href="#main-view" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:rounded-sm focus:bg-panel focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-ink">Skip to the view</a>
+      {/* Screen readers hear where the selection moved as you step through the run. */}
+      <p className="sr-only" aria-live="polite">{mode === 'playbook' && selectedEntry && model ? `${selectedEntry.item.n ? `Task ${selectedEntry.item.n} of ${model.taskCount}: ` : ''}${selectedEntry.item.label}` : ''}</p>
       <header className="relative z-30 flex h-12 shrink-0 items-center gap-2 bg-sign px-2 text-signink md:gap-4 md:px-4">
         <button onClick={() => goTo('landing')} className="rounded-sm px-2 py-1 text-lg font-bold hover:bg-white/10">Ansible101</button>
         <nav aria-label="Mode" className="flex h-full items-stretch">
@@ -1127,23 +1138,6 @@ export default function App() {
       )}
 
       <WhatsNewDialog open={news.open} onClose={news.close} />
-      {/* The location band is about position in the run, so it shows where the run is the subject. */}
-      {mode === 'playbook' && (parseError || activeView === 'run' || activeView === 'graph') && (
-        <LocationBand
-          model={model}
-          entry={selectedEntry}
-          allTasks={allTasks}
-          parseError={parseError}
-          mainPath={mainPath}
-          missingCount={missingCount}
-          runLog={runLog}
-          onSelect={select}
-          onJump={jumpTo}
-          entryPicker={entryOptions.length > 1 ? (
-            <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
-          ) : null}
-        />
-      )}
 
       <div ref={bodyRowRef} {...(mode === 'playbook' ? dropProps : {})} className="relative flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         {mode === 'playbook' && (isDragging || isProcessing || dropError) && (
@@ -1277,7 +1271,7 @@ export default function App() {
               <div
                 role="tablist"
                 aria-label="View"
-                className="flex min-w-0 items-stretch gap-1 overflow-x-auto"
+                className="flex min-w-0 items-stretch gap-0.5 overflow-x-auto [scrollbar-width:none] sm:gap-1"
                 onKeyDown={(e) => {
                   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
                   const order = ['run', 'graph', 'resolve', 'checks']
@@ -1289,11 +1283,11 @@ export default function App() {
                 }}
               >
               {[
-                { key: 'run', label: 'Run order', Icon: ListOrdered },
-                { key: 'graph', label: 'Graph', Icon: GitBranch },
-                { key: 'resolve', label: 'Variables', Icon: Network },
-                { key: 'checks', label: 'Checks', Icon: ListChecks, count: checksCount },
-              ].map(({ key, label, Icon, count }) => (
+                { key: 'run', label: 'Run order', short: 'Run', Icon: ListOrdered },
+                { key: 'graph', label: 'Graph', short: 'Graph', Icon: GitBranch },
+                { key: 'resolve', label: 'Variables', short: 'Vars', Icon: Network },
+                { key: 'checks', label: 'Checks', short: 'Checks', Icon: ListChecks, count: checksCount },
+              ].map(({ key, label, short, Icon, count }) => (
                 <button
                   key={key}
                   role="tab"
@@ -1303,8 +1297,9 @@ export default function App() {
                   onClick={() => setView(key)}
                   className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
                 >
-                  <Icon size={15} className="shrink-0" />
-                  {label}
+                  <Icon size={15} className="hidden shrink-0 sm:block" />
+                  {/* On a phone, short labels so all four tabs fit without scrolling. */}
+                  <span className="sm:hidden" aria-hidden="true">{short}</span><span className="sr-only sm:not-sr-only">{label}</span>
                   {count > 0 && <span className="rounded-sm bg-panel2 px-1 font-mono text-xs text-ink2"><span className="sr-only">, </span>{count}<span className="sr-only"> finding{count === 1 ? '' : 's'}</span></span>}
                   {activeView === key && <span className="absolute inset-x-1 bottom-0 h-[3px] bg-signal" />}
                 </button>
@@ -1319,6 +1314,24 @@ export default function App() {
               </div>
             </div>
 
+      {/* Under the tabs, so they never move. Position in the run matters on Run order and Graph (and a YAML error everywhere). */}
+      {(parseError || activeView === 'run' || activeView === 'graph') && (
+        <LocationBand
+          model={model}
+          entry={selectedEntry}
+          allTasks={allTasks}
+          parseError={parseError}
+          mainPath={mainPath}
+          missingCount={missingCount}
+          runLog={runLog}
+          onSelect={select}
+          onJump={jumpTo}
+          entryPicker={entryOptions.length > 1 ? (
+            <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
+          ) : null}
+        />
+      )}
+            <span id="main-view" tabIndex={-1} className="sr-only">Current view</span>
             {activeView === 'checks' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                 <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} checks={checks} onToggle={(k) => setChecks((c) => ({ ...c, [k]: !c[k] }))} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
@@ -1352,13 +1365,14 @@ export default function App() {
                   mocks={mocks}
                   setMocks={setMocks}
                   extraVarsLayers={extraVarsLayers}
+                  compactSide={sourceOpen && !roomy}
                   standInText={standIns[invPath] ?? ''}
                   onStandInChange={setStandIn}
                   onUseInventoryList={(p, content) => { dropIntoProject([{ name: p, content }]); setInvPath(p) }}
                 />
               </div>
             ) : (
-              <div ref={viewRowRef} className="flex w-full flex-col overflow-hidden md:min-h-0 md:flex-1 md:flex-row">
+              <div ref={viewRowRef} className="relative flex w-full flex-col overflow-hidden md:min-h-0 md:flex-1 md:flex-row">
                 <div className="flex h-[62vh] shrink-0 flex-col overflow-hidden border-b border-line md:h-auto md:min-h-0 md:min-w-0 md:flex-1 md:border-b-0" data-tour="flow-pane">
                   {!model ? (
                     <EmptyFlow parseError={parseError} />
@@ -1390,12 +1404,14 @@ export default function App() {
                     </Suspense>
                   )}
                 </div>
-                {selectedKey && !isMobile && <ResizeHandle containerRef={viewRowRef} value={panelWidthPct} min={PANEL_WIDTH.min} max={PANEL_WIDTH.max} onChange={setPanelWidthPct} label="Resize the task panel" reverse />}
+                {selectedKey && !isMobile && !(sourceOpen && !roomy) && <ResizeHandle containerRef={viewRowRef} value={panelWidthPct} min={PANEL_WIDTH.min} max={PANEL_WIDTH.max} onChange={setPanelWidthPct} label="Resize the task panel" reverse />}
                 {selectedKey && (
                 <aside
                   className={isMobile
                     ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[72vh] flex-col overflow-hidden border-t-2 border-ink bg-panel shadow-[0_-12px_28px_-10px_rgb(0_0_0/0.4)]'
-                    : 'relative flex shrink-0 flex-col overflow-hidden border-l border-line bg-panel md:min-h-0'}
+                    : sourceOpen && !roomy
+                      ? 'absolute inset-y-0 right-0 z-30 flex flex-col overflow-hidden border-l-2 border-ink bg-panel shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]'
+                      : 'relative flex shrink-0 flex-col overflow-hidden border-l border-line bg-panel md:min-h-0'}
                   style={!isMobile ? { width: `${panelWidthPct}%`, minWidth: 280 } : undefined}
                   data-tour="human-sidebar"
                   aria-label="Selected task"

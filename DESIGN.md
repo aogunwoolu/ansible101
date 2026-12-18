@@ -128,7 +128,18 @@ Atkinson Hyperlegible for all UI text, bold for anything that acts as a sign (he
 
 ## Layout
 
-Playbook mode: top bar, location band, then editor (with file tree) | run view | task panel, separated by keyboard-resizable handles. The run view has three tabs: Run order (virtualised table with an overview strip), Graph (a single straight spine; groups are nested boxes; notify edges only for the selected task), Variables. Playbooks over 120 tasks open on run order with groups collapsed. Below 768px everything stacks, with the run first and the editor after it.
+One focus per screen; everything else is one click away. Chrome above the content stays at the top bar, the location band where it applies, and one tab row.
+
+Playbook mode: top bar, then the view tabs, then the view. The location band appears only on Run order and Graph, where position in the run is the subject (and always for a YAML error); Start from lives in it. Variables and Checks have their own one-row context instead.
+
+- **Source pane** (file tree + editor) sits at the left, keyboard-resizable. It is closed by default for a project (the engineer reads file:line here and edits in their own editor) and open for a single pasted playbook. Any file:line link opens it at that line; Ctrl+B or Cmd+B toggles it; the tab row shows "Source" when it's closed.
+- **Task panel** appears only while a task is selected (Esc or its close button deselects). Below 768px it is a bottom sheet.
+- **Inputs** (-e, registered and set_fact values, facts, test values) is one side sheet opened from the tab row, with a count when any are set. Nothing else holds inputs in playbook mode.
+- **Variables:** one context row (inventory, host, compare, find, a single Filter menu). The right column shows the host (groups, plays, encrypted files, "Use in Run order") until a variable is picked, then its precedence stack.
+- **Checks:** its switches (Warnings, 2.19 upgrade) are chips in the view, not in a menu. The tab is always there.
+- The ⋯ menu holds app-level things only: What's new (with a dot until seen), the tour, theme, export, feedback, About, and Start over last.
+
+Run order: virtualised table with an overview strip. The task column is capped (600px) so module and file:line stay beside the name on wide screens; below 640px the table shows the task and its notes only. Graph: a single straight spine; groups are nested boxes; notify edges only for the selected task. Playbooks over 120 tasks open on run order with groups collapsed. Help that explains a feature stays behind a disclosure or in the tour, not open on every visit; a feature announcement never takes a band across the work.
 
 ### Reference pages (guides, filters, modules, errors)
 

@@ -142,3 +142,20 @@ export function Panel({ title, icon, actions, children, className = '' }) {
     </section>
   )
 }
+
+/**
+ * A file path with its line, truncated in the middle: when space runs out the
+ * folders give way, and `main.yml:2` stays readable. The full path is in the title.
+ */
+export function PathLine({ path, line, className = '' }) {
+  const full = `${path}${line ? `:${line}` : ''}`
+  const i = String(path).lastIndexOf('/')
+  const dir = i >= 0 ? path.slice(0, i + 1) : ''
+  const base = i >= 0 ? path.slice(i + 1) : path
+  return (
+    <span className={`inline-flex min-w-0 max-w-full ${className}`} title={full}>
+      {dir && <span className="min-w-0 truncate">{dir}</span>}
+      <span className="shrink-0 whitespace-nowrap">{base}{line ? `:${line}` : ''}</span>
+    </span>
+  )
+}

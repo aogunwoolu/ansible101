@@ -28,11 +28,12 @@ function defineThemes(m) {
     base: 'vs',
     inherit: true,
     rules: [
-      { token: 'type', foreground: '00489C', fontStyle: 'bold' },
-      { token: 'string', foreground: '1E6B34' },
-      { token: 'number', foreground: 'A33A00' },
-      { token: 'keyword', foreground: '7A1FA2' },
-      { token: 'comment', foreground: '7A7A72', fontStyle: 'italic' },
+      // Monochrome: green, orange and red mean state everywhere else, so code doesn't use them.
+      { token: 'type', foreground: '121212', fontStyle: 'bold' },
+      { token: 'string', foreground: '42423E' },
+      { token: 'number', foreground: '121212' },
+      { token: 'keyword', foreground: '121212', fontStyle: 'bold' },
+      { token: 'comment', foreground: '686862', fontStyle: 'italic' },
     ],
     colors: {
       'editor.background': '#FFFFFF',
@@ -54,11 +55,11 @@ function defineThemes(m) {
     base: 'vs-dark',
     inherit: true,
     rules: [
-      { token: 'type', foreground: '84B4F6', fontStyle: 'bold' },
-      { token: 'string', foreground: '9BD6A0' },
-      { token: 'number', foreground: 'FFB27A' },
-      { token: 'keyword', foreground: 'D7A8F0' },
-      { token: 'comment', foreground: '8A8A84', fontStyle: 'italic' },
+      { token: 'type', foreground: 'ECECE7', fontStyle: 'bold' },
+      { token: 'string', foreground: 'C4C4BE' },
+      { token: 'number', foreground: 'ECECE7' },
+      { token: 'keyword', foreground: 'ECECE7', fontStyle: 'bold' },
+      { token: 'comment', foreground: '96968F', fontStyle: 'italic' },
     ],
     colors: {
       'editor.background': '#1E1E1D',
@@ -159,7 +160,8 @@ export default function YamlEditor({ value, onChange, highlightLine, language = 
           fontFamily: "'JetBrains Mono', Consolas, monospace",
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
-          wordWrap: 'on',
+          // Like the engineer's own editor: long lines scroll rather than wrap mid-expression.
+          wordWrap: 'off',
           tabSize: 2,
           insertSpaces: true,
           automaticLayout: true,

@@ -24,7 +24,7 @@ function ArgRow({ name, value, facts }) {
       <div className="min-w-0">
         <span className="text-ink break-all">{shown}</span>
         {rendered && (
-          <div className={`mt-0.5 break-all ${rendered.error ? 'text-failed' : 'text-ok'}`}>
+          <div className={`mt-0.5 break-all ${rendered.error ? 'text-failed' : 'text-ink'}`}>
             = {rendered.error ? rendered.error : rendered.result || '(empty)'}
           </div>
         )}

@@ -1,8 +1,8 @@
 /* eslint-disable react/prop-types */
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ClipboardPaste, Loader2, AlertCircle, ListOrdered, Network, FileCode, Zap, Filter,
-  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck, MessageSquare, Newspaper,
+  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck, MessageSquare, Newspaper, MoreHorizontal,
 } from 'lucide-react'
 import { readDataTransferFiles } from '../lib/useFileDrop'
 import ImportControls from './ImportControls'
@@ -33,6 +33,17 @@ const EXAMPLES = [
  */
 export default function Landing({ onText, onFiles, onSample, onMode, onResume, lastSession, onTour, onAbout, onFeedback, theme, onToggleTheme }) {
   const news = useWhatsNew()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef(null)
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setMenuOpen(false) }
+    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); menuRef.current?.querySelector('button')?.focus() } }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [menuOpen])
+  const menuItem = 'flex w-full items-center gap-2.5 rounded-sm px-3 py-2 text-left text-sm hover:bg-panel2'
   const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -85,16 +96,22 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
             </button>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-1">
-          <button onClick={news.show} aria-label={news.unseen ? "What's new (something new)" : "What's new"} className="relative inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-signink2 hover:text-signink sm:px-2.5">
-            <Newspaper size={15} />{news.unseen && <NewDot className="left-1.5 top-1" />}<span className="hidden sm:inline">What&apos;s new</span>
+        <div className="relative ml-auto" ref={menuRef}>
+          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
+            <MoreHorizontal size={18} />
+            {news.unseen && <NewDot className="right-1 top-1" />}
           </button>
-          <button onClick={onTour} className="hidden h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink lg:inline-flex"><HelpCircle size={15} /> Tour</button>
-          <button onClick={onFeedback} aria-label="Send feedback" className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-signink2 hover:text-signink sm:px-2.5"><MessageSquare size={15} /><span className="hidden sm:inline">Feedback</span></button>
-          <button onClick={onAbout} className="hidden h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink sm:inline-flex"><Info size={15} /> About</button>
-          <button onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} className="grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
+          {menuOpen && (
+            <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
+              <button className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
+              <button className={menuItem} onClick={() => { setMenuOpen(false); onTour() }}><HelpCircle size={15} /> Show me around</button>
+              <button className={menuItem} onClick={() => { onToggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
+              <div className="my-1 border-t border-line pt-1">
+                <button className={menuItem} onClick={() => { setMenuOpen(false); onFeedback() }}><MessageSquare size={15} /> Send feedback</button>
+                <button className={menuItem} onClick={() => { setMenuOpen(false); onAbout() }}><Info size={15} /> About and privacy</button>
+              </div>
+            </div>
+          )}
         </div>
       </header>
       <WhatsNewDialog open={news.open} onClose={news.close} />
@@ -103,7 +120,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
         <Pictogram icon={ArrowRight} size={36} />
         <div className="min-w-0">
           <div className="text-lg font-bold leading-tight">Start</div>
-          <div className="truncate text-sm text-onsignal/85">
+          <div className="text-sm text-onsignal/85 sm:truncate">
             Paste or open a playbook, a whole project, one task, a Jinja2 expression or an inventory. It works out which.
           </div>
         </div>
@@ -185,6 +202,8 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">↑ ↓</kbd></dt><dd>move through the run</dd>
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">← →</kbd></dt><dd>collapse or expand a role</dd>
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">Esc</kbd></dt><dd>clear the selection</dd>
+            <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">/</kbd></dt><dd>find a task or variable</dd>
+            <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">{MOD}+B</kbd></dt><dd>show or hide the source</dd>
             </dl>
           </section>
 

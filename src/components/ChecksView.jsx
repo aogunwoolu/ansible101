@@ -24,7 +24,7 @@ function Warning({ f, onJump, onSelect, onMute }) {
           </span>
         )}
         <span className="text-sm font-bold text-ink">{f.title}</span>
-        <span className="ml-auto flex min-w-0 items-center gap-3">
+        <span className="flex min-w-0 items-center gap-3">
           {f.key && onSelect && (
             <button type="button" onClick={() => onSelect(f.key)} title="Show this task in Run order"
               className="-my-1 inline-flex shrink-0 items-center gap-1 py-1 text-xs text-signalink underline decoration-1 underline-offset-2 hover:decoration-2">
@@ -209,7 +209,7 @@ export default function ChecksView({ warnings, upgrade, dependencies = null, mut
         <div role="group" aria-label="Which checks run" className="flex shrink-0 items-center gap-1.5">
           {[['warnings', 'Warnings', 'What will fail, and likely mistakes. Also underlined in the editor.'], ['upgrade', '2.19 upgrade', 'What ansible-core 2.19 and later stop on or change']].map(([k, label, hint]) => (
             <button key={k} type="button" aria-pressed={Boolean(checks[k])} title={hint} onClick={() => onToggle?.(k)}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-sm border px-2 text-xs ${checks[k] ? 'border-ink bg-ink font-bold text-panel' : 'border-line text-ink2 hover:border-line2 hover:text-ink'}`}>
+              className={`inline-flex h-7 items-center gap-1.5 rounded-sm border-2 px-2 text-xs ${checks[k] ? 'border-ink font-bold text-ink' : 'border-line text-ink2 hover:border-line2 hover:text-ink'}`}>
               {checks[k] && <Check size={12} strokeWidth={3} />}{label}
             </button>
           ))}

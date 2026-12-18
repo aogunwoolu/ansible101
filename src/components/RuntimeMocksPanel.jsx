@@ -34,11 +34,11 @@ export default function RuntimeMocksPanel({ runtimeVars = [], mocks = {}, onMock
       {!collapsed && (
         <div className="px-3 pb-3 grid grid-cols-1 gap-1.5">
           {runtimeVars.map((rv) => (
-            <div key={`${rv.name}@${rv.level}`} className="flex items-center gap-2">
-              <span className={`text-xs px-1 py-px rounded bg-panel2 border border-line shrink-0 ${KIND_COLOR[rv.kind] ?? 'text-ink2'}`}>
+            <div key={`${rv.name}@${rv.level}`} className="grid grid-cols-[5.5rem_7rem_minmax(0,1fr)] items-center gap-2">
+              <span className={`justify-self-start text-xs px-1 py-px rounded-sm bg-panel2 border border-line ${KIND_COLOR[rv.kind] ?? 'text-ink2'}`}>
                 {rv.kind}
               </span>
-              <label className="text-xs font-mono text-ink2 w-28 truncate shrink-0" title={`${rv.name}: ${LEVEL_LABEL[rv.level]} (level ${rv.level})`}>
+              <label className="text-xs font-mono text-ink2 truncate" title={`${rv.name}: ${LEVEL_LABEL[rv.level]} (level ${rv.level})`}>
                 {rv.name}
               </label>
               <input

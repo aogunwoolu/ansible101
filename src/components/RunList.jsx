@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert } from 'lucide-react'
-import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus } from './ui'
+import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus, PathLine } from './ui'
 import { flattenModel, forEachTask } from '../lib/runModel'
 
 const ROW = 36
@@ -127,11 +127,12 @@ export default function RunList({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Find among ${model.taskCount} tasks by name, module or file`}
-            aria-label="Find a task"
+            placeholder={`Find among ${model.taskCount} tasks`}
+            aria-label="Find a task by name, module or file"
+            data-find
             className="w-full bg-transparent text-sm outline-none placeholder:text-ink3"
           />
-          {query && <button onClick={() => setQuery('')} aria-label="Clear search" className="text-ink3 hover:text-ink"><X size={14} /></button>}
+          {query ? <button onClick={() => setQuery('')} aria-label="Clear search" className="text-ink3 hover:text-ink"><X size={14} /></button> : <kbd className="hidden rounded-sm border border-line px-1 font-mono text-xs text-ink3 sm:inline" title="Press / to find">/</kbd>}
         </label>
         {statusByKey && hosts.length > 4 && (
           <select value={host ?? ''} onChange={(e) => onHostChange?.(e.target.value)} aria-label="Host from run log" className="h-8 rounded-sm border-2 border-line2 bg-panel px-2 text-sm">
@@ -264,7 +265,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
       </span>
       {!compact && !bare && <span title={isGroup ? undefined : item.module ?? undefined} className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>}
       {!bare && <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={isGroup && item.path ? item.path : item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>
-        {isGroup && item.path ? groupWhere(item) : item.sourceFile ? `${shortPath(item.sourceFile)}${item.line ? `:${item.line}` : ''}` : ''}
+        {isGroup && item.path ? groupWhere(item) : item.sourceFile ? <PathLine path={item.sourceFile} line={item.line} /> : ''}
       </span>}
       {hosts
         ? hosts.map((h) => <span key={h}>{!isGroup && <StatusChip status={rowStatus(item, statusByKey, h)} />}</span>)

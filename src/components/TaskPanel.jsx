@@ -326,8 +326,8 @@ function Condition({ item }) {
       <Heading>Runs only if</Heading>
       <div className={`rounded-sm border-2 px-2.5 py-2 ${item.skipped ? 'border-dashed border-line2' : 'border-ink'}`}>
         <code className="text-[13px] break-all">{item.cond.label}</code>
-        <div className={`mt-1 text-xs font-bold ${item.skipped ? 'text-skipped' : 'text-ok'}`}>
-          {item.skipped ? 'False with your mock facts, so it is skipped' : 'True with your mock facts'}
+        <div className={`mt-1 text-xs font-bold ${item.skipped ? 'text-skipped' : 'text-ink'}`}>
+          {item.skipped ? 'False with the facts in Inputs, so it is skipped' : 'True with the facts in Inputs'}
         </div>
       </div>
     </>

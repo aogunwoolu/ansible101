@@ -174,25 +174,47 @@ export function simulate(cfg, hosts) {
   return { groups, hostvars, errors }
 }
 
-/** A stand-in host to start from, with the variables the config refers to. */
-export function exampleHosts(cfg) {
-  const host = {}
-  const set = (path, value) => {
-    const parts = path.split('.')
-    let o = host
-    parts.slice(0, -1).forEach((p) => { o[p] = isMapping(o[p]) ? o[p] : {}; o = o[p] })
-    if (!(parts.at(-1) in o)) o[parts.at(-1)] = value
+/**
+ * Stand-in hosts to start from: one for each group the plays target that a
+ * keyed_groups entry can make (hosts: role_web with key tags.Role and prefix
+ * role gives a host tagged Role: web), so the example lands where the plays
+ * look. Other keys get a plausible value; AWS hosts get the usual details.
+ */
+export function exampleHosts(cfg, targets = []) {
+  const simple = cfg.keyedGroups.filter((k) => /^[\w.]+$/.test(String(k.key ?? '')))
+  // Which keyed group can make this target, and with what value?
+  const valueFor = (group) => {
+    for (const k of simple) {
+      const prefix = k.prefix ?? ''
+      const sep = prefix === '' && !cfg.leadingSeparator ? '' : (k.separator ?? '_')
+      const head = safeGroupName(`${prefix}${sep}`)
+      if (head && group.startsWith(head) && group.length > head.length && !String(k.key).endsWith('tags')) return { key: String(k.key), value: group.slice(head.length) }
+    }
+    return null
   }
-  // What the cloud gives every host first, then whatever the config groups by.
-  if (cfg.short === 'aws_ec2') {
-    set('tags', { Name: 'web-1', role: 'web' })
-    set('private_ip_address', '10.0.1.11')
-    set('instance_type', 't3.small')
-    set('placement', { availability_zone: 'eu-west-1a', region: 'eu-west-1' })
+  const wanted = targets.map(valueFor).filter(Boolean)
+  const build = (i, fixed) => {
+    const host = {}
+    const set = (path, value, overwrite = false) => {
+      const parts = path.split('.')
+      let o = host
+      parts.slice(0, -1).forEach((p) => { o[p] = isMapping(o[p]) ? o[p] : {}; o = o[p] })
+      if (overwrite || !(parts.at(-1) in o)) o[parts.at(-1)] = value
+    }
+    if (fixed) set(fixed.key, fixed.value, true)
+    for (const k of simple) {
+      const key = String(k.key)
+      if (key.endsWith('tags')) continue
+      set(key, /zone|region/.test(key) ? 'eu-west-1a' : /type/.test(key) ? 't3.small' : /env/i.test(key) ? 'prod' : /role/i.test(key) ? 'web' : 'example')
+    }
+    if (cfg.short === 'aws_ec2') {
+      set('tags.Name', `${fixed?.value ?? 'web'}-${i + 1}`)
+      set('private_ip_address', `10.0.${i + 1}.11`)
+      set('instance_type', 't3.small')
+      set('placement', { availability_zone: 'eu-west-1a', region: 'eu-west-1' })
+    }
+    return host
   }
-  for (const k of cfg.keyedGroups) {
-    const key = String(k.key ?? '')
-    if (/^[\w.]+$/.test(key)) set(key, key.endsWith('tags') ? { role: 'web', env: 'prod' } : /role/.test(key) ? 'web' : /env/.test(key) ? 'prod' : /zone|region/.test(key) ? 'eu-west-1a' : /type/.test(key) ? 't3.small' : 'example')
-  }  const name = cfg.short === 'aws_ec2' ? '10.0.1.11' : 'host-1'
-  return { [name]: host }
+  const hosts = wanted.length ? wanted.slice(0, 4).map((w, i) => build(i, w)) : [build(0, null)]
+  return Object.fromEntries(hosts.map((h, i) => [cfg.short === 'aws_ec2' ? `10.0.${i + 1}.11` : `host-${i + 1}`, h]))
 }
