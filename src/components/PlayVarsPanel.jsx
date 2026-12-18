@@ -91,7 +91,7 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
           <Variable size={13} />
-          Test values
+          Test values for variables
           <span className="font-normal text-ink3">
             {detectedVars.length} variable{detectedVars.length === 1 ? '' : 's'} used in this playbook
           </span>

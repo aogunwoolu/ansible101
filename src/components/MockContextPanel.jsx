@@ -57,7 +57,7 @@ export default function MockContextPanel({ facts, onFactsChange, defaultCollapse
       >
         {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         <Database size={13} />
-        Mock facts
+        Facts
         <span className="font-normal text-ink3">used by when: and {'{{ }}'}</span>
         {error && <AlertCircle size={12} className="ml-auto text-failed" />}
       </button>

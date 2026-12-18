@@ -25,7 +25,7 @@ export default function RuntimeMocksPanel({ runtimeVars = [], mocks = {}, onMock
       >
         {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         <Zap size={13} />
-        Runtime values
+        Registered and set_fact values
         <span className="font-normal text-ink3">
           {runtimeVars.length} only known while the playbook runs
         </span>

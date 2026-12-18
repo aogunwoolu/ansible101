@@ -1,55 +1,66 @@
 /* eslint-disable react/prop-types */
-import React, { useState } from 'react'
-import { X, ChevronDown, ChevronUp } from 'lucide-react'
+/**
+ * What's new: a list you open when you want it, never a band across the work.
+ * A dot marks the button until the current list has been seen once.
+ */
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 
-// Bump when there is something new to announce; a dismissal only hides this version.
-const VERSION = '2026-12-compare-roles'
+// Bump when there is something new to announce.
+const VERSION = '2026-12-checks'
 const KEY = 'ansible101:seenChanges'
 
 const CHANGES = [
-  ['Compare two hosts', 'In Variables, pick a second host to see only the variables whose value or source differs, including ones that match today but come from different files.'],
-  ['Start from a role', 'Open a role or a collection on its own and it runs straight away. The Start from menu also runs any role, or one of its task files, without a playbook.'],
-  ['Install it as an app', 'Use the install button in your browser’s address bar. It opens offline, and .yml files get an Open with Ansible101 option.'],
-  ['Examples for every filter', 'Each filter step in the Jinja2 view links to a page of examples, all run in real Ansible: ansible101.com/filters. Common errors are explained at ansible101.com/errors.'],
-  ['More accurate Jinja2', 'Comparison tests in select and selectattr, list + list, negative indexes, Python string methods, dict(), subelements, combine with list_merge, and Ansible’s exact to_json and to_yaml output.'],
-  ['Run order', 'Every task in the order Ansible runs it, with the file and line it lives in. Handles repos with thousands of tasks; step through with the Next button or the arrow keys.'],
-  ['A cleaner graph', 'One straight line from top to bottom. Roles, includes and blocks collapse, and notify arrows only appear for the task you pick, so nothing crosses.'],
-  ['Compare with a real run', 'Paste ansible-playbook or AWX output and each task is marked ok, changed, failed or skipped, per host.'],
-  ['Exact sources for variables', 'Every value links to the file and line that set it, including group_vars, host_vars, role defaults, collections and -e.'],
-  ['Whole repositories', 'Role dependencies, collection roles, blocks with rescue and always, include_role with tasks_from, import_playbook and role handlers.'],
-  ['Finding your way in big runs', 'An outline of plays and roles beside the run order, a bar showing which play and role you have scrolled into, task counts on every role, and a button to skip past the current role.'],
+  ['Checks', 'What Ansible will stop on and what is probably a mistake, underlined in the editor and marked in Run order. Warnings that the files you haven’t added could explain stay quiet.'],
+  ['Secrets by name', 'vault_* names count as set wherever an encrypted file applies, and lookups into HashiCorp Vault and other stores are named. Nothing is ever decrypted or fetched.'],
+  ['requirements.yml', 'Roles and collections the playbook uses, next to what requirements.yml asks for, with a warning for anything a fresh checkout won’t have.'],
+  ['Dynamic inventories', 'aws_ec2.yml and other plugin configs explained, with stand-in hosts to see which groups each lands in, or real ansible-inventory output to use instead.'],
+  ['ansible-core 2.19 help', 'Turn it on in Checks to see what 2.19 and later stop on, with the file, line and a fix.'],
+  ['Compare two hosts', 'In Variables, pick a second host to see only the variables whose value or source differs.'],
+  ['Start from a role', 'Open a role or a collection on its own and it runs straight away.'],
   ['Your work stays in your browser', 'The editor and fonts are bundled, and nothing you paste, open or share is uploaded.'],
-  ['Light and dark', 'Follows your system setting; switch with the sun and moon button.'],
 ]
 
-function seen() {
-  try { return localStorage.getItem(KEY) === VERSION } catch { return false }
+function seenNow() {
+  try { return localStorage.getItem(KEY) === VERSION } catch { return true }
 }
 
-export default function WhatsNew() {
-  const [hidden, setHidden] = useState(seen)
+/** { unseen, open, show, close }: the dot and the dialog's state. */
+export function useWhatsNew() {
+  const [unseen, setUnseen] = useState(() => !seenNow())
   const [open, setOpen] = useState(false)
-  if (hidden) return null
-
-  const dismiss = () => {
+  const show = useCallback(() => {
+    setOpen(true)
+    setUnseen(false)
     try { localStorage.setItem(KEY, VERSION) } catch { /* storage blocked */ }
-    setHidden(true)
-  }
+  }, [])
+  return { unseen, open, show, close: useCallback(() => setOpen(false), []) }
+}
 
+/** The dot that marks something unseen, beside a button's icon. */
+export function NewDot({ className = '' }) {
+  return <span aria-hidden="true" className={`absolute h-2 w-2 rounded-sm bg-changed ${className}`} />
+}
+
+export default function WhatsNewDialog({ open, onClose }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    ref.current?.querySelector('button')?.focus()
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+  if (!open) return null
   return (
-    <section aria-label="What's new" className="shrink-0 border-b-2 border-ink bg-panel">
-      <div className="flex items-center gap-3 px-3 py-2 md:px-4">
-        <p className="min-w-0 flex-1 text-sm">
-          <b>Compare two hosts, and start from a role.</b>{' '}
-          <span className="text-ink2">See which variables differ between hosts and why, and run a role or collection without writing a playbook.</span>
-        </p>
-        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border-2 border-ink px-2.5 text-sm font-bold hover:bg-panel2">
-          {open ? 'Hide' : 'What changed'} {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-        </button>
-        <button onClick={dismiss} aria-label="Dismiss" className="grid h-8 w-8 shrink-0 place-items-center rounded-sm hover:bg-panel2"><X size={18} /></button>
-      </div>
-      {open && (
-        <ul className="grid gap-x-8 gap-y-3 border-t border-line px-4 py-3 md:grid-cols-2 xl:grid-cols-3">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-sign/50 p-4 pt-16" onClick={onClose}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="whats-new-title" onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[80vh] w-full max-w-[560px] flex-col rounded-sm border border-line bg-panel text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+          <h2 id="whats-new-title" className="flex-1 font-bold">What’s new</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-sm text-ink2 hover:bg-panel2 hover:text-ink"><X size={16} /></button>
+        </div>
+        <ul className="space-y-3 overflow-y-auto px-4 py-3">
           {CHANGES.map(([title, body]) => (
             <li key={title} className="text-sm">
               <b className="block">{title}</b>
@@ -57,7 +68,7 @@ export default function WhatsNew() {
             </li>
           ))}
         </ul>
-      )}
-    </section>
+      </div>
+    </div>
   )
 }

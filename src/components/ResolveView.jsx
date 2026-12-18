@@ -8,7 +8,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import {
   FolderInput, Server, Users, Filter, Variable,
-  ArrowRightLeft, Zap, AlertTriangle, ChevronRight, X, ExternalLink, Loader2, FlaskConical, GitCompareArrows, Lock, KeyRound,
+  ArrowRightLeft, Zap, AlertTriangle, ChevronRight, ChevronDown, X, ExternalLink, Loader2, FlaskConical, GitCompareArrows, Lock, KeyRound, Search, Check, SlidersHorizontal,
 } from 'lucide-react'
 import { isVaulted, secretStoreOf, VAULTED } from '../lib/secrets'
 import { isVaultFile } from '../lib/yamlSchema'
@@ -29,7 +29,7 @@ function renderVal(value, ctx) {
   if (isVaulted(value)) return { raw: null, rendered: null, locked: true }
   const store = secretStoreOf(value)
   if (store) return { raw: value, rendered: null, store: store.store }
-  if (value === undefined) return { raw: 'no value yet', rendered: null, undef: true }
+  if (value === undefined) return { raw: 'set when it runs', rendered: null, undef: true }
   if (value === null) return { raw: 'null', rendered: null }
   if (typeof value !== 'string') return { raw: JSON.stringify(value), rendered: null }
   if (!/\{\{|\{%/.test(value)) return { raw: value, rendered: null }
@@ -237,75 +237,56 @@ export default function ResolveView({
 
   return (
     <div {...dropProps} className={`flex h-full flex-col overflow-hidden ${isDragging ? 'bg-signalsoft' : ''}`}>
-      {/* Toolbar */}
-      <div className="shrink-0 border-b border-line bg-panel px-3 py-2 flex flex-col gap-2">
-        {inventoryData.synthetic && !inventoryData.plugin && (
-          <div className="flex items-start gap-1.5 rounded border border-changed bg-changed/10 px-2.5 py-1.5 text-xs text-ink leading-relaxed">
-            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-changed" />
-            <span className="flex-1">
-              No inventory found, so this uses a stand-in host called <b>example-host</b> that belongs to every group
-              in the playbook&apos;s <code>hosts:</code>. Add an inventory file to see real group_vars and host_vars.
-              {onOpenLimits && (
-                <>
-                  {' '}
-                  <button onClick={onOpenLimits} className="inline-flex items-center gap-1 text-ok hover:text-ok underline underline-offset-2">
-                    <FlaskConical size={11} /> Build one in the --limit tester
-                  </button>
-                </>
-              )}
+      {/* One context row: which inventory, which host, compared with what, and which variables. */}
+      <div data-tour="resolver-filters" className="shrink-0 flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+        <div data-tour="resolver-pickers" className="flex flex-wrap items-center gap-2">
+          {invCandidates.length > 0 ? (
+            <Select icon={Server} value={invPath} onChange={onInvPathChange}
+              options={invCandidates} getValue={(o) => o.path} getLabel={(o) => o.path} ariaLabel="Inventory" />
+          ) : (
+            <span className="flex items-center gap-1.5 rounded-sm border border-line bg-panel2 px-2 py-1 text-xs text-ink2" title="No inventory file: a stand-in host belongs to every group the plays target">
+              <Server size={12} /> No inventory
             </span>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          <div data-tour="resolver-pickers" className="flex flex-wrap items-center gap-2">
-            {invCandidates.length > 0 ? (
-              <Select icon={Server} value={invPath} onChange={onInvPathChange}
-                options={invCandidates} getValue={(o) => o.path} getLabel={(o) => o.path} />
-            ) : (
-              <span className="flex items-center gap-1.5 rounded border border-line bg-panel2 px-2 py-1 text-xs font-mono text-ink3">
-                <Server size={12} /> synthetic inventory
-              </span>
-            )}
-            <Select icon={Server} value={host} onChange={onHostChange} options={hosts}
-              placeholder={hosts.length ? undefined : 'no hosts'} />
-            {compareHost && (
-              <button
-                onClick={() => { const a = host; onHostChange(compareHost); setCompareHost(a) }}
-                title={`Swap: show ${compareHost} first`}
-                aria-label={`Swap ${host} and ${compareHost}`}
-                className="grid h-7 w-7 place-items-center rounded-sm border border-line text-ink2 hover:border-line2 hover:text-ink"
-              >
-                <ArrowRightLeft size={13} />
-              </button>
-            )}
-            {hosts.length > 1 && (
-              <Select icon={GitCompareArrows} value={compareHost} onChange={setCompareHost}
-                options={[{ v: '', l: compareHost ? 'Stop comparing' : 'Compare with another host' }, ...hosts.filter((h) => h !== host).map((h) => ({ v: h, l: `Compare with ${h}` }))]}
-                getValue={(o) => o.v} getLabel={(o) => o.l} />
-            )}
-          </div>
-          <div className="flex-1" />
-          {resolution && (
-            <div data-tour="resolver-actions" className="flex items-center gap-2">
-              <button
-                onClick={() => onUseInFlow?.(handoffContext())}
-                title="Load this host's resolved vars into the Flow view"
-                className="flex items-center gap-1.5 px-2 py-1 rounded border border-line text-xs font-mono text-ink2 hover:text-signalink hover:border-signal transition-all"
-              >
-                <ArrowRightLeft size={12} /> Use in Flow
-              </button>
-              <button
-                onClick={() => onOpenInJinja2?.(handoffContext())}
-                title="Load this host's resolved vars into the Jinja2 sandbox"
-                className="flex items-center gap-1.5 px-2 py-1 rounded border border-line text-xs font-mono text-ink2 hover:text-ink hover:border-line2 transition-all"
-              >
-                <Zap size={12} /> Jinja2
-              </button>
-            </div>
+          )}
+          <Select icon={Server} value={host} onChange={onHostChange} options={hosts} ariaLabel="Host"
+            placeholder={hosts.length ? undefined : 'no hosts'} />
+          {compareHost && (
+            <button
+              onClick={() => { const a = host; onHostChange(compareHost); setCompareHost(a) }}
+              title={`Swap: show ${compareHost} first`}
+              aria-label={`Swap ${host} and ${compareHost}`}
+              className="grid h-7 w-7 place-items-center rounded-sm border border-line text-ink2 hover:border-line2 hover:text-ink"
+            >
+              <ArrowRightLeft size={13} />
+            </button>
+          )}
+          {hosts.length > 1 && (
+            <Select icon={GitCompareArrows} value={compareHost} onChange={setCompareHost} ariaLabel="Compare with another host"
+              options={[{ v: '', l: compareHost ? 'Stop comparing' : 'Compare…' }, ...hosts.filter((h) => h !== host).map((h) => ({ v: h, l: `Compare with ${h}` }))]}
+              getValue={(o) => o.v} getLabel={(o) => o.l} />
           )}
         </div>
-
-        {inventoryData.plugin && (
+        <label className="flex min-w-[160px] flex-1 items-center gap-1.5 rounded-sm border border-line bg-panel2 px-2 py-1 focus-within:border-line2">
+          <Search size={12} className="shrink-0 text-ink3" />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Find a variable"
+            aria-label="Find a variable"
+            className="w-full bg-transparent text-xs text-ink outline-none placeholder:text-ink3"
+          />
+        </label>
+        <FilterMenu
+          options={[
+            { key: 'referenced', label: 'Only variables the playbook uses', checked: referencedOnly, onChange: setReferencedOnly },
+            { key: 'facts', label: 'Show ansible_* facts', checked: showFacts, onChange: setShowFacts },
+            ...(resolution2 ? [{ key: 'diff', label: 'Only differences between the hosts', checked: diffOnly, onChange: setDiffOnly }] : []),
+          ]}
+        />
+        {host && <span className="shrink-0 text-xs tabular-nums text-ink3">{rows.length} {resolution2 && diffOnly ? (rows.length === 1 ? 'difference' : 'differences') : 'shown'}</span>}
+      </div>
+      {inventoryData.plugin && (
+        <div className="shrink-0 border-b border-line bg-panel px-3 py-2">
           <DynamicInventoryPanel
             path={invPath}
             cfg={inventoryData.plugin}
@@ -317,82 +298,14 @@ export default function ResolveView({
             groups={inventoryData.groups}
             simErrors={inventoryData.simErrors ?? []}
           />
-        )}
-        {/* encrypted files: named, never opened */}
-        {encryptedFiles.length > 0 && (
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink2">
-            <Lock size={12} className="shrink-0" />
-            {encryptedFiles.length} file{encryptedFiles.length === 1 ? ' is' : 's are'} encrypted with ansible-vault:
-            {encryptedFiles.map((p) => <button key={p} onClick={() => onJump?.(p, 1)} className="font-mono text-signalink underline underline-offset-2">{p}</button>)}
-            <span className="text-ink3">Never decrypted. vault_* names the project uses are shown as set wherever one applies.</span>
-          </p>
-        )}
-
-        {/* host group membership */}
-        {resolution && (
-          <div data-tour="resolver-groups" className="flex flex-wrap items-center gap-1.5">
-            <Users size={12} className="text-ok" />
-            <span className="text-xs text-ink2">In groups:</span>
-            {resolution.hostGroups.length === 0 && <span className="text-xs text-ink3 italic">only all</span>}
-            {resolution.hostGroups.map((g) => (
-              <span key={g} className="text-xs px-1.5 rounded-sm bg-panel2 border border-line text-ok">{g}</span>
-            ))}
-            <span className="ml-2 text-xs text-ink2">Targeted by:</span>
-            {resolution.plays.length === 0 && <span className="text-xs text-changed italic">no play</span>}
-            {resolution.plays.map((p, i) => (
-              <span key={i} className="text-xs px-1.5 rounded-sm bg-panel2 border border-line text-signalink">{p}</span>
-            ))}
-          </div>
-        )}
-
-        {/* extra vars */}
-        <div data-tour="resolver-extravars">
-          <ExtraVarsPanel
-            candidateFiles={varsFileCandidates}
-            picked={picked}
-            onTogglePick={togglePick}
-            pairs={pairs}
-            onPairsChange={setPairs}
-            defaultCollapsed
-          />
         </div>
-
-        {/* runtime mocks + mock facts */}
-        <div data-tour="resolver-mocks">
-          <RuntimeMocksPanel runtimeVars={runtimeVars} mocks={mocks} onMockChange={onMockChange} defaultCollapsed />
-          {onFactsChange && (
-            <MockContextPanel facts={facts} onFactsChange={onFactsChange} defaultCollapsed />
-          )}
+      )}
+      {isMobile && resolution && (
+        <div className="shrink-0 border-b border-line bg-panel px-3 py-2">
+          <HostSummary resolution={resolution} host={host} synthetic={inventoryData.synthetic && !inventoryData.plugin} encryptedFiles={encryptedFiles} onJump={onJump} onOpenLimits={onOpenLimits}
+            onUseInFlow={() => onUseInFlow?.(handoffContext())} onOpenInJinja2={() => onOpenInJinja2?.(handoffContext())} compact />
         </div>
-      </div>
-
-      <div data-tour="resolver-filters" className="shrink-0 flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-1.5">
-        <label className="flex items-center gap-1.5 rounded border border-line bg-panel2 px-2 py-1 flex-1 min-w-[160px] focus-within:border-line2">
-          <Filter size={12} className="text-ink3 shrink-0" />
-          <input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Find a variable"
-            aria-label="Find a variable"
-            className="bg-transparent text-xs text-ink outline-none w-full placeholder:text-ink3"
-          />
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-ink2 cursor-pointer" title="Hide variables the playbook and its roles never mention">
-          <input type="checkbox" checked={referencedOnly} onChange={(e) => setReferencedOnly(e.target.checked)} />
-          Used by the playbook
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-ink2 cursor-pointer">
-          <input type="checkbox" checked={showFacts} onChange={(e) => setShowFacts(e.target.checked)} />
-          Show ansible_* facts
-        </label>
-        {resolution2 && (
-          <label className="flex items-center gap-1.5 text-xs text-ink2 cursor-pointer" title="Show only variables whose winning source or value isn't the same on both hosts. Each host's own name and address (inventory_hostname, ansible_host) always differ, so they're left out.">
-            <input type="checkbox" checked={diffOnly} onChange={(e) => setDiffOnly(e.target.checked)} />
-            Only differences
-          </label>
-        )}
-        {host && <span className="text-xs text-ink3 shrink-0 tabular-nums">{rows.length} {resolution2 && diffOnly ? (rows.length === 1 ? 'difference' : 'differences') : 'shown'}</span>}
-      </div>
+      )}
 
       {/* Body: table (+ desktop stack panel; mobile uses a bottom drawer) */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -458,12 +371,13 @@ export default function ResolveView({
               </tbody>
             </table>
           ) : (
-            <table className="w-full min-w-[560px] border-collapse">
+            <table className={`w-full border-collapse ${isMobile ? 'table-fixed' : 'min-w-[560px]'}`}>
+              {isMobile && <colgroup><col className="w-[55%]" /><col className="w-[45%]" /></colgroup>}
               <thead className="sticky top-0 bg-panel z-10">
                 <tr className="text-xs text-ink3 text-left">
                   <th className="px-3 py-2 font-medium">Variable</th>
                   <th className="px-3 py-2 font-medium">Final value</th>
-                  <th className="px-3 py-2 font-medium">Set by</th>
+                  {!isMobile && <th className="px-3 py-2 font-medium">Set by</th>}
                 </tr>
               </thead>
               <tbody>
@@ -483,22 +397,25 @@ export default function ResolveView({
                       <td className="px-3 py-1.5 align-top">
                         <span className={`text-xs font-mono ${referenced.has(name) ? 'text-signalink' : 'text-ink2'}`}>{name}</span>
                         {shadowed > 0 && (
-                          <span className="ml-1.5 text-xs text-changed" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'} that lost`}>+{shadowed}</span>
+                          <span className="ml-1.5 text-xs text-ink3" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'} that lost`}>+{shadowed}</span>
                         )}
+                        {/* On a phone the source sits under the name instead of in its own column. */}
+                        {isMobile && <SourceLine winner={info.winner} onJump={onJump} />}
                       </td>
                       <td className="px-3 py-1.5 align-top max-w-[280px]">
                         {v.locked || v.store ? <SecretText v={v} /> : v.rendered != null
                           ? (
                             <div className="flex flex-col">
-                              <span className={`text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ok'}`}>{v.rendered || '(empty)'}</span>
+                              <span className={`text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
                               <span className="text-xs font-mono text-ink3 break-all">{v.raw}</span>
                             </div>
                           )
                           : (
-                            <span className={`text-xs font-mono break-all ${v.undef ? 'text-failed' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
+                            <span className={`text-xs font-mono break-all ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
                           )}
                         {v.error && <span className="block text-xs text-changed">{v.error}</span>}
                       </td>
+                      {!isMobile && (
                       <td className="px-3 py-1.5 align-top">
                         <div className="flex items-center gap-1.5">
                           <LevelChip level={info.winner.level} />
@@ -516,6 +433,7 @@ export default function ResolveView({
                           </span>
                         </div>
                       </td>
+                      )}
                     </tr>
                   )
                 })}
@@ -528,12 +446,20 @@ export default function ResolveView({
         {!isMobile && (
           <div data-tour="resolver-stack" className="w-[40%] min-w-[280px] shrink-0 border-l border-line overflow-y-auto bg-panel">
             {!anySel ? (
-              <div className="h-full flex flex-col items-center justify-center gap-2 text-ink3 px-6 text-center">
-                <Variable size={24} />
-                <p className="text-xs leading-relaxed">Click a variable to see every place it&apos;s set and which one wins.</p>
-              </div>
+              resolution ? (
+                <div className="p-4">
+                  <HostSummary resolution={resolution} host={host} synthetic={inventoryData.synthetic && !inventoryData.plugin} encryptedFiles={encryptedFiles} onJump={onJump} onOpenLimits={onOpenLimits}
+                    onUseInFlow={() => onUseInFlow?.(handoffContext())} onOpenInJinja2={() => onOpenInJinja2?.(handoffContext())} />
+                  <p className="mt-6 flex items-center gap-2 text-xs text-ink3"><Variable size={14} className="shrink-0" /> Click a variable to see every place it&apos;s set and which one wins.</p>
+                </div>
+              ) : (
+                <div className="flex h-full items-center justify-center px-6 text-center text-xs text-ink3">Pick a host to see its variables.</div>
+              )
             ) : (
-              <Stacks />
+              <div className="relative">
+                <button type="button" onClick={() => setSelectedVar(null)} aria-label="Close and show the host" title="Close (shows the host again)" className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink"><X size={16} /></button>
+                <Stacks />
+              </div>
             )}
           </div>
         )}
@@ -597,7 +523,7 @@ function ValueText({ v }) {
   if (v.rendered != null) {
     return <span className={`block text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
   }
-  return <span className={`block text-xs font-mono break-all ${v.undef ? 'text-failed' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
+  return <span className={`block text-xs font-mono break-all ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
 }
 
 /** Precedence level, source and a jump link, on one line under a value. */
@@ -670,6 +596,98 @@ function StackBody({ selectedVar, selInfo, renderCtx, onJump, hideHeader = false
           )
         })}
       </div>
+    </div>
+  )
+}
+
+/** The host in one place: its groups, the plays that target it, encrypted files, and what to do with its values. */
+function HostSummary({ resolution, host, synthetic, encryptedFiles, onJump, onOpenLimits, onUseInFlow, onOpenInJinja2, compact = false }) {
+  const [open, setOpen] = useState(!compact)
+  const body = (
+    <div className="space-y-3 text-xs">
+      {synthetic && (
+        <p className="flex items-start gap-1.5 leading-relaxed text-ink">
+          <AlertTriangle size={12} className="mt-0.5 shrink-0 text-changed" />
+          <span>No inventory file, so <b>{host}</b> is a stand-in in every group the plays target. Add one to see real group_vars and host_vars{onOpenLimits ? <>, or <button type="button" onClick={onOpenLimits} className="underline underline-offset-2">build one</button></> : null}.</span>
+        </p>
+      )}
+      <div>
+        <div className="mb-1 text-ink3">In groups</div>
+        <div className="flex flex-wrap gap-1">
+          {resolution.hostGroups.length === 0 ? <span className="text-ink3">only all</span> : resolution.hostGroups.map((g) => <span key={g} className="rounded-sm border border-line px-1.5 font-mono text-ink">{g}</span>)}
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 text-ink3">Targeted by</div>
+        <div className="flex flex-wrap gap-1">
+          {resolution.plays.length === 0
+            ? <span className="inline-flex items-center gap-1 text-ink"><AlertTriangle size={12} className="text-changed" /> no play</span>
+            : resolution.plays.map((p, i) => <span key={i} className="rounded-sm border border-line px-1.5 text-ink">{p}</span>)}
+        </div>
+      </div>
+      {encryptedFiles.length > 0 && (
+        <div>
+          <div className="mb-1 flex items-center gap-1 text-ink3" title="Never decrypted. vault_* names the project uses count as set wherever one of these applies."><Lock size={11} /> Encrypted with ansible-vault</div>
+          <div className="flex flex-wrap gap-x-2">
+            {encryptedFiles.map((p) => <button key={p} type="button" onClick={() => onJump?.(p, 1)} className="font-mono text-ink underline decoration-line2 underline-offset-2 hover:decoration-ink">{p}</button>)}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button type="button" onClick={onUseInFlow} title={`Use ${host}'s values in Run order: when: conditions and {{ }} are worked out with them`}
+          className="inline-flex h-8 items-center gap-1.5 rounded-sm border-2 border-ink px-2.5 font-bold text-ink hover:bg-panel2">
+          <ArrowRightLeft size={13} /> Use in Run order
+        </button>
+        <button type="button" onClick={onOpenInJinja2} title={`Try expressions with ${host}'s values`}
+          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-ink2 hover:bg-panel2 hover:text-ink">
+          <Zap size={13} /> Try in Jinja2
+        </button>
+      </div>
+    </div>
+  )
+  if (!compact) return <section aria-label={`Host ${host}`}><h3 className="mb-3 font-mono text-sm font-bold text-ink">{host}</h3>{body}</section>
+  return (
+    <section aria-label={`Host ${host}`}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left text-xs text-ink2">
+        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        <span className="font-mono font-bold text-ink">{host}</span>
+        <span className="truncate">in {resolution.hostGroups.length ? resolution.hostGroups.join(', ') : 'all'}</span>
+      </button>
+      {open && <div className="mt-2">{body}</div>}
+    </section>
+  )
+}
+
+/** The table's filters, behind one button: they change what's listed, not what's true. */
+function FilterMenu({ options }) {
+  const [open, setOpen] = useState(false)
+  const ref = React.useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const onDown = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+  const on = options.filter((o) => o.checked).length
+  return (
+    <div className="relative shrink-0" ref={ref}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true"
+        className={`inline-flex h-7 items-center gap-1.5 rounded-sm border px-2 text-xs ${on ? 'border-ink font-bold text-ink' : 'border-line text-ink2 hover:border-line2 hover:text-ink'}`}>
+        <SlidersHorizontal size={12} /> Filter{on ? ` (${on})` : ''}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-30 mt-1 w-64 rounded-sm border-2 border-ink bg-panel p-1 shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
+          {options.map((o) => (
+            <button key={o.key} type="button" aria-pressed={o.checked} onClick={() => o.onChange(!o.checked)}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-ink hover:bg-panel2">
+              <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-sm border-2 ${o.checked ? 'border-ink bg-ink text-panel' : 'border-line2'}`}>{o.checked && <Check size={10} strokeWidth={3} />}</span>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

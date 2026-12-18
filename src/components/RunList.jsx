@@ -82,7 +82,10 @@ export default function RunList({
   const showHosts = statusByKey && hosts.length > 1 && hosts.length <= 4 ? hosts : null
   // With the outline open the table is narrow: drop the module column (the icon shows it).
   const compact = showOutline
-  const cols = `36px minmax(140px,1fr) ${compact ? '' : 'minmax(60px,100px) '}${compact ? 'minmax(70px,120px)' : 'minmax(80px,150px)'} ${showHosts ? showHosts.map(() => '92px').join(' ') : '72px'}`
+  // Phone width: just the task and its state. The task details show module and file:line.
+  const bare = narrow && !showHosts
+  // The task name is capped so its module and file:line stay beside it on wide screens; the source column takes what's left.
+  const cols = bare ? '28px minmax(0,1fr) 72px' : `36px minmax(140px,600px) ${compact ? '' : 'minmax(60px,110px) '}${compact ? 'minmax(70px,1fr)' : 'minmax(100px,1fr)'} ${showHosts ? showHosts.map(() => '92px').join(' ') : '72px'}`
 
   // Keep the selected row in view.
   useEffect(() => {
@@ -151,8 +154,8 @@ export default function RunList({
         <div className="grid shrink-0 items-center gap-3 border-b border-line bg-panel2 px-3 text-xs font-bold text-ink2" style={{ gridTemplateColumns: cols, height: 30 }}>
           <span className="text-right">#</span>
           <span>Task</span>
-          {!compact && <span>Module</span>}
-          <span>Source</span>
+          {!compact && !bare && <span>Module</span>}
+          {!bare && <span>Source</span>}
           {showHosts ? showHosts.map((h) => <span key={h} className="truncate" title={h}>{h}</span>) : <span>{statusByKey ? host : 'Notes'}</span>}
         </div>        {!query && <ContextBar rows={rows} index={Math.floor(scrollTop / ROW)} onSelect={onSelect} />}
         <div
@@ -184,6 +187,7 @@ export default function RunList({
                 hosts={showHosts}
                 host={host}
                 flat={Boolean(query)}
+                bare={bare}
                 compact={compact}
               />
             ))}
@@ -198,7 +202,7 @@ export default function RunList({
   )
 }
 
-function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusByKey, hosts, host, flat, compact, warning }) {
+function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusByKey, hosts, host, flat, compact, warning, bare = false }) {
   const { item, depth } = row
   const style = { position: 'absolute', top, left: 0, right: 0, height: ROW, gridTemplateColumns: cols }
 
@@ -207,7 +211,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
       <div role="row" style={style} onClick={() => onSelect(item.key)}
         className={`grid cursor-pointer items-center gap-3 px-3 ${selected ? 'bg-signal text-onsignal' : 'bg-sign text-signink'}`}>
         <Layers3 size={15} className="justify-self-end" />
-        <span className="col-span-3 truncate text-sm font-bold">{item.label}<span className={`ml-2 font-normal ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>hosts: {Array.isArray(item.hosts) ? item.hosts.join(', ') : String(item.hosts ?? 'all')}{item.from ? ` · from ${item.from}` : ''}</span></span>
+        <span className="col-[2/-1] truncate text-sm font-bold">{item.label}<span className={`ml-2 font-normal ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>hosts: {Array.isArray(item.hosts) ? item.hosts.join(', ') : String(item.hosts ?? 'all')}{item.from ? ` · from ${item.from}` : ''}</span></span>
       </div>
     )
   }
@@ -258,10 +262,10 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
           return <W size={14} strokeWidth={2.4} role="img" aria-label={text} className={`shrink-0 ${selected ? '' : warning.severity === 'error' ? 'text-failed' : 'text-changed'}`}><title>{text}</title></W>
         })()}
       </span>
-      {!compact && <span title={isGroup ? undefined : item.module ?? undefined} className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>}
-      <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={isGroup && item.path ? item.path : item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>
+      {!compact && !bare && <span title={isGroup ? undefined : item.module ?? undefined} className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink2'}`}>{isGroup ? item.groupKind : item.module ?? ''}</span>}
+      {!bare && <span className={`truncate font-mono text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={isGroup && item.path ? item.path : item.sourceFile ? `${item.sourceFile}${item.line ? `:${item.line}` : ''}` : ''}>
         {isGroup && item.path ? groupWhere(item) : item.sourceFile ? `${shortPath(item.sourceFile)}${item.line ? `:${item.line}` : ''}` : ''}
-      </span>
+      </span>}
       {hosts
         ? hosts.map((h) => <span key={h}>{!isGroup && <StatusChip status={rowStatus(item, statusByKey, h)} />}</span>)
         : <span>{isGroup ? <GroupCount item={item} selected={selected} /> : st && <StatusChip status={st} />}</span>}

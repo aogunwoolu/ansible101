@@ -73,7 +73,7 @@ export function ExportCommand({ command, label = 'Export from Ansible:' }) {
   return (
     <div className="flex items-center gap-2">
       <span className="text-ink3 text-xs shrink-0">{label}</span>
-      <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap bg-panel2 border border-line rounded px-2 py-0.5 text-xs font-mono text-ink select-all">{command}</code>
+      <code className="flex-1 min-w-0 break-all bg-panel2 border border-line rounded-sm px-2 py-0.5 text-xs font-mono text-ink select-all">{command}</code>
       <button
         type="button"
         onClick={() => { navigator.clipboard?.writeText(command); setCopied(true) }}

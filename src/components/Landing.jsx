@@ -2,12 +2,12 @@
 import React, { useCallback, useRef, useState } from 'react'
 import {
   ClipboardPaste, Loader2, AlertCircle, ListOrdered, Network, FileCode, Zap, Filter,
-  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck, MessageSquare,
+  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck, MessageSquare, Newspaper,
 } from 'lucide-react'
 import { readDataTransferFiles } from '../lib/useFileDrop'
 import ImportControls from './ImportControls'
 import { Pictogram } from './ui'
-import WhatsNew from './WhatsNew'
+import WhatsNewDialog, { useWhatsNew, NewDot } from './WhatsNew'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const MOD = IS_MAC ? '⌘' : 'Ctrl'
@@ -32,6 +32,7 @@ const EXAMPLES = [
  * as the main surface. No pitch; just ways in.
  */
 export default function Landing({ onText, onFiles, onSample, onMode, onResume, lastSession, onTour, onAbout, onFeedback, theme, onToggleTheme }) {
+  const news = useWhatsNew()
   const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -75,7 +76,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
       onDrop={handleDrop}
     >
       <header className="flex h-12 shrink-0 items-center gap-2 bg-sign px-2 text-signink md:gap-4 md:px-4">
-        <h1 className="px-2 text-[17px] font-bold">Ansible101<span className="sr-only">: see what an Ansible playbook will do before you run it</span></h1>
+        <h1 className="px-2 text-lg font-bold">Ansible101<span className="sr-only">: see what an Ansible playbook will do before you run it</span></h1>
         <nav aria-label="Mode" className="flex h-full items-stretch">
           {MODES.map(({ key, label, Icon }) => (
             <button key={key} onClick={() => onMode(key)} title={label} className="flex items-center gap-2 px-2.5 text-sm text-signink2 hover:text-signink md:px-3.5">
@@ -85,15 +86,18 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1">
-          <button onClick={onTour} className="hidden h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink sm:inline-flex"><HelpCircle size={15} /> Tour</button>
-          <button onClick={onFeedback} className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink"><MessageSquare size={15} /> Feedback</button>
+          <button onClick={news.show} aria-label={news.unseen ? "What's new (something new)" : "What's new"} className="relative inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-signink2 hover:text-signink sm:px-2.5">
+            <Newspaper size={15} />{news.unseen && <NewDot className="left-1.5 top-1" />}<span className="hidden sm:inline">What&apos;s new</span>
+          </button>
+          <button onClick={onTour} className="hidden h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink lg:inline-flex"><HelpCircle size={15} /> Tour</button>
+          <button onClick={onFeedback} aria-label="Send feedback" className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-signink2 hover:text-signink sm:px-2.5"><MessageSquare size={15} /><span className="hidden sm:inline">Feedback</span></button>
           <button onClick={onAbout} className="hidden h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm text-signink2 hover:text-signink sm:inline-flex"><Info size={15} /> About</button>
           <button onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} className="grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
       </header>
-      <WhatsNew />
+      <WhatsNewDialog open={news.open} onClose={news.close} />
 
       <div className="flex min-h-[64px] shrink-0 items-center gap-3 bg-signal px-3 py-2 text-onsignal md:gap-4 md:px-4">
         <Pictogram icon={ArrowRight} size={36} />

@@ -74,6 +74,23 @@ export function explainPlugin(cfg) {
   return out
 }
 
+/** The config as short label/value rows, for a compact summary. */
+export function pluginDetails(cfg) {
+  const { raw, info, short } = cfg
+  const rows = []
+  rows.push(['Finds', short === 'constructed' ? 'groups built from the other inventories' : `${info.what}${info.cloud ? ` in ${info.cloud}` : ''}, when Ansible runs`])
+  const where = info.where && raw[info.where]
+  if (where) rows.push([info.where.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), list(where).join(', ')])
+  if (raw.filters && typeof raw.filters === 'object') {
+    const f = Object.entries(raw.filters).map(([k, v]) => `${k} = ${list(v).join(' or ')}`)
+    if (f.length) rows.push(['Only', f.join('; ')])
+  }
+  if (Array.isArray(raw.include_filters) && raw.include_filters.length) rows.push(['Also', `${raw.include_filters.length} more filter set${raw.include_filters.length === 1 ? '' : 's'}`])
+  if (Array.isArray(raw.exclude_filters) && raw.exclude_filters.length) rows.push(['Except', `${raw.exclude_filters.length} filter set${raw.exclude_filters.length === 1 ? '' : 's'}`])
+  if (raw.hostnames) rows.push(['Named by', list(Array.isArray(raw.hostnames) ? raw.hostnames.map((h) => (typeof h === 'object' ? h.name ?? JSON.stringify(h) : h)) : raw.hostnames).join(', then ')])
+  return rows
+}
+
 /** How each keyed_groups entry names its groups, as a pattern like "tag_role_<tags.role>". */
 export function keyedGroupPatterns(cfg) {
   return cfg.keyedGroups.map((k) => {

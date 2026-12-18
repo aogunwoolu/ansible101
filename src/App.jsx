@@ -6,7 +6,7 @@ import { loadYaml } from './lib/yamlSchema'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, Check,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Newspaper,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -48,7 +48,8 @@ import Landing from './components/Landing'
 import TaskPanel from './components/TaskPanel'
 import RunList from './components/RunList'
 import RunLogPanel from './components/RunLogPanel'
-import WhatsNew from './components/WhatsNew'
+import WhatsNewDialog, { useWhatsNew, NewDot } from './components/WhatsNew'
+import InputsSheet, { inputsCount } from './components/InputsSheet'
 import FeedbackDialog from './components/FeedbackDialog'
 import MockContextPanel from './components/MockContextPanel'
 import PlayVarsPanel from './components/PlayVarsPanel'
@@ -82,8 +83,9 @@ const LS = {
   theme: 'ansible101:theme',
   checks: 'ansible101:checks',
   standIns: 'ansible101:standInHosts',
+  source: 'ansible101:sourceOpen',
 }
-const EDITOR_WIDTH = { def: 32, min: 20, max: 55 }
+const EDITOR_WIDTH = { def: 40, min: 28, max: 60 }
 const PANEL_WIDTH = { def: 30, min: 20, max: 45 }
 const LIMITS_INVENTORY_PATH = 'inventory/limits-lab.json'
 const BIG_REPO = 120
@@ -221,6 +223,13 @@ export default function App() {
   useEffect(() => writeLS(LS.ignoredMissing, ignoredMissingRefs), [ignoredMissingRefs])
   useEffect(() => { if (view) writeLS(LS.view, view) }, [view])
   useEffect(() => writeLS(LS.checks, checks), [checks])
+  // The source pane (files + editor). Unset means: open for a pasted playbook,
+  // closed for a project, where the engineer reads file:line here and edits in
+  // their own editor. Any file:line link opens it.
+  const [sourcePref, setSourcePref] = useState(() => readLS(LS.source, null))
+  useEffect(() => { if (sourcePref !== null) writeLS(LS.source, sourcePref) }, [sourcePref])
+  const [inputsOpen, setInputsOpen] = useState(false)
+  const news = useWhatsNew()
   // A link or saved view from when the 2.19 check had its own tab opens Checks with the 2.19 help on.
   useEffect(() => { if (view === 'upgrade') { setChecks((c) => (c.upgrade ? c : { ...c, upgrade: true })); setView('checks') } }, [view])
 
@@ -404,7 +413,22 @@ export default function App() {
 
   // 'upgrade' is what the 2.19 check's view was called; it's part of Checks now.
   const checksOn = checks.warnings || checks.upgrade
-  const activeView = (() => { const v = view === 'upgrade' ? 'checks' : (view ?? 'graph'); return v === 'checks' && !checksOn ? 'run' : v })()
+  const activeView = view === 'upgrade' ? 'checks' : (view ?? 'graph')
+  const sourceOpen = mode !== 'playbook' || (sourcePref ?? extraFiles.length === 0)
+  const sourceOpenRef = useRef(sourceOpen)
+  sourceOpenRef.current = sourceOpen
+  // Ctrl+B / Cmd+B shows or hides the source, as the sidebar does in most editors.
+  useEffect(() => {
+    if (mode !== 'playbook') return undefined
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSourcePref(!sourceOpenRef.current)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode])
 
   const allTasks = useMemo(() => {
     const out = []
@@ -419,7 +443,9 @@ export default function App() {
   const statusByKey = logMatch?.byKey ?? null
 
   // ── selection ────────────────────────────────────────────────────────
-  const jumpTo = useCallback((file, line) => {
+  // A file:line link opens the source there. Selecting a task only moves the
+  // highlight (reveal = false), so the source stays closed if it was closed.
+  const jumpTo = useCallback((file, line, reveal = true) => {
     if (!file) return
     let fileId = 'main'
     if (file !== mainPath) {
@@ -429,7 +455,9 @@ export default function App() {
     }
     setActiveFileId(fileId)
     if (line) setHighlight({ fileId, line })
-    if (isMobile) document.querySelector('[data-tour="editor-pane"]')?.scrollIntoView({ behavior: 'smooth' })
+    if (!reveal) return
+    setSourcePref(true)
+    if (isMobile) requestAnimationFrame(() => document.querySelector('[data-tour="editor-pane"]')?.scrollIntoView({ behavior: 'smooth' }))
   }, [mainPath, extraFiles, isMobile])
 
   const select = useCallback((key) => {
@@ -439,7 +467,7 @@ export default function App() {
     if (!entry) return
     const closed = entry.parents.filter((p) => p.kind === 'group' && collapsed.has(p.key))
     if (closed.length) setCollapsed((prev) => { const n = new Set(prev); for (const p of closed) n.delete(p.key); return n })
-    if (entry.item.sourceFile && entry.item.line && !isMobile) jumpTo(entry.item.sourceFile, entry.item.line)
+    if (entry.item.sourceFile && entry.item.line && !isMobile) jumpTo(entry.item.sourceFile, entry.item.line, false)
   }, [model, collapsed, jumpTo, isMobile])
 
   const toggleGroup = useCallback((key) => {
@@ -623,7 +651,18 @@ export default function App() {
     goTo(which)
   }, [goTo, openFiles])
 
-  const tourHooks = useMemo(() => ({ switchToResolve: () => setView('resolve'), switchToRun: () => setView('run') }), [])
+  // The tour selects the first task to show its details, so it uses the latest run without re-creating itself.
+  const firstTaskRef = useRef(null)
+  firstTaskRef.current = () => { const first = allTasks[0]; if (first) { setView('run'); select(first.key) } }
+  const tourHooks = useMemo(() => ({
+    switchToResolve: () => setView('resolve'),
+    switchToRun: () => setView('run'),
+    selectFirstTask: () => firstTaskRef.current?.(),
+  }), [])
+  // On a narrow screen the tabs scroll sideways: keep the current one in view.
+  useEffect(() => {
+    document.querySelector(`[role=tab][data-view="${activeView}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeView])
   const runTour = useCallback((forMode) => { setMenuOpen(false); startTour(forMode, tourHooks) }, [tourHooks])
 
   // ── file tree actions ────────────────────────────────────────────────
@@ -788,7 +827,8 @@ export default function App() {
     if (!checks.warnings || mode !== 'playbook' || !model) return null
     const reqs = findRequirements(projectModel.files)
     const used = usedDependencies(model, projectModel.files)
-    if (!reqs.files.length && !used.collections.size && ![...used.roles.values()].some((u) => !u.found)) return null
+    // Without a requirements.yml there's nothing to compare; missing roles show under files not loaded.
+    if (!reqs.files.length) return null
     return { reqs, used, vendored: vendoredCollections(projectModel.files), localRoles: new Set(Object.keys(projectModel.roles ?? {})) }
   }, [checks.warnings, mode, model, projectModel])
   // Kinds of warning the person chose not to see.
@@ -1001,11 +1041,12 @@ export default function App() {
   const selectedEntry = selectedKey && model ? model.index.get(selectedKey) : null
   const missingCount = allTasks.filter((t) => t.kind === 'missing' && !t.cycle && !t.depthLimited).length
   const menuItem = 'flex w-full items-center gap-2.5 rounded-sm px-3 py-2 text-left text-sm hover:bg-panel2'
+  const inputsTotal = inputsCount({ picked, pairs, mocks, userVars })
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-ground text-ink md:h-screen md:overflow-hidden">
       <header className="relative z-30 flex h-12 shrink-0 items-center gap-2 bg-sign px-2 text-signink md:gap-4 md:px-4">
-        <button onClick={() => goTo('landing')} className="rounded-sm px-2 py-1 text-[17px] font-bold hover:bg-white/10">Ansible101</button>
+        <button onClick={() => goTo('landing')} className="rounded-sm px-2 py-1 text-lg font-bold hover:bg-white/10">Ansible101</button>
         <nav aria-label="Mode" className="flex h-full items-stretch">
           {Object.entries(MODES).map(([key, m]) => (
             <button
@@ -1025,7 +1066,7 @@ export default function App() {
           {mode === 'playbook' && (
             <button
               onClick={() => setLogOpen((v) => !v)}
-              className={`hidden h-8 items-center gap-2 rounded-sm border-2 px-2.5 text-sm font-bold sm:inline-flex ${runLog ? 'border-signal bg-signal text-onsignal' : 'border-signink2/60 hover:border-signink'}`}
+              className={`hidden h-8 items-center gap-2 rounded-sm px-2.5 text-sm sm:inline-flex ${runLog ? 'font-bold text-signink' : 'text-signink2 hover:text-signink'}`}
               aria-expanded={logOpen}
             >
               <FileText size={15} /> {runLog ? `Run log: ${runLog.hosts.length} host${runLog.hosts.length === 1 ? '' : 's'}` : 'Compare with a run'}
@@ -1042,45 +1083,34 @@ export default function App() {
               <span className="hidden sm:inline">Share</span>
             </button>
           )}
-          <button onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} className="grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
           <div className="relative" ref={menuRef}>
-            <button onClick={() => setMenuOpen((o) => !o)} aria-label="More" aria-expanded={menuOpen} className="grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
+            <button onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
               <MoreHorizontal size={18} />
+              {news.unseen && <NewDot className="right-1 top-1" />}
             </button>
             {menuOpen && (
               <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
                 {mode === 'playbook' && (
                   <button className={`${menuItem} sm:hidden`} onClick={() => { setLogOpen(true); setMenuOpen(false) }}><FileText size={15} /> Compare with a run</button>
                 )}
+                <button className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
                 <button className={menuItem} onClick={() => runTour(mode)}><HelpCircle size={15} /> Show me around</button>
-                <div role="group" aria-label="Checks" className="my-1 border-y border-line py-1">
-                  {[
-                    { key: 'warnings', label: 'Warnings', note: 'What will fail, and likely mistakes' },
-                    { key: 'upgrade', label: '2.19 upgrade help', note: 'What ansible-core 2.19 changes' },
-                  ].map(({ key, label, note }) => (
-                    <button
-                      key={key}
-                      aria-pressed={checks[key]}
-                      className={`${menuItem} items-start`}
-                      onClick={() => setChecks((c) => ({ ...c, [key]: !c[key] }))}
-                    >
-                      <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-sm border-2 ${checks[key] ? 'border-ink bg-ink text-panel' : 'border-line2'}`}>
-                        {checks[key] && <Check size={11} strokeWidth={3} />}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block">{label}</span>
-                        <span className="block text-xs text-ink3">{note}</span>
-                      </span>
-                    </button>
-                  ))}
+                <button className={menuItem} onClick={() => { toggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
+                {mode === 'playbook' && model && (
+                  <div role="group" aria-label="Export the run" className="my-1 border-t border-line pt-1">
+                    <button className={menuItem} onClick={() => { download('playbook-flow.mmd', toMermaidFlow(model)); setMenuOpen(false) }}><Download size={15} /> Export as Mermaid</button>
+                    <button className={menuItem} onClick={() => { download('playbook-flow.puml', toPlantUmlFlow(model)); setMenuOpen(false) }}><Download size={15} /> Export as PlantUML</button>
+                  </div>
+                )}
+                <div className="my-1 border-t border-line pt-1">
+                  <button className={menuItem} onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}><MessageSquare size={15} /> Send feedback</button>
+                  <button className={menuItem} onClick={() => goTo('about')}><Info size={15} /> About and privacy</button>
                 </div>
-                <button className={`${menuItem} ${confirmReset ? 'font-bold text-failed' : ''}`} onClick={handleReset}>
-                  <RotateCcw size={15} /> {confirmReset ? 'Click again to clear everything' : 'Start over'}
-                </button>
-                <button className={menuItem} onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}><MessageSquare size={15} /> Send feedback</button>
-                <button className={menuItem} onClick={() => goTo('about')}><Info size={15} /> About and privacy</button>
+                <div className="mt-1 border-t border-line pt-1">
+                  <button className={`${menuItem} ${confirmReset ? 'font-bold text-failed' : ''}`} onClick={handleReset}>
+                    <RotateCcw size={15} /> {confirmReset ? 'Click again to clear everything' : 'Start over'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1096,8 +1126,9 @@ export default function App() {
         </div>
       )}
 
-      <WhatsNew />
-      {mode === 'playbook' && (
+      <WhatsNewDialog open={news.open} onClose={news.close} />
+      {/* The location band is about position in the run, so it shows where the run is the subject. */}
+      {mode === 'playbook' && (parseError || activeView === 'run' || activeView === 'graph') && (
         <LocationBand
           model={model}
           entry={selectedEntry}
@@ -1108,11 +1139,38 @@ export default function App() {
           runLog={runLog}
           onSelect={select}
           onJump={jumpTo}
+          entryPicker={entryOptions.length > 1 ? (
+            <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
+          ) : null}
         />
       )}
-      {mode !== 'playbook' && <ModeBand mode={mode} />}
 
-      <div ref={bodyRowRef} className="relative flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+      <div ref={bodyRowRef} {...(mode === 'playbook' ? dropProps : {})} className="relative flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+        {mode === 'playbook' && (isDragging || isProcessing || dropError) && (
+          <div className={`absolute inset-x-3 top-3 z-50 rounded-sm border-2 px-3 py-2 text-sm font-bold ${dropError && !isDragging ? 'border-failed bg-panel text-failed' : 'pointer-events-none border-signal bg-signal text-onsignal'}`}>
+            {isDragging ? 'Drop to add these files to the project' : isProcessing ? 'Reading files…' : dropError}
+          </div>
+        )}
+        {mode === 'playbook' && (
+          <InputsSheet
+            open={inputsOpen}
+            onClose={() => setInputsOpen(false)}
+            projectModel={projectModel}
+            activePlaybook={activePlaybook}
+            picked={picked}
+            setPicked={setPicked}
+            pairs={pairs}
+            setPairs={setPairs}
+            mocks={mocks}
+            setMocks={setMocks}
+            facts={facts}
+            setFacts={setFacts}
+            playbookText={debouncedPlaybook}
+            plays={plays}
+            userVars={userVars}
+            setUserVars={setUserVars}
+          />
+        )}
         {mode === 'playbook' && (
           <RunLogPanel
             open={logOpen}
@@ -1130,18 +1188,12 @@ export default function App() {
           </Suspense>
         )}
 
-        {mode !== 'limits' && (
+        {mode !== 'limits' && sourceOpen && (
           <div
             data-tour="editor-pane"
-            {...(mode === 'playbook' ? dropProps : {})}
             style={mode === 'playbook' && !isMobile ? { width: `${editorWidthPct}%` } : undefined}
             className={`relative flex shrink-0 flex-col border-b border-line bg-panel md:border-b-0 md:border-r ${mode === 'playbook' ? 'order-2 md:order-none' : ''} ${mode === 'jinja2' ? 'w-full md:w-[46%]' : mode === 'playbook' ? 'w-full md:min-w-[280px]' : 'w-full md:w-[42%]'}`}
           >
-            {mode === 'playbook' && (isDragging || isProcessing || dropError) && (
-              <div className={`absolute inset-x-3 top-3 z-20 rounded-sm border-2 px-3 py-2 text-sm font-bold ${dropError && !isDragging ? 'border-failed bg-panel text-failed' : 'pointer-events-none border-signal bg-signal text-onsignal'}`}>
-                {isDragging ? 'Drop to add these files to the project' : isProcessing ? 'Reading files…' : dropError}
-              </div>
-            )}
             <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
               {mode === 'playbook' && (
                 <div data-tour="file-explorer" className="contents">
@@ -1175,6 +1227,11 @@ export default function App() {
                     {mode === 'playbook' ? editorPath : mode === 'jinja2' ? 'Jinja2 expression' : 'One task'}
                   </span>
                   {editorError && <span className="flex items-center gap-1 text-xs font-bold text-failed"><AlertCircle size={13} /> line {editorError.line + 1}</span>}
+                  {mode === 'playbook' && (
+                    <button type="button" onClick={() => setSourcePref(false)} aria-label="Hide the source" title="Hide the source (Ctrl+B)" className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink">
+                      <PanelLeftClose size={15} />
+                    </button>
+                  )}
                 </div>
                 <div className="h-[44vh] min-h-[260px] shrink-0 overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                   <Suspense fallback={<PaneLoading />}>
@@ -1190,30 +1247,32 @@ export default function App() {
                     />
                   </Suspense>
                 </div>
-                {editorPanel === 'vars' && mode === 'playbook' && (
-                  <PlayVarsPanel yamlText={debouncedPlaybook} plays={plays} userVars={userVars} onUserVarsChange={setUserVars} defaultOpen />
+                {/* One task and Jinja2 render against facts, so they keep the facts here; in a playbook they're in Inputs. */}
+                {mode !== 'playbook' && editorPanel === 'facts' && <MockContextPanel facts={facts} onFactsChange={setFacts} />}
+                {mode !== 'playbook' && (
+                  <div className="flex h-9 shrink-0 items-center gap-1 border-t border-line px-2">
+                    <EditorTab active={editorPanel === 'facts'} onClick={() => setEditorPanel((p) => (p === 'facts' ? null : 'facts'))} icon={FlaskConical} tour="btn-facts">
+                      Facts{facts.ansible_os_family ? `: ${facts.ansible_os_family}` : ''}
+                    </EditorTab>
+                  </div>
                 )}
-                {editorPanel === 'facts' && <MockContextPanel facts={facts} onFactsChange={setFacts} />}
-                <div className="flex h-9 shrink-0 items-center gap-1 border-t border-line px-2">
-                  {mode === 'playbook' && (
-                    <EditorTab active={editorPanel === 'vars'} onClick={() => setEditorPanel((p) => (p === 'vars' ? null : 'vars'))} icon={Variable} tour="btn-vars">Test values</EditorTab>
-                  )}
-                  <EditorTab active={editorPanel === 'facts'} onClick={() => setEditorPanel((p) => (p === 'facts' ? null : 'facts'))} icon={FlaskConical} tour="btn-facts">
-                    Mock facts{facts.ansible_os_family ? `: ${facts.ansible_os_family}` : ''}
-                  </EditorTab>
-                </div>
               </div>
             </div>
           </div>
         )}
 
-        {mode === 'playbook' && (
+        {mode === 'playbook' && sourceOpen && (
           <ResizeHandle containerRef={bodyRowRef} value={editorWidthPct} min={EDITOR_WIDTH.min} max={EDITOR_WIDTH.max} onChange={setEditorWidthPct} label="Resize the editor" />
         )}
 
         {mode === 'playbook' && (
           <div className="order-1 flex w-full min-w-0 flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
             <div data-tour="view-tabs" className="flex h-10 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
+              {!sourceOpen && (
+                <button type="button" data-tour="btn-source" onClick={() => setSourcePref(true)} title="Show the source (Ctrl+B)" className="mr-1 inline-flex shrink-0 items-center gap-1.5 self-center rounded-sm px-2 py-1 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
+                  <PanelLeftOpen size={15} /><span className="hidden sm:inline">Source</span>
+                </button>
+              )}
               {/* Left and right arrows move between the tabs, as tabs do elsewhere. */}
               <div
                 role="tablist"
@@ -1221,7 +1280,7 @@ export default function App() {
                 className="flex min-w-0 items-stretch gap-1 overflow-x-auto"
                 onKeyDown={(e) => {
                   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                  const order = ['run', 'graph', 'resolve', ...(checksOn ? ['checks'] : [])]
+                  const order = ['run', 'graph', 'resolve', 'checks']
                   const next = order[(order.indexOf(activeView) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]
                   e.preventDefault()
                   const list = e.currentTarget
@@ -1233,7 +1292,7 @@ export default function App() {
                 { key: 'run', label: 'Run order', Icon: ListOrdered },
                 { key: 'graph', label: 'Graph', Icon: GitBranch },
                 { key: 'resolve', label: 'Variables', Icon: Network },
-                ...(checksOn ? [{ key: 'checks', label: 'Checks', Icon: ListChecks, count: checksCount }] : []),
+                { key: 'checks', label: 'Checks', Icon: ListChecks, count: checksCount },
               ].map(({ key, label, Icon, count }) => (
                 <button
                   key={key}
@@ -1242,41 +1301,27 @@ export default function App() {
                   aria-selected={activeView === key}
                   tabIndex={activeView === key ? 0 : -1}
                   onClick={() => setView(key)}
-                  className={`relative flex items-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
+                  className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
                 >
                   <Icon size={15} className="shrink-0" />
                   {label}
-                  {count > 0 && <span className="rounded-sm bg-panel2 px-1 font-mono text-[11px] text-ink2"><span className="sr-only">, </span>{count}<span className="sr-only"> finding{count === 1 ? '' : 's'}</span></span>}
+                  {count > 0 && <span className="rounded-sm bg-panel2 px-1 font-mono text-xs text-ink2"><span className="sr-only">, </span>{count}<span className="sr-only"> finding{count === 1 ? '' : 's'}</span></span>}
                   {activeView === key && <span className="absolute inset-x-1 bottom-0 h-[3px] bg-signal" />}
                 </button>
               ))}
               </div>
               <div className="ml-auto flex items-center gap-2">
-                {entryOptions.length > 1 && (
-                  <>
-                    <span className="hidden text-xs text-ink3 lg:inline">Start from</span>
-                    <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
-                  </>
-                )}
-                {model && activeView !== 'resolve' && activeView !== 'checks' && (
-                  <div className="relative" ref={exportRef}>
-                    <button onClick={() => setExportOpen((v) => !v)} aria-expanded={exportOpen} className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
-                      <Download size={15} /> <span className="hidden lg:inline">Export</span>
-                    </button>
-                    {exportOpen && (
-                      <div className="absolute right-0 top-full z-40 mt-1 w-48 rounded-sm border-2 border-ink bg-panel p-1 shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
-                        <button className={menuItem} onClick={() => download('playbook-flow.mmd', toMermaidFlow(model))}>Mermaid (.mmd)</button>
-                        <button className={menuItem} onClick={() => download('playbook-flow.puml', toPlantUmlFlow(model))}>PlantUML (.puml)</button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <button type="button" data-tour="btn-inputs" onClick={() => setInputsOpen((o) => !o)} aria-expanded={inputsOpen} title="Values Ansible would only know when it runs: -e, registered results, facts"
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm ${inputsOpen ? 'bg-panel2 font-bold text-ink' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}>
+                  <SlidersHorizontal size={15} /><span className="hidden sm:inline">Inputs</span>
+                  {inputsTotal > 0 && <span className="rounded-sm bg-panel2 px-1 font-mono text-xs text-ink2"><span className="sr-only">, </span>{inputsTotal}<span className="sr-only"> set</span></span>}
+                </button>
               </div>
             </div>
 
             {activeView === 'checks' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
-                <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
+                <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} checks={checks} onToggle={(k) => setChecks((c) => ({ ...c, [k]: !c[k] }))} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
               </div>
             ) : activeView === 'resolve' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
@@ -1291,7 +1336,6 @@ export default function App() {
                   onAddFiles={dropIntoProject}
                   onOpenLimits={() => goTo('limits')}
                   onJump={jumpTo}
-                  dropProps={dropProps}
                   isDragging={isDragging}
                   isProcessing={isProcessing}
                   dropError={dropError}
@@ -1346,13 +1390,19 @@ export default function App() {
                     </Suspense>
                   )}
                 </div>
-                <ResizeHandle containerRef={viewRowRef} value={panelWidthPct} min={PANEL_WIDTH.min} max={PANEL_WIDTH.max} onChange={setPanelWidthPct} label="Resize the task panel" reverse />
+                {selectedKey && !isMobile && <ResizeHandle containerRef={viewRowRef} value={panelWidthPct} min={PANEL_WIDTH.min} max={PANEL_WIDTH.max} onChange={setPanelWidthPct} label="Resize the task panel" reverse />}
+                {selectedKey && (
                 <aside
-                  className="flex min-h-[50vh] shrink-0 flex-col overflow-hidden border-line bg-panel md:min-h-0 md:border-l"
+                  className={isMobile
+                    ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[72vh] flex-col overflow-hidden border-t-2 border-ink bg-panel shadow-[0_-12px_28px_-10px_rgb(0_0_0/0.4)]'
+                    : 'relative flex shrink-0 flex-col overflow-hidden border-l border-line bg-panel md:min-h-0'}
                   style={!isMobile ? { width: `${panelWidthPct}%`, minWidth: 280 } : undefined}
                   data-tour="human-sidebar"
                   aria-label="Selected task"
                 >
+                  <button type="button" onClick={() => setSelectedKey(null)} aria-label="Close the task details" title="Close (Esc)" className="absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink">
+                    <X size={16} />
+                  </button>
                   <TaskPanel
                     model={model}
                     selectedKey={selectedKey}
@@ -1373,6 +1423,7 @@ export default function App() {
                     mocks={mocks}
                   />
                 </aside>
+                )}
               </div>
             )}
           </div>
@@ -1407,7 +1458,7 @@ function EditorTab({ active, onClick, icon: Icon, children, tour }) {
 }
 
 /** The "you are here" sign: what is selected, where it lives, what runs next. */
-function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, runLog, onSelect, onJump }) {
+function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, runLog, onSelect, onJump, entryPicker = null }) {
   const base = 'flex min-h-[64px] shrink-0 items-center gap-3 bg-signal px-3 py-2 text-onsignal md:gap-4 md:px-4'
   if (parseError) {
     return (
@@ -1437,7 +1488,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
       <div className={base}>
         <Pictogram icon={Layers3} size={36} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-lg font-bold leading-tight">{mainPath}</div>
+          {entryPicker ?? <div className="truncate text-lg font-bold leading-tight">{mainPath}</div>}
           <div className="truncate text-sm text-onsignal/85">
             {plays.length} play{plays.length === 1 ? '' : 's'} · {roles.size} role{roles.size === 1 ? '' : 's'}
             {missingCount ? ` · ${missingCount} missing file${missingCount === 1 ? '' : 's'}` : ''}
@@ -1478,7 +1529,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
 
   return (
     <div className={`${base} flex-wrap sm:flex-nowrap`} key={item.key}>
-      <Pictogram icon={Icon} size={36} />
+      <span className="hidden sm:block"><Pictogram icon={Icon} size={36} /></span>
       <div className="band-step min-w-0 flex-1">
         <div className="truncate text-lg font-bold leading-tight" title={item.label}>{item.label}</div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-onsignal/85">
@@ -1513,10 +1564,11 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
           onClick={() => after && onSelect(after.key)}
           disabled={!after}
           title={after ? `Next: ${after.label}` : 'This is the last task'}
-          className="inline-flex h-11 w-[150px] items-center gap-2.5 rounded-sm bg-sign pl-1.5 pr-3 text-left text-signink hover:bg-sign2 disabled:opacity-40 sm:w-[240px]"
+          aria-label={after ? `Next task: ${after.label}` : 'End of run'}
+          className="inline-flex h-11 w-11 items-center justify-center gap-2.5 rounded-sm bg-sign text-left text-signink hover:bg-sign2 disabled:opacity-40 sm:w-[240px] sm:justify-start sm:pl-1.5 sm:pr-3"
         >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-sm bg-white text-sign"><ChevronRight size={20} /></span>
-          <span className="min-w-0 flex-1 leading-tight">
+          <span className="hidden min-w-0 flex-1 leading-tight sm:block">
             <span className="block text-sm font-bold">{after ? 'Next task' : 'End of run'}</span>
             {after && <span className="block truncate text-xs text-signink2">{after.label}{after.skipped ? ' (skipped)' : ''}</span>}
           </span>
@@ -1528,25 +1580,6 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
           <div className="text-xs text-onsignal/85">of {model.taskCount}</div>
         </div>
       ) : <div className="hidden min-w-[96px] md:block" aria-hidden="true" />}
-    </div>
-  )
-}
-
-function ModeBand({ mode }) {
-  const copy = {
-    snippet: ['One task', 'Paste a single task to see what it does, with templates rendered against your mock facts.'],
-    jinja2: ['Jinja2 expression', 'Type an expression and see the value after each filter.'],
-    limits: ['Inventory and --limit', 'Build or import an inventory and see which hosts a pattern matches.'],
-  }[mode]
-  if (!copy) return null
-  const Icon = MODES[mode]?.Icon ?? Layers3
-  return (
-    <div className="flex min-h-[56px] shrink-0 items-center gap-3 bg-signal px-4 py-2 text-onsignal">
-      <Pictogram icon={Icon} size={32} />
-      <div className="min-w-0">
-        <div className="font-bold leading-tight">{copy[0]}</div>
-        <div className="truncate text-sm text-onsignal/85">{copy[1]}</div>
-      </div>
     </div>
   )
 }

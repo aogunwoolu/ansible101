@@ -96,7 +96,7 @@ export function StatusChip({ status, className = '', title }) {
   return (
     <span
       title={title}
-      className={`inline-flex h-[22px] min-w-[74px] items-center justify-center rounded-sm border-2 px-1.5 text-[11px] font-bold leading-none ${STATUS_STYLE[status] ?? STATUS_STYLE.willrun} ${className}`}
+      className={`inline-flex h-[22px] min-w-[74px] items-center justify-center rounded-sm border-2 px-1.5 text-xs font-bold leading-none ${STATUS_STYLE[status] ?? STATUS_STYLE.willrun} ${className}`}
     >
       {STATUS_TEXT[status] ?? status}
     </span>

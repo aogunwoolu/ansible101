@@ -11,7 +11,7 @@ function Finding({ f, onJump }) {
   return (
     <li className="border-t border-line px-4 py-3 first:border-t-0">
       <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className={`inline-flex h-[22px] items-center rounded-sm border-2 px-1.5 text-[11px] font-bold leading-none ${breaks ? 'border-failed bg-failed text-white' : 'border-dashed border-line2 text-ink2'}`}>
+        <span className={`inline-flex h-[22px] items-center rounded-sm border-2 px-1.5 text-xs font-bold leading-none ${breaks ? 'border-failed bg-failed text-white' : 'border-dashed border-line2 text-ink2'}`}>
           {breaks ? 'Breaks in 2.19' : 'Check'}
         </span>
         <span className="text-sm font-bold text-ink">{f.title}</span>

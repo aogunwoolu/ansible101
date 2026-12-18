@@ -449,7 +449,7 @@ function FolderRow({ path, name, open, onToggle, hasMissing, count = 0, lowValue
           {name}/
         </span>
       )}
-      {!renaming && !open && count > 0 && <span className="shrink-0 text-[11px] text-ink3">{count}</span>}
+      {!renaming && !open && count > 0 && <span className="shrink-0 text-xs text-ink3">{count}</span>}
       {!renaming && hasMissing && <span className="shrink-0 h-1.5 w-1.5 rounded-full bg-changed" title="Something in here is missing" />}
       {renaming && renameError && <span className="text-failed text-xs font-mono shrink-0 px-1" title={renameError}>!</span>}
     </div>
@@ -905,20 +905,6 @@ export default function FileExplorer({
 
         <TreeLevel node={tree} path="" depth={0} openDirs={openDirs} toggleDir={toggleDir} ctx={treeCtx} />
 
-        <div className="flex items-center gap-2 mt-1">
-          <button
-            onClick={() => onAdd()}
-            className="flex-1 flex items-center gap-1 px-2 h-[24px] text-xs font-mono text-ink3 hover:text-ink2 transition-colors"
-          >
-            <Plus size={10} /><span>new file</span>
-          </button>
-          <button
-            onClick={() => onAddFolder()}
-            className="flex items-center gap-1 px-2 h-[24px] text-xs font-mono text-ink3 hover:text-ink2 transition-colors"
-          >
-            <FolderPlus size={10} /><span>new folder</span>
-          </button>
-        </div>
         </>
         )}
       </div>

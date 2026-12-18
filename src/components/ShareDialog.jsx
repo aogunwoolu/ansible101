@@ -183,7 +183,7 @@ export default function ShareDialog({
                   <ChevronRight size={12} className={showLeft ? 'rotate-90' : ''} /> Show which
                 </button>
                 {showLeft && (
-                  <ul className="mt-1 max-h-32 overflow-y-auto rounded-sm border border-line bg-panel2 px-2 py-1 font-mono text-[11px] leading-relaxed text-ink2">
+                  <ul className="mt-1 max-h-32 overflow-y-auto rounded-sm border border-line bg-panel2 px-2 py-1 font-mono text-xs leading-relaxed text-ink2">
                     {left.map((x) => <li key={x.file.name} className="truncate" title={`${x.file.name}: ${x.reason}`}>{x.file.name} <span className="font-sans text-ink3">· {x.reason}</span></li>)}
                   </ul>
                 )}

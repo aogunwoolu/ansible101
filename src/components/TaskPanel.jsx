@@ -129,7 +129,7 @@ function VarTrace({ name, info, laterInfo, onJump }) {
         <ol className="mt-2 space-y-1 pl-5">
           {stack.map((s, i) => (
             <li key={i} className={`flex items-start gap-2 rounded-sm px-2 py-1.5 text-xs ${i === 0 ? 'bg-signal text-onsignal' : 'bg-panel2'}`}>
-              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm text-[11px] font-bold ${i === 0 ? 'bg-sign text-signink' : 'bg-line text-ink2'}`}>{s.level}</span>
+              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm text-xs font-bold ${i === 0 ? 'bg-sign text-signink' : 'bg-line text-ink2'}`}>{s.level}</span>
               <span className="min-w-0 flex-1">
                 <span className="font-bold">{LEVEL_LABEL[s.level]}</span>
                 <span className={`block truncate font-mono ${i === 0 ? 'text-onsignal/90' : 'text-ink2'}`}>{fmt(s.value)}</span>
@@ -354,7 +354,7 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files }) {
 
   return (
     <>
-      <p className="text-[15px] leading-relaxed">{annotate(text, stageCtx, fullCtx, loopVar, loopPreview)}</p>
+      <p className="text-base leading-relaxed">{annotate(text, stageCtx, fullCtx, loopVar, loopPreview)}</p>
       {docUrl && (
         <a href={docUrl} target="_blank" rel="noopener noreferrer" className="mt-1 flex w-fit items-center gap-1 text-xs text-ink2 underline underline-offset-2 hover:text-ink">
           {item.module} module docs <ExternalLink size={11} />

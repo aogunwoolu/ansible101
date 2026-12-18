@@ -18,7 +18,7 @@ function PlayNode({ data }) {
       <Out />
       <Pictogram icon={Layers3} size={34} tone={selected ? 'sign' : 'signal'} />
       <div className="min-w-0">
-        <div className="truncate text-[15px] font-bold leading-tight" title={item.label}>{item.label}</div>
+        <div className="truncate text-sm font-bold leading-tight" title={item.label}>{item.label}</div>
         <div className={`truncate text-xs ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>
           hosts: {Array.isArray(item.hosts) ? item.hosts.join(', ') : String(item.hosts ?? 'all')}
           {item.from ? ` · from ${item.from}` : ''}
@@ -57,7 +57,7 @@ function GroupNode({ data }) {
       <Icon size={16} className="shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-bold leading-tight" title={item.path ?? item.label}>{item.label}</div>
-        <div className={`truncate text-[11px] ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>
+        <div className={`truncate text-xs ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>
           {count} task{count === 1 ? '' : 's'}{item.cond ? ` · when ${item.cond.label}` : ''}
         </div>
       </div>
@@ -84,7 +84,7 @@ function TaskNode({ data }) {
       <Pictogram icon={moduleIcon(item.module)} size={30} tone={selected ? 'sign' : muted ? 'muted' : 'sign'} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-bold leading-tight" title={item.label}>{item.label}</div>
-        <div className={`flex items-center gap-1.5 truncate text-[11px] ${selected ? 'text-onsignal/85' : 'text-ink3'}`}>
+        <div className={`flex items-center gap-1.5 truncate text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`}>
           {item.loop && <RefreshCw size={11} className="shrink-0" />}
           <span className="truncate">{item.module ?? 'task'}{where(item) ? ` · ${where(item)}` : ''}</span>
         </div>
@@ -104,7 +104,7 @@ function HandlerNode({ data }) {
       <Pictogram icon={Bell} size={26} tone={idle && !selected ? 'muted' : 'sign'} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-bold leading-tight">{item.label}</div>
-        <div className={`truncate text-[11px] ${selected ? 'text-onsignal/85' : 'text-ink3'}`}>
+        <div className={`truncate text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`}>
           {idle ? 'nothing notifies it' : `notified by ${item.notifiedBy.length} task${item.notifiedBy.length === 1 ? '' : 's'}`}
           {item.role ? ` · role ${item.role}` : ''}
         </div>
@@ -127,7 +127,7 @@ function MissingNode({ data }) {
       <Pictogram icon={FileQuestion} size={30} tone={inProject ? 'muted' : 'changed'} />
       <div className="min-w-0">
         <div className="truncate text-sm font-bold leading-tight text-ink" title={item.label}>{item.label}</div>
-        <div className={`truncate text-[11px] ${inProject ? 'text-ink3' : 'text-changed'}`}>{note}</div>
+        <div className={`truncate text-xs ${inProject ? 'text-ink3' : 'text-changed'}`}>{note}</div>
       </div>
     </div>
   )

@@ -27,33 +27,41 @@ export async function startTour(mode, hooks = {}) {
 const STEPS = {
   playbook: [
     {
-      selector: '[data-tour="editor-pane"]',
-      title: 'Your playbook',
-      description: 'Edit here, or drop a file, a project folder or a .zip on it. Roles and included files show in the file list on the left.',
-      side: 'right',
-    },
-    {
       selector: '[data-tour="flow-pane"]',
       title: 'What runs, in order',
       description: 'Every task in the order Ansible runs it, with the file and line it lives in. Tasks a <code>when:</code> would skip are struck through. Use the arrow keys to walk through the run.',
-      side: 'left',
+      side: 'right',
+      hookKey: 'switchToRun',
     },
     {
       selector: '[data-tour="human-sidebar"]',
+      appearsLater: true,
+      hookKey: 'selectFirstTask',
       title: 'The selected task',
-      description: 'What it does, with <code>{{ variables }}</code> filled in for the selected host, and where each value comes from, down to the line.',
+      description: 'What it does, with <code>{{ variables }}</code> filled in for the selected host, and where each value comes from, down to the line. Esc closes it.',
       side: 'left',
     },
     {
-      selector: '[data-tour="btn-facts"]',
-      title: 'Mock facts',
-      description: 'Pretend to be a different host. Switch <code>ansible_os_family</code> to RedHat and the Debian-only tasks get skipped.',
-      side: 'top',
+      selector: '[data-tour="btn-source"]',
+      title: 'Your files',
+      description: 'The playbook, its roles and every file in the project, with an editor. Any file:line link opens it there. Ctrl+B shows or hides it.',
+    },
+    {
+      selector: '[data-tour="editor-pane"]',
+      title: 'Your files',
+      description: 'Edit here, or drop a file, a project folder or a .zip anywhere. Ctrl+B hides this, and any file:line link brings it back.',
+      side: 'right',
+    },
+    {
+      selector: '[data-tour="btn-inputs"]',
+      title: 'Inputs',
+      description: 'Values Ansible would only know when it runs: <code>-e</code> extra vars, what tasks register, and the facts a host would gather. Switch <code>ansible_os_family</code> to RedHat and the Debian-only tasks get skipped.',
+      side: 'bottom',
     },
     {
       selector: '[data-tour="view-tabs"]',
-      title: 'Run order, graph, variables',
-      description: 'The graph draws the same run as boxes. Variables answers "I set this in three places, which one wins?" for every host in your inventory.',
+      title: 'Run order, graph, variables, checks',
+      description: 'The graph draws the same run as boxes. Variables answers "I set this in three places, which one wins?" for every host. Checks lists what Ansible will stop on.',
       hookKey: 'switchToResolve',
     },
     {
@@ -68,7 +76,7 @@ const STEPS = {
     {
       selector: '[data-tour="editor-pane"]',
       title: 'One task',
-      description: 'Paste a single task. The card on the right explains it and renders any <code>{{ }}</code> values with your mock facts.',
+      description: 'Paste a single task. The card on the right explains it and renders any <code>{{ }}</code> values with the facts below the editor.',
       side: 'right',
     },
   ],
@@ -87,8 +95,8 @@ const STEPS = {
     },
     {
       selector: '[data-tour="btn-facts"]',
-      title: 'Variables',
-      description: 'The expression can use anything defined in Mock facts.',
+      title: 'Facts',
+      description: 'The expression can use anything defined in Facts.',
     },
   ],
   limits: [

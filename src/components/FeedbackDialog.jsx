@@ -53,7 +53,7 @@ function Extra({ id, checked, onChange, title, note, preview, warn, disabled }) 
           <button type="button" onClick={() => setOpen((o) => !o)} className="mt-0.5 inline-flex items-center gap-1 text-xs text-signalink underline-offset-2 hover:underline">
             {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />} Show what&apos;s sent
           </button>
-          {open && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-sm border border-line bg-panel2 p-2 font-mono text-[11px] leading-snug text-ink2">{preview || '(nothing yet)'}</pre>}
+          {open && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-sm border border-line bg-panel2 p-2 font-mono text-xs leading-snug text-ink2">{preview || '(nothing yet)'}</pre>}
         </div>
       </div>
     </div>

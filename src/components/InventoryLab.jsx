@@ -521,7 +521,8 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
 // ── Host result badge ─────────────────────────────────────────────────────────────
 
 
-function MatchedHostBadge({ name, matched, hasHostvars, onClick, style }) {
+// Blue only when a pattern is typed and hits this host; before that, hosts are just listed.
+function MatchedHostBadge({ name, matched, hasHostvars, onClick, style, neutral = false }) {
   return (
     <button
       onClick={onClick}
@@ -529,13 +530,15 @@ function MatchedHostBadge({ name, matched, hasHostvars, onClick, style }) {
       title={hasHostvars ? 'Click to view host attributes' : name}
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-xs border transition-colors
         min-h-[34px] sm:min-h-7
-        ${matched
+        ${neutral
+          ? 'bg-panel border-line text-ink hover:border-line2'
+          : matched
           ? 'bg-signalsoft border-signal text-signalink hover:bg-signal hover:text-onsignal'
           : 'bg-panel2 border-line text-ink3 line-through hover:border-line2'
         }
         ${hasHostvars ? 'cursor-pointer' : 'cursor-default'}`}
     >
-      {matched ? <CheckCircle2 size={9} /> : <XCircle size={9} />}
+      {neutral ? null : matched ? <CheckCircle2 size={9} /> : <XCircle size={9} />}
       {name}
       {hasHostvars && <Server size={8} className="opacity-40 ml-0.5" />}
     </button>
@@ -595,6 +598,7 @@ function GroupResultCard({ groupName, groupHosts, matchedSet, limit, hostvars, o
             key={h}
             name={h}
             matched={!hasLimit || matchedSet.has(h)}
+            neutral={!hasLimit}
             hasHostvars={!!(hostvars?.[h] && Object.keys(hostvars[h]).length > 0)}
             onClick={() => onHostClick?.(h)}
           />
