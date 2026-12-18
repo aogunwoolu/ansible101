@@ -37,9 +37,9 @@ export function useWhatsNew() {
   return { unseen, open, show, close: useCallback(() => setOpen(false), []) }
 }
 
-/** The dot that marks something unseen, beside a button's icon. */
+/** The dot that marks something unseen, beside a button's icon. It takes the button's own ink (white on the bar, ink in a menu): orange means state. */
 export function NewDot({ className = '' }) {
-  return <span aria-hidden="true" className={`absolute h-2 w-2 rounded-sm bg-changed ${className}`} />
+  return <span aria-hidden="true" className={`absolute h-2 w-2 rounded-sm bg-current ${className}`} />
 }
 
 export default function WhatsNewDialog({ open, onClose }) {

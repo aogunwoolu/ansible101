@@ -139,7 +139,7 @@ Playbook mode: top bar, then the view tabs, then the view. The tab row never mov
 - **Inputs** (-e, registered and set_fact values, facts, test values) is one side sheet opened from the tab row, with a count when any are set. Nothing else holds inputs in playbook mode.
 - **Variables:** one context row (inventory, host, compare, find, a single Filter menu). The right column shows the host (groups, plays, encrypted files, "Use in Run order") until a variable is picked, then its precedence stack.
 - **Checks:** its switches (Warnings, 2.19 upgrade) are chips in the view, not in a menu. The tab is always there.
-- The ⋯ menu holds app-level things only: What's new (with a dot until seen), the tour, theme, export, feedback, About, and Start over last.
+- The ⋯ menu holds app-level things only: What's new (with a dot until seen, in the button's own ink, never a state colour), the tour, Keyboard shortcuts, theme, export, feedback, About, and Start over last.
 
 Run order: virtualised table with an overview strip. The task column is capped (600px) so module and file:line stay beside the name on wide screens; below 640px the table shows the task and its notes only. Graph: a single straight spine; groups are nested boxes; notify edges only for the selected task. Playbooks over 120 tasks open on run order with groups collapsed. Help that explains a feature stays behind a disclosure or in the tour, not open on every visit; a feature announcement never takes a band across the work.
 

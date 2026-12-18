@@ -127,7 +127,7 @@ export default function RunList({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Find among ${model.taskCount} tasks`}
+            placeholder={`Find among ${model.taskCount} task${model.taskCount === 1 ? '' : 's'}`}
             aria-label="Find a task by name, module or file"
             data-find
             className="w-full bg-transparent text-sm outline-none placeholder:text-ink3"

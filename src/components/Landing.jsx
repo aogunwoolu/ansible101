@@ -2,12 +2,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ClipboardPaste, Loader2, AlertCircle, ListOrdered, Network, FileCode, Zap, Filter,
-  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck, MessageSquare, Newspaper, MoreHorizontal,
+  Moon, Sun, Layers3, History, ArrowRight, HelpCircle, Info, ShieldCheck, MessageSquare, Newspaper, MoreHorizontal, Keyboard,
 } from 'lucide-react'
 import { readDataTransferFiles } from '../lib/useFileDrop'
 import ImportControls from './ImportControls'
 import { Pictogram } from './ui'
 import WhatsNewDialog, { useWhatsNew, NewDot } from './WhatsNew'
+import ShortcutsDialog from './ShortcutsDialog'
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const MOD = IS_MAC ? '⌘' : 'Ctrl'
@@ -33,6 +34,8 @@ const EXAMPLES = [
  */
 export default function Landing({ onText, onFiles, onSample, onMode, onResume, lastSession, onTour, onAbout, onFeedback, theme, onToggleTheme }) {
   const news = useWhatsNew()
+  const [keysOpen, setKeysOpen] = useState(false)
+  const closeKeys = useCallback(() => setKeysOpen(false), [])
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef(null)
   useEffect(() => {
@@ -86,7 +89,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
       onDragLeave={(e) => { if (!rootRef.current?.contains(e.relatedTarget)) setDragOver(false) }}
       onDrop={handleDrop}
     >
-      <header className="flex h-12 shrink-0 items-center gap-2 bg-sign px-2 text-signink md:gap-4 md:px-4">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink md:gap-4 md:px-4">
         <h1 className="px-2 text-lg font-bold">Ansible101<span className="sr-only">: see what an Ansible playbook will do before you run it</span></h1>
         <nav aria-label="Mode" className="flex h-full items-stretch">
           {MODES.map(({ key, label, Icon }) => (
@@ -99,12 +102,13 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
         <div className="relative ml-auto" ref={menuRef}>
           <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
             <MoreHorizontal size={18} />
-            {news.unseen && <NewDot className="right-1 top-1" />}
+            {news.unseen && <NewDot className="right-1 top-1 text-signink" />}
           </button>
           {menuOpen && (
             <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
               <button className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
               <button className={menuItem} onClick={() => { setMenuOpen(false); onTour() }}><HelpCircle size={15} /> Show me around</button>
+              <button className={menuItem} onClick={() => { setKeysOpen(true); setMenuOpen(false) }}><Keyboard size={15} /> Keyboard shortcuts</button>
               <button className={menuItem} onClick={() => { onToggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
               <div className="my-1 border-t border-line pt-1">
                 <button className={menuItem} onClick={() => { setMenuOpen(false); onFeedback() }}><MessageSquare size={15} /> Send feedback</button>
@@ -115,6 +119,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
         </div>
       </header>
       <WhatsNewDialog open={news.open} onClose={news.close} />
+      <ShortcutsDialog open={keysOpen} onClose={closeKeys} />
 
       <div className="flex min-h-[64px] shrink-0 items-center gap-3 bg-signal px-3 py-2 text-onsignal md:gap-4 md:px-4">
         <Pictogram icon={ArrowRight} size={36} />

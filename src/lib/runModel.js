@@ -526,6 +526,12 @@ export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, 
     return { count, skipped, first, last }
   }
   for (const p of model.plays) summarise(p)
+  // Roles a play runs, counted the way the location band counts them: every role group, dependencies included.
+  for (const p of model.plays) {
+    const roles = new Set()
+    forEachTask(p.children ?? [], (g, isGroup) => { if (isGroup && g.groupKind === 'role') roles.add(g.roleName) }, true)
+    p.roleCount = roles.size
+  }
   model.index = indexModel(model)
   return model
 }

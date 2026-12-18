@@ -57,7 +57,7 @@ const PAUSE_WHY = {
   missing: 'some roles or files it uses aren’t loaded',
   'no-inventory': 'there’s no inventory',
   'no-vars': 'no group_vars, host_vars or role defaults are loaded',
-  dynamic: 'variables are loaded from a templated file name',
+  dynamic: 'a task loads variables from a file whose name depends on other variables',
   'dynamic-inventory': 'the hosts come from a dynamic inventory, which also sets variables of its own (tags, IP addresses and the like)',
   'missing-vars': 'a vars file it loads isn’t here (listed above)',
   vault: 'some variables are in files encrypted with ansible-vault',

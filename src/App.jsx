@@ -6,7 +6,7 @@ import { loadYaml } from './lib/yamlSchema'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Newspaper,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Newspaper, Keyboard,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -49,6 +49,7 @@ import TaskPanel from './components/TaskPanel'
 import RunList from './components/RunList'
 import RunLogPanel from './components/RunLogPanel'
 import WhatsNewDialog, { useWhatsNew, NewDot } from './components/WhatsNew'
+import ShortcutsDialog from './components/ShortcutsDialog'
 import InputsSheet, { inputsCount } from './components/InputsSheet'
 import FeedbackDialog from './components/FeedbackDialog'
 import MockContextPanel from './components/MockContextPanel'
@@ -59,7 +60,7 @@ import PipelineView from './components/PipelineView'
 import ResolveView from './components/ResolveView'
 import ResizeHandle from './components/ResizeHandle'
 import Select from './components/Select'
-import { Pictogram, moduleIcon, GROUP_ICONS } from './components/ui'
+import { Pictogram, PathLine, moduleIcon, GROUP_ICONS } from './components/ui'
 
 const YamlEditor = lazy(() => import('./components/YamlEditor'))
 const FlowCanvas = lazy(() => import('./components/FlowCanvas'))
@@ -232,6 +233,8 @@ export default function App() {
   useEffect(() => { if (sourcePref !== null) writeLS(LS.source, sourcePref) }, [sourcePref])
   const [inputsOpen, setInputsOpen] = useState(false)
   const news = useWhatsNew()
+  const [keysOpen, setKeysOpen] = useState(false)
+  const closeKeys = useCallback(() => setKeysOpen(false), [])
   // A link or saved view from when the 2.19 check had its own tab opens Checks with the 2.19 help on.
   useEffect(() => { if (view === 'upgrade') { setChecks((c) => (c.upgrade ? c : { ...c, upgrade: true })); setView('checks') } }, [view])
 
@@ -1056,7 +1059,7 @@ export default function App() {
       <a href="#main-view" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:rounded-sm focus:bg-panel focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-ink">Skip to the view</a>
       {/* Screen readers hear where the selection moved as you step through the run. */}
       <p className="sr-only" aria-live="polite">{mode === 'playbook' && selectedEntry && model ? `${selectedEntry.item.n ? `Task ${selectedEntry.item.n} of ${model.taskCount}: ` : ''}${selectedEntry.item.label}` : ''}</p>
-      <header className="relative z-30 flex h-12 shrink-0 items-center gap-2 bg-sign px-2 text-signink md:gap-4 md:px-4">
+      <header className="relative z-30 flex h-12 shrink-0 items-center gap-2 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink md:gap-4 md:px-4">
         <button onClick={() => goTo('landing')} className="rounded-sm px-2 py-1 text-lg font-bold hover:bg-white/10">Ansible101</button>
         <nav aria-label="Mode" className="flex h-full items-stretch">
           {Object.entries(MODES).map(([key, m]) => (
@@ -1097,7 +1100,7 @@ export default function App() {
           <div className="relative" ref={menuRef}>
             <button onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
               <MoreHorizontal size={18} />
-              {news.unseen && <NewDot className="right-1 top-1" />}
+              {news.unseen && <NewDot className="right-1 top-1 text-signink" />}
             </button>
             {menuOpen && (
               <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
@@ -1106,6 +1109,7 @@ export default function App() {
                 )}
                 <button className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
                 <button className={menuItem} onClick={() => runTour(mode)}><HelpCircle size={15} /> Show me around</button>
+                <button className={menuItem} onClick={() => { setKeysOpen(true); setMenuOpen(false) }}><Keyboard size={15} /> Keyboard shortcuts</button>
                 <button className={menuItem} onClick={() => { toggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
                 {mode === 'playbook' && model && (
                   <div role="group" aria-label="Export the run" className="my-1 border-t border-line pt-1">
@@ -1138,6 +1142,7 @@ export default function App() {
       )}
 
       <WhatsNewDialog open={news.open} onClose={news.close} />
+      <ShortcutsDialog open={keysOpen} onClose={closeKeys} />
 
       <div ref={bodyRowRef} {...(mode === 'playbook' ? dropProps : {})} className="relative flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         {mode === 'playbook' && (isDragging || isProcessing || dropError) && (
@@ -1260,7 +1265,7 @@ export default function App() {
         )}
 
         {mode === 'playbook' && (
-          <div className="order-1 flex w-full min-w-0 flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
+          <div className="order-1 flex w-full min-w-0 shrink-0 grow flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
             <div data-tour="view-tabs" className="flex h-10 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
               {!sourceOpen && (
                 <button type="button" data-tour="btn-source" onClick={() => setSourcePref(true)} title="Show the source (Ctrl+B)" className="mr-1 inline-flex shrink-0 items-center gap-1.5 self-center rounded-sm px-2 py-1 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
@@ -1372,8 +1377,9 @@ export default function App() {
                 />
               </div>
             ) : (
-              <div ref={viewRowRef} className="relative flex w-full flex-col overflow-hidden md:min-h-0 md:flex-1 md:flex-row">
-                <div className="flex h-[62vh] shrink-0 flex-col overflow-hidden border-b border-line md:h-auto md:min-h-0 md:min-w-0 md:flex-1 md:border-b-0" data-tour="flow-pane">
+              <div ref={viewRowRef} className="relative flex min-h-[62vh] w-full flex-1 flex-col overflow-hidden md:min-h-0 md:flex-row">
+                {/* Phone: the run fills the screen under the band (at least 62vh), with no empty ground below it. */}
+                <div className="flex flex-1 shrink-0 flex-col overflow-hidden border-b border-line md:h-auto md:min-h-0 md:min-w-0 md:flex-1 md:border-b-0" data-tour="flow-pane">
                   {!model ? (
                     <EmptyFlow parseError={parseError} />
                   ) : activeView === 'run' ? (
@@ -1520,7 +1526,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
         )}
         <div className="text-right leading-none">
           <div className="text-[40px] font-bold">{model.taskCount}</div>
-          <div className="text-xs text-onsignal/85">tasks</div>
+          <div className="text-xs text-onsignal/85">{model.taskCount === 1 ? 'task' : 'tasks'}</div>
         </div>
       </div>
     )
@@ -1552,8 +1558,8 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-onsignal/85">
           <span className="truncate">{trail.join(' › ')}</span>
           {item.sourceFile && (
-            <button onClick={() => onJump(item.sourceFile, item.line)} className="-my-1 inline-flex items-center gap-1 py-1 font-mono text-[13px] underline decoration-1 underline-offset-2 hover:decoration-2">
-              <MapPin size={12} />{item.sourceFile}{item.line ? `:${item.line}` : ''}
+            <button onClick={() => onJump(item.sourceFile, item.line)} className="-my-1 inline-flex min-w-0 max-w-full items-center gap-1 py-1 font-mono text-[13px] underline decoration-1 underline-offset-2 hover:decoration-2">
+              <MapPin size={12} className="shrink-0" /><PathLine path={item.sourceFile} line={item.line} />
             </button>
           )}
         </div>

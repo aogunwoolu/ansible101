@@ -31,6 +31,8 @@
   --failed: 190 30 30;
   --skipped: 120 120 114;
   --code-bg: 255 255 255;
+  /* Edge under the top bar: the bar's own colour on light, a line on dark where the bar would merge with the ground. */
+  --bar-edge: 18 18 18;
   color-scheme: light;
 }
 
@@ -57,6 +59,7 @@
   --failed: 248 100 96;
   --skipped: 140 140 134;
   --code-bg: 30 30 29;
+  --bar-edge: 58 58 55;
   color-scheme: dark;
 }
 

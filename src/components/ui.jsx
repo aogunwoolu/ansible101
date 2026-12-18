@@ -158,8 +158,13 @@ export function PathLine({ path, line, className = '' }) {
   const head = role.replace(/^.*?(?=[^/]+\/roles\/|roles\/)/, (m) => (m ? '…/' : ''))
   return (
     <span className={`inline-flex min-w-0 max-w-full ${className}`} title={full}>
-      {head && <span className="shrink-0 whitespace-nowrap">{head}</span>}
-      {middle && <span className="min-w-0 truncate">{middle}</span>}
+      {/* The role gives way only once the folders after it are gone. The folders' huge shrink factor takes
+          nearly all of any overflow (the role's share stays under a layout unit, so no ellipsis); once they
+          are down to their minimum, the role takes the rest. (A role factor below 1 would not: the spec scales
+          the free space by the sum of the factors left.) */}
+      {head && <span className="min-w-0 truncate">{head}</span>}
+      {/* Once these folders are gone the role is already shrinking, so its own "…" shows the cut. */}
+      {middle && <span className="min-w-0 shrink-[100000] truncate">{middle}</span>}
       <span className="shrink-0 whitespace-nowrap">{base}{line ? `:${line}` : ''}</span>
     </span>
   )

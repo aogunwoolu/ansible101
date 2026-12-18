@@ -2017,7 +2017,8 @@ export function generatePlaySummary(play, item = null) {
     ...(play.post_tasks || []),
   ]
   const hosts = Array.isArray(play.hosts) ? play.hosts.join(', ') : play.hosts || 'all'
-  const roles = Array.isArray(play.roles) ? play.roles.length : 0
+  // The run model counts every role the play runs (dependencies too), as the location band does.
+  const roles = item?.roleCount ?? (Array.isArray(play.roles) ? play.roles.length : 0)
   const count = item?.count ?? tasks.length
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
   const parts = [`Runs on ${hosts}.`]
