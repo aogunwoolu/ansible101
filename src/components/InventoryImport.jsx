@@ -60,7 +60,8 @@ export function useInventoryImport(onParsed) {
   return { error, setError, isDragging, fileInputRef, onFileChange, dropProps, onPaste, openPicker: () => fileInputRef.current?.click() }
 }
 
-const smallBtn = 'flex items-center gap-1 px-2 py-0.5 rounded border border-line text-xs text-ink3 hover:text-ink hover:border-ink transition-all min-h-[36px] sm:min-h-7'
+/** The app's small outline button: 2px ink border, bold label (36px tall on phones for the thumb). */
+export const smallBtn = 'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border-2 border-ink bg-panel px-2.5 text-xs font-bold text-ink hover:bg-panel2 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8'
 
 /** "Export from Ansible:" with the command and a Copy button. */
 export function ExportCommand({ command, label = 'Export from Ansible:' }) {
@@ -78,9 +79,9 @@ export function ExportCommand({ command, label = 'Export from Ansible:' }) {
         type="button"
         onClick={() => { navigator.clipboard?.writeText(command); setCopied(true) }}
         title="Copy command"
-        className={`flex items-center gap-1 px-2 py-0.5 rounded border text-xs transition-all min-h-[36px] sm:min-h-7 ${copied ? 'border-ok text-white bg-ok' : 'border-line text-ink3 hover:text-ink hover:border-ink'}`}
+        className={smallBtn}
       >
-        {copied ? <Check size={10} /> : <Copy size={10} />}
+        {copied ? <Check size={12} /> : <Copy size={12} />}
         {copied ? 'Copied' : 'Copy'}
       </button>
     </div>
@@ -92,7 +93,7 @@ export function ImportButton({ imp, tour }) {
   return (
     <>
       <button type="button" data-tour={tour} onClick={imp.openPicker} title="Upload inventory file" className={smallBtn}>
-        <Upload size={10} />
+        <Upload size={12} />
         Import
       </button>
       <input ref={imp.fileInputRef} type="file" accept=".json,.ini,.cfg,.yml,.yaml,.inv,*" className="hidden" onChange={imp.onFileChange} />

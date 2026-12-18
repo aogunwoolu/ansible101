@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { matchHostPattern } from '../lib/ansibleLimit'
 import { mergeInventories } from '../lib/parseInventory'
-import { useInventoryImport, ExportCommand, ImportButton, ImportHint, ImportModal } from './InventoryImport'
+import { useInventoryImport, ExportCommand, ImportButton, ImportHint, ImportModal, smallBtn } from './InventoryImport'
 
 // ── Default sandbox inventory ────────────────────────────────────────────────
 const DEFAULT_INVENTORY = {
@@ -246,10 +246,9 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
             <button
               onClick={() => onSyncToPlaybook?.({ inventory, hostvars })}
               title="Add this inventory to the Playbook project so it resolves real group_vars/host_vars"
-              className="flex items-center gap-1 px-2 py-0.5 rounded border border-line
-                text-xs text-ink3 hover:text-signalink hover:border-signal transition-all min-h-[36px] sm:min-h-7"
+              className={smallBtn}
             >
-              <ArrowRightLeft size={10} />
+              <ArrowRightLeft size={12} />
               Use in playbook
             </button>
           )}
@@ -257,9 +256,9 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
           <button
             onClick={handleReset}
             title="Go back to the example inventory"
-            className={`ml-1 flex items-center gap-1 px-2 py-0.5 rounded-sm border text-xs transition-all min-h-[36px] sm:min-h-7 ${confirmReset ? 'border-failed font-bold text-failed' : 'border-line text-ink3 hover:text-ink2 hover:border-line2'}`}
+            className={`${smallBtn} ${confirmReset ? '!border-failed !text-failed' : ''}`}
           >
-            <RefreshCw size={10} />
+            <RefreshCw size={12} />
             {confirmReset ? 'Click again to reset' : 'Reset'}
           </button>
         </div>
@@ -294,18 +293,14 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               onChange={(e) => setNewGroup(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAddGroup()}
               placeholder="new group name…"
-              className="flex-1 bg-panel2 border border-line focus:border-signal
-                rounded px-2 py-1 text-xs text-ink2
-                outline-none transition-colors placeholder:text-ink3"
+              className="h-9 flex-1 rounded-sm border-2 border-line2 bg-panel px-2.5 text-sm text-ink outline-none placeholder:text-ink3 focus:border-signal sm:h-8"
             />
             <button
               onClick={handleAddGroup}
               disabled={!newGroup.trim() || !!inventory[newGroup.trim()]}
-              className="flex items-center gap-1 px-3 py-1 rounded border border-line
-                text-xs text-ink3 hover:text-ink hover:border-ink min-h-[36px] sm:min-h-7
-                disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className={smallBtn}
             >
-              <Plus size={10} />
+              <Plus size={12} />
               Add group
             </button>
           </div>

@@ -109,6 +109,14 @@ a { text-underline-offset: 3px; }
 .a101-line { background: rgb(var(--signal) / 0.14); }
 .a101-line-marker { background: rgb(var(--signal)); width: 4px !important; margin-left: 2px; }
 
+/* A selected table row fills sign blue, like Run order; everything in it reads on the blue. */
+.row-sel { background: rgb(var(--signal)); color: rgb(var(--on-signal)); }
+.row-sel :is(.text-ink, .text-ink2, .text-signalink, .text-changed) { color: rgb(var(--on-signal)) !important; }
+.row-sel .text-ink3 { color: rgb(var(--on-signal) / 0.85) !important; }
+.row-sel :is(.border-line, .border-line2) { border-color: rgb(var(--on-signal) / 0.6) !important; }
+.row-sel :is(.bg-panel, .bg-panel2) { background: transparent !important; }
+.row-sel:focus-visible { box-shadow: inset 0 0 0 2px rgb(var(--on-signal)); }
+
 /* React Flow */
 .react-flow__background { background: rgb(var(--ground)); }
 /* Keyboard focus on a graph node shows the same ring as every other control. */

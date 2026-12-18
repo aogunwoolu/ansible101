@@ -114,7 +114,7 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
                   className="w-full rounded-sm border border-line bg-panel px-2 py-1.5 font-mono text-xs text-ink outline-none focus:border-line2"
                 />
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  {!standInText && <button type="button" onClick={() => onStandInChange?.(dumpYaml(exampleHosts(cfg, used.map(([g]) => g))))} className="rounded-sm border border-line px-2 py-0.5 hover:border-line2">Start from an example</button>}
+                  {!standInText && <button type="button" onClick={() => onStandInChange?.(dumpYaml(exampleHosts(cfg, used.map(([g]) => g))))} className="inline-flex h-8 items-center rounded-sm bg-sign px-3 font-bold text-signink hover:bg-sign2">Start from an example</button>}
                   {standInText && <button type="button" onClick={() => onStandInChange?.('')} className="rounded-sm px-2 py-0.5 text-ink2 hover:text-ink">Clear</button>}
                   {simErrors.length > 0 && <span className="text-changed">{simErrors[0]}</span>}
                 </div>

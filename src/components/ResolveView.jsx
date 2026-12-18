@@ -347,7 +347,7 @@ export default function ResolveView({
                       onClick={() => setSelectedVar(name)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVar(name) } }}
                       tabIndex={0}
-                      className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-signalsoft' : 'hover:bg-panel2'}`}
+                      className={`border-t border-line cursor-pointer outline-none ${active ? 'row-sel' : 'hover:bg-panel2 focus-visible:bg-panel2'}`}
                     >
                       <td className="px-3 py-1.5 align-top">
                         <span className={`block text-xs font-mono break-all ${referenced.has(name) ? 'font-bold text-ink' : 'text-ink2'}`}>{name}</span>
@@ -398,7 +398,7 @@ export default function ResolveView({
                       onClick={() => setSelectedVar(name)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVar(name) } }}
                       tabIndex={0}
-                      className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-signalsoft' : 'hover:bg-panel2'}`}
+                      className={`border-t border-line cursor-pointer outline-none ${active ? 'row-sel' : 'hover:bg-panel2 focus-visible:bg-panel2'}`}
                     >
                       <td className="px-3 py-1.5 align-top">
                         <span className={`text-xs font-mono ${referenced.has(name) ? 'font-bold text-ink' : 'text-ink2'}`}>{name}</span>

@@ -2,6 +2,7 @@
 /* eslint-disable react/prop-types */
 import React, { useState } from 'react'
 import { Terminal, Plus, X, ChevronDown, ChevronRight, FileText } from 'lucide-react'
+import Select from './Select'
 
 export default function ExtraVarsPanel({
   candidateFiles = [], picked = [], onTogglePick, pairs = [], onPairsChange, defaultCollapsed = false,
@@ -46,14 +47,8 @@ export default function ExtraVarsPanel({
               ))}
               {available.length > 0 && (
                 <div className="flex items-center gap-1.5">
-                  <select
-                    value={fileToAdd}
-                    onChange={(e) => setFileToAdd(e.target.value)}
-                    className="flex-1 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs text-ink2 outline-none focus:border-failed"
-                  >
-                    <option value="">select a vars file…</option>
-                    {available.map((f) => <option key={f} value={f}>{f}</option>)}
-                  </select>
+                  <Select icon={FileText} value={fileToAdd} onChange={setFileToAdd} options={available}
+                    placeholder="select a vars file…" ariaLabel="Vars file to add" />
                   <button
                     onClick={() => { if (fileToAdd) { onTogglePick(fileToAdd); setFileToAdd('') } }}
                     disabled={!fileToAdd}

@@ -3,6 +3,7 @@ import React, { useMemo } from 'react'
 import { RefreshCw, Bell, AlertTriangle, Info, ExternalLink } from 'lucide-react'
 import { getModuleArgs, getTaskLabel, getLoopSource } from '../lib/runModel'
 import { generateExplanation } from '../lib/humanSpeak'
+import { Pictogram, moduleIcon } from './ui'
 import { renderJinja2, displayValue } from '../lib/jinja2Engine'
 
 function Field({ label, children }) {
@@ -20,8 +21,8 @@ function ArgRow({ name, value, facts }) {
   const rendered = templated ? renderJinja2(value, facts) : null
   return (
     <div className="grid grid-cols-[minmax(90px,auto)_1fr] gap-3 py-1.5 border-b border-line last:border-0 text-xs">
-      <span className="text-ink2">{name}</span>
-      <div className="min-w-0">
+      <span className="font-mono text-ink2">{name}</span>
+      <div className="min-w-0 font-mono">
         <span className="text-ink break-all">{shown}</span>
         {rendered && (
           <div className={`mt-0.5 break-all ${rendered.error ? 'text-failed' : 'text-ink'}`}>
@@ -46,20 +47,24 @@ export default function QuickCard({ task, facts }) {
 
   return (
     <div className="h-full overflow-y-auto bg-panel">
-      <div className="max-w-2xl p-4 space-y-4">
-        <div>
-          <div className="text-ink text-sm font-semibold break-words">{getTaskLabel(task)}</div>
+      {/* The same header as a task in the playbook's task panel. */}
+      <div className="flex items-start gap-3 border-b border-line p-4">
+        <Pictogram icon={moduleIcon(module)} size={36} />
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold leading-snug break-words">{getTaskLabel(task)}</h2>
           {module && (
-            <div className="mt-1.5 flex items-center gap-2 text-xs">
-              <span className="rounded border border-line bg-panel2 px-2 py-0.5 font-mono text-ink">{module}</span>
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-ink2">
+              <span className="font-mono">{module}</span>
               {docUrl && (
-                <a href={docUrl} target="_blank" rel="noopener noreferrer" className="-my-1 inline-flex items-center gap-1 py-1 text-ink3 hover:text-signalink">
-                  <ExternalLink size={11} /> docs
+                <a href={docUrl} target="_blank" rel="noopener noreferrer" className="-my-1 inline-flex items-center gap-1 py-1 underline underline-offset-2 hover:text-ink">
+                  {module.split('.').pop()} module docs <ExternalLink size={11} />
                 </a>
               )}
             </div>
           )}
         </div>
+      </div>
+      <div className="max-w-2xl p-4 space-y-4">
 
         <p className="text-ink text-sm leading-relaxed">{text}</p>
 
