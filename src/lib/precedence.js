@@ -3,7 +3,7 @@
  * winning value of every variable plus every losing candidate, each tagged
  * with its source and level. Rendering Jinja2 is left to the caller.
  */
-import { loadYaml } from './yamlSchema.js'
+import { loadYaml, isVaultFile, VAULTED } from './yamlSchema.js'
 import { matchHostPattern } from './ansibleLimit.js'
 import { parseYamlSafe } from './projectModel.js'
 
@@ -65,6 +65,28 @@ function playTargetsHost(play, host, groups) {
   if (pattern === undefined || pattern === null) return false
   const pat = Array.isArray(pattern) ? pattern.join(':') : String(pattern)
   try { return matchHostPattern(pat.replace(/,/g, ':'), groups).has(host) } catch { return false }
+}
+
+// ── ansible-vault, by name only ──
+// Encrypted files can't be read, and Ansible101 never decrypts them. Ansible's
+// own convention keeps secrets as vault_<name> in an encrypted file, referred
+// to from plain variables (db_password: "{{ vault_db_password }}"). So every
+// vault_* name the project mentions counts as set, value unknown, wherever an
+// encrypted file applies.
+const conventionCache = new WeakMap()
+export function vaultConventionNames(files) {
+  if (conventionCache.has(files)) return conventionCache.get(files)
+  const names = new Set()
+  for (const text of Object.values(files)) {
+    if (typeof text !== 'string' || isVaultFile(text)) continue
+    for (const m of text.matchAll(/\bvault_\w+/g)) names.add(m[0])
+  }
+  conventionCache.set(files, names)
+  return names
+}
+/** Encrypted files for one group_vars/host_vars entry ("group_vars/web" -> web.yml, web/vault.yml, ...). */
+function vaultFilesFor(files, base) {
+  return Object.keys(files).filter((p) => (p === base || p === `${base}.yml` || p === `${base}.yaml` || p === `${base}.json` || p.startsWith(`${base}/`)) && isVaultFile(files[p]))
 }
 
 /** Resolve a vars_files reference against the VFS (literal paths only). */
@@ -302,6 +324,12 @@ export function resolveHostVars(host, opts = {}) {
     if (!passesStage(stage)) return
     entries.push({ name, value, level, order: order++, source })
   }
+  // vault_* names, value unknown, for each encrypted file that applies. They go in
+  // before the readable values at the same level, so a plain definition wins.
+  const vaultNames = vaultConventionNames(files)
+  const pushVault = (paths, level, label) => {
+    for (const p of paths) for (const n of vaultNames) push(n, VAULTED, level, { label: `${label} (encrypted)`, path: p, encrypted: true })
+  }
   const pushObj = (obj, level, source, stage = null) => {
     if (!obj || typeof obj !== 'object' || !passesStage(stage)) return
     for (const [k, v] of Object.entries(obj)) push(k, v, level, source, stage)
@@ -315,6 +343,8 @@ export function resolveHostVars(host, opts = {}) {
     const adj = adjacency(dir.parent)
     if (!adj) continue
     const prefix = dir.parent ? `${dir.parent}/` : ''
+    pushVault(vaultFilesFor(files, `${prefix}group_vars/all`), adj === 'inventory' ? 4 : 5, `${adj} group_vars/all`)
+    for (const g of hostGroups) pushVault(vaultFilesFor(files, `${prefix}group_vars/${g}`), adj === 'inventory' ? 6 : 7, `${adj} group_vars/${g}`)
     if (dir.entries.all) pushObj(dir.entries.all, adj === 'inventory' ? 4 : 5, { label: `${adj} group_vars/all`, path: `${prefix}group_vars/all` })
     for (const g of hostGroups) {
       if (dir.entries[g]) pushObj(dir.entries[g], adj === 'inventory' ? 6 : 7, { label: `${adj} group_vars/${g}`, path: `${prefix}group_vars/${g}` })
@@ -329,6 +359,7 @@ export function resolveHostVars(host, opts = {}) {
     const adj = adjacency(dir.parent)
     if (!adj) continue
     const prefix = dir.parent ? `${dir.parent}/` : ''
+    pushVault(vaultFilesFor(files, `${prefix}host_vars/${host}`), adj === 'inventory' ? 9 : 10, `${adj} host_vars/${host}`)
     if (dir.entries[host]) pushObj(dir.entries[host], adj === 'inventory' ? 9 : 10, { label: `${adj} host_vars/${host}`, path: `${prefix}host_vars/${host}` })
   }
 
@@ -408,7 +439,11 @@ export function resolveHostVars(host, opts = {}) {
         const choices = Array.isArray(f) ? f : [f]
         for (const choice of choices) {
           const resolved = resolveVarsFile(files, pbDir, choice)
-          if (resolved) { pushObj(resolved.vars, 14, { label: `vars_files: ${choice}`, path: resolved.path }); break }
+          if (resolved) {
+            if (isVaultFile(files[resolved.path])) pushVault([resolved.path], 14, `vars_files: ${choice}`)
+            pushObj(resolved.vars, 14, { label: `vars_files: ${choice}`, path: resolved.path })
+            break
+          }
         }
       }
     }

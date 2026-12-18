@@ -17,6 +17,7 @@ import { resolveHostVars } from './precedence.js'
 import { matchHostPattern } from './ansibleLimit.js'
 import { evaluateWhen } from './jinja2Engine.js'
 import { isVaultFile } from './yamlSchema.js'
+import { vaultConventionNames } from './precedence.js'
 
 export const WARNING_RULES = {
   'notify-missing': { severity: 'error', title: 'notify names no handler' },
@@ -184,6 +185,14 @@ export function computeWarnings(opts) {
   const vaultFiles = paths.filter((p) => isVaultFile(files[p]))
   const groupsOf = (h) => ['all', ...Object.entries(groups).filter(([, hs]) => hs.includes(h)).map(([g]) => g)]
   const vaultFor = (h) => vaultFiles.some((p) => groupsOf(h).some((g) => new RegExp(`(^|/)group_vars/${g.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|\\.ya?ml$|$)`).test(p)) || new RegExp(`(^|/)host_vars/${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/|\\.ya?ml$|$)`).test(p))
+  // With the vault_ convention in use, only vault_* names are taken to be in
+  // encrypted files (precedence.js sets them where a file applies); without it,
+  // any name might be. Encrypted files outside group_vars, host_vars and play
+  // vars_files (role vars, include_vars) can't be placed on hosts at all.
+  const vaultConvention = vaultFiles.length > 0 && vaultConventionNames(files).size > 0
+  const playVarsFiles = new Set((activePlaybook?.plays ?? []).flatMap((p) => [].concat(p?.vars_files ?? []).flat()).filter((r) => typeof r === 'string'))
+  const vaultElsewhere = vaultFiles.some((p) => !/(^|\/)(group_vars|host_vars)\//.test(p) && ![...playVarsFiles].some((r) => p === r || p.endsWith(`/${r}`)))
+  const vaultUnplaced = (name) => vaultElsewhere && name.startsWith('vault_')
   const hasInventory = Boolean(invPath && files[invPath])
   // A dynamic inventory (aws_ec2.yml and other plugin configs, or a script)
   // only says where to look: the hosts, their groups and the variables the
@@ -193,7 +202,7 @@ export function computeWarnings(opts) {
   const varsVisible = hasInventory && (paths.some((p) => /(^|\/)(group_vars|host_vars)\/|(^|\/)roles\/[^/]+\/(defaults|vars)\//.test(p)) || /^\s*[\w.-]+\s+\S*\w+=|^\s*vars\s*:|:vars\]/m.test(files[invPath] ?? ''))
   const gates = {
     'undefined-var': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : null,
-    'never-set': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : vaultFiles.length ? 'vault' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
+    'never-set': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : vaultFiles.length && !vaultConvention ? 'vault' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
     'never-runs': dynamicInventory ? 'dynamic-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : null,
     'notify-missing': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
     'handler-unused': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
@@ -256,11 +265,16 @@ export function computeWarnings(opts) {
             reported.add(name)
             if (missingOn.length < hosts.length) {
               // An encrypted vars file for those hosts may well set it.
-              if (gates['undefined-var'] || missingOn.some(vaultFor)) continue
+              if (gates['undefined-var'] || vaultUnplaced(name) || (!vaultConvention && missingOn.some(vaultFor))) continue
               const setFor = hosts.find((h) => definedOn(name, h))
               const src = res.get(setFor)?.vars[name]?.winner?.source
+              if (vaultConvention && name.startsWith('vault_')) {
+                const vf = res.get(setFor)?.vars[name]?.winner?.source?.path
+                add('undefined-var', it, name, `${name} is a vault_ name, so it's expected in an encrypted file${vf ? ` (${vf} has it for ${setFor})` : ''}, but no encrypted file applies to ${list(missingOn)}. Ansible stops with "'${name}' is undefined" on ${missingOn.length === 1 ? 'that host' : 'those hosts'}, unless it's passed another way.`, `Add an encrypted file for those hosts (group_vars/<group>/vault.yml), or move the secret to group_vars/all/vault.yml.`, { hosts: missingOn })
+                continue
+              }
               add('undefined-var', it, name, `${name} isn’t set for ${list(missingOn)}${src?.path ? `; it comes from ${src.path} for ${setFor}` : ''}. Ansible stops with "'${name}' is undefined" on ${missingOn.length === 1 ? 'that host' : 'those hosts'}.`, `Set it for every host this play runs on (group_vars/all.yml, or role defaults), or use ${name} | default(...)`, { hosts: missingOn })
-            } else if (!gates['never-set'] && !definedAnywhere(name)) {
+            } else if (!gates['never-set'] && !vaultUnplaced(name) && !definedAnywhere(name)) {
               add('never-set', it, name, `${name} isn’t set anywhere in the project, so this only works if it’s passed with -e (or an AWX survey) or comes from a dynamic inventory.`, `Give it a default in the role or group_vars/all.yml, or use ${name} | default(...). If it’s passed in, give it a test value (Test values, under the editor) to check with it.`)
             }
           }
@@ -324,7 +338,8 @@ export function computeWarnings(opts) {
   for (const r of res.values()) {
     for (const [name, v] of Object.entries(r.vars)) {
       for (const s of v.stack) {
-        if (!s.source?.path || s.source.path.startsWith('(')) continue
+        // vault_* entries exist because something refers to them: used, and never 'losing' by choice.
+        if (!s.source?.path || s.source.path.startsWith('(') || s.source.encrypted) continue
         const id = `${name}|${s.source.path}|${s.level}`
         const d = defs.get(id) ?? { name, source: s.source, level: s.level, wins: false, winners: new Set() }
         if (v.winner === s) d.wins = true

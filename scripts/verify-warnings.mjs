@@ -50,20 +50,34 @@ for (const c of WARNING_CASES) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
     fs.writeFileSync(path.join(dir, name), content)
   }
+  // Files the case wants encrypted: done with the real ansible-vault and a
+  // throwaway password that exists only for this test. The app then reads the
+  // encrypted files, as it would in a real project.
+  let files = c.files
+  if (c.vault?.length) {
+    // In /tmp, not the project: on a Windows drive WSL marks every file
+    // executable, and Ansible would then run the password file as a script.
+    sh(`printf 'ansible101-test-only\\n' > /tmp/a101-vault-pass && chmod 600 /tmp/a101-vault-pass`)
+    sh(`cd '${onWindows ? toWsl(dir) : dir}' && ${coreEnv(versions[0])} ansible-vault encrypt --vault-password-file /tmp/a101-vault-pass ${c.vault.map((p) => `'${p}'`).join(' ')} 2>&1`)
+    files = { ...c.files }
+    for (const p of c.vault) files[p] = fs.readFileSync(path.join(dir, p), 'utf8')
+    if (!c.vault.every((p) => files[p].startsWith('$ANSIBLE_VAULT;'))) { problems += 1; console.log(`[${c.id}] ansible-vault didn't encrypt ${c.vault.join(', ')}`) }
+  }
+  const vaultArg = c.vault?.length ? ' --vault-password-file /tmp/a101-vault-pass' : ''
   for (const v of c.noRun ? [] : versions) {
-    const out = sh(`cd '${onWindows ? toWsl(dir) : dir}' && ${coreEnv(v)} ANSIBLE_NOCOLOR=1 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook -i inventory.ini site.yml 2>&1`)
+    const out = sh(`cd '${onWindows ? toWsl(dir) : dir}' && ${coreEnv(v)} ANSIBLE_NOCOLOR=1 ANSIBLE_LOCALHOST_WARNING=false ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook -i inventory.ini site.yml${vaultArg} 2>&1`)
     const failed = failedRe.test(out)
     const say = (m) => { problems += 1; console.log(`[${c.id}] ansible-core ${v}: ${m}\n${out.split('\n').filter((l) => l.trim()).slice(0, 14).map((l) => `    ${l}`).join('\n')}`) }
     if (c.fails !== undefined && failed !== c.fails) say(`expected it to ${c.fails ? 'fail' : 'run'}`)
     if (c.warns && !out.includes(c.warns)) say(`expected the warning "${c.warns}"`)
     if (c.prints && !out.includes(c.prints)) say(`expected the output to include "${c.prints}"`)
   }
-  const { findings, missing } = warningsFor(c.files, 'site.yml', c.inventory ?? null)
+  const { findings, missing } = warningsFor(files, 'site.yml', c.inventory ?? null)
   const rules = findings.map((f) => f.rule)
   const gotMissing = missing.map((m) => m.path).sort()
   if (JSON.stringify(gotMissing) !== JSON.stringify((c.missing ?? []).slice().sort())) { problems += 1; console.log(`[${c.id}] missing files listed: ${JSON.stringify(gotMissing)}, expected ${JSON.stringify(c.missing ?? [])}`) }
   if (c.alone) {
-    const lone = warningsFor({ 'site.yml': c.files['site.yml'] }).findings
+    const lone = warningsFor({ 'site.yml': files['site.yml'] }).findings
     if (lone.length) { problems += 1; console.log(`[${c.id}] with only site.yml the check reported ${JSON.stringify(lone.map((f) => f.rule))}, expected nothing`) }
   }
   const ok = c.rule ? rules.includes(c.rule) && rules.every((r) => r === c.rule) : rules.length === 0

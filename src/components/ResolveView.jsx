@@ -8,8 +8,10 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import {
   FolderInput, Server, Users, Filter, Variable,
-  ArrowRightLeft, Zap, AlertTriangle, ChevronRight, X, ExternalLink, Loader2, FlaskConical, GitCompareArrows,
+  ArrowRightLeft, Zap, AlertTriangle, ChevronRight, X, ExternalLink, Loader2, FlaskConical, GitCompareArrows, Lock, KeyRound,
 } from 'lucide-react'
+import { isVaulted, secretStoreOf, VAULTED } from '../lib/secrets'
+import { isVaultFile } from '../lib/yamlSchema'
 import {
   resolveHostVars, extractRuntimeVars, collectReferencedVars, LEVEL_LABEL,
 } from '../lib/precedence'
@@ -22,12 +24,18 @@ import ImportControls from './ImportControls'
 
 /** Render a value against the host context. Returns {raw, rendered, error, undef, unresolved}. */
 function renderVal(value, ctx) {
+  // Secrets are named, never shown: Ansible101 doesn't decrypt or fetch them.
+  if (isVaulted(value)) return { raw: null, rendered: null, locked: true }
+  const store = secretStoreOf(value)
+  if (store) return { raw: value, rendered: null, store: store.store }
   if (value === undefined) return { raw: 'no value yet', rendered: null, undef: true }
   if (value === null) return { raw: 'null', rendered: null }
   if (typeof value !== 'string') return { raw: JSON.stringify(value), rendered: null }
   if (!/\{\{|\{%/.test(value)) return { raw: value, rendered: null }
   const { result, error } = renderJinja2(value, ctx)
   if (error) return { raw: value, rendered: null, error }
+  // Built from an encrypted value: still a secret, so still not shown.
+  if (typeof result === 'string' && result.includes(VAULTED)) return { raw: value, rendered: null, locked: true }
   return { raw: value, rendered: result, unresolved: /\{\{|\{%/.test(result) }
 }
 
@@ -58,6 +66,7 @@ export default function ResolveView({
   const persisted = useMemo(() => loadResolverState(), [])
   const invCandidates = projectModel.inventoryCandidates
   const pbCandidates = projectModel.playbookCandidates
+  const encryptedFiles = useMemo(() => Object.keys(projectModel.files).filter((p) => isVaultFile(projectModel.files[p])).sort(), [projectModel])
 
   const [filter, setFilter] = useState(persisted.filter ?? '')
   const [referencedOnly, setReferencedOnly] = useState(persisted.referencedOnly ?? false)
@@ -294,6 +303,16 @@ export default function ResolveView({
           )}
         </div>
 
+        {/* encrypted files: named, never opened */}
+        {encryptedFiles.length > 0 && (
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink2">
+            <Lock size={12} className="shrink-0" />
+            {encryptedFiles.length} file{encryptedFiles.length === 1 ? ' is' : 's are'} encrypted with ansible-vault:
+            {encryptedFiles.map((p) => <button key={p} onClick={() => onJump?.(p, 1)} className="font-mono text-signalink underline underline-offset-2">{p}</button>)}
+            <span className="text-ink3">Never decrypted. vault_* names the project uses are shown as set wherever one applies.</span>
+          </p>
+        )}
+
         {/* host group membership */}
         {resolution && (
           <div data-tour="resolver-groups" className="flex flex-wrap items-center gap-1.5">
@@ -453,7 +472,7 @@ export default function ResolveView({
                         )}
                       </td>
                       <td className="px-3 py-1.5 align-top max-w-[280px]">
-                        {v.rendered != null
+                        {v.locked || v.store ? <SecretText v={v} /> : v.rendered != null
                           ? (
                             <div className="flex flex-col">
                               <span className={`text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ok'}`}>{v.rendered || '(empty)'}</span>
@@ -536,7 +555,30 @@ function DiffTag({ children, title }) {
   return <span title={title} className="text-xs px-1 rounded-sm border border-line2 text-ink2">{children}</span>
 }
 
+/** An encrypted value or a secret-store lookup: where it comes from, never what it is. */
+function SecretText({ v }) {
+  if (v.locked) {
+    return (
+      <span className="flex flex-col">
+        <span className="inline-flex items-center gap-1 text-xs text-ink2" title="Encrypted with ansible-vault. Ansible101 never decrypts it, so the value isn't shown or known.">
+          <Lock size={11} className="shrink-0" /> encrypted (ansible-vault)
+        </span>
+        {v.raw && <span className="text-xs font-mono text-ink3 break-all">{v.raw}</span>}
+      </span>
+    )
+  }
+  return (
+    <span className="flex flex-col">
+      <span className="inline-flex items-center gap-1 text-xs text-ink2" title={`Fetched from ${v.store} when the playbook runs. Ansible101 never connects to it.`}>
+        <KeyRound size={11} className="shrink-0" /> from {v.store} when it runs
+      </span>
+      <span className="text-xs font-mono text-ink3 break-all">{v.raw}</span>
+    </span>
+  )
+}
+
 function ValueText({ v }) {
+  if (v.locked || v.store) return <SecretText v={v} />
   if (v.rendered != null) {
     return <span className={`block text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
   }

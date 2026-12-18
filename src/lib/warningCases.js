@@ -274,6 +274,46 @@ ${dbg('{{ db_password }} {{ vault_db_password }}')}`,
     },
   },
   {
+    // Ansible's vault_ convention, encrypted for real: vault_db_password is
+    // taken to be set, and the checks still run for everything else, so the
+    // token that's set nowhere is caught.
+    id: 'vault-convention', rule: 'never-set', fails: true, vault: ['group_vars/all/vault.yml'],
+    files: {
+      'inventory.ini': INV,
+      'group_vars/all/vars.yml': 'db_password: "{{ vault_db_password }}"\n',
+      'group_vars/all/vault.yml': 'vault_db_password: hunter2-test-only\n',
+      'site.yml': `- hosts: web
+  gather_facts: false
+  tasks:
+${dbg('{{ db_password | length }} {{ api_token }}')}`,
+    },
+  },
+  {
+    // The encrypted file is only for web, but the play also runs on db01.
+    id: 'vault-some-hosts', rule: 'undefined-var', fails: true, vault: ['group_vars/web/vault.yml'],
+    files: {
+      'inventory.ini': INV,
+      'group_vars/web/vault.yml': 'vault_db_password: hunter2-test-only\n',
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+${dbg('{{ vault_db_password | length }}')}`,
+    },
+  },
+  {
+    // Set up right: nothing to report, and Ansible decrypts and runs it.
+    id: 'vault-clean', rule: null, fails: false, prints: 'length 17', vault: ['group_vars/all/vault.yml'],
+    files: {
+      'inventory.ini': INV,
+      'group_vars/all/vars.yml': 'db_password: "{{ vault_db_password }}"\n',
+      'group_vars/all/vault.yml': 'vault_db_password: hunter2-test-only\n',
+      'site.yml': `- hosts: all
+  gather_facts: false
+  tasks:
+${dbg('length {{ db_password | length }}')}`,
+    },
+  },
+  {
     // One secret encrypted inline: the rest of the file still counts.
     id: 'inline-vault', rule: null, noRun: true,
     files: { 'inventory.ini': INV, 'group_vars/all.yml': 'api_key: !vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  6162636465\nregion: eu\n', 'site.yml': `- hosts: all
