@@ -1387,6 +1387,7 @@ export default function App() {
                       onSelect={select}
                       statusByKey={statusByKey}
                       warningsByKey={warningsByKey}
+                      forceBare={Boolean(selectedKey) && sourceOpen && !roomy}
                       hosts={runLog?.hosts ?? []}
                       host={logHost}
                       onHostChange={setLogHost}

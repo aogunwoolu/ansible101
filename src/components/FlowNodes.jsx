@@ -89,7 +89,8 @@ function TaskNode({ data }) {
           <span className="truncate">{item.module ?? 'task'}{where(item) ? ` · ${where(item)}` : ''}</span>
         </div>
       </div>
-      {!selected && <StatusChip status={shown} title={item.cond ? `when: ${item.cond.label}` : undefined} />}
+      {/* "Will run" is the default and would only take room from the name; skips, conditions and run results are worth a chip. */}
+      {!selected && (status || shown !== 'willrun' || item.cond) && <StatusChip status={shown} title={item.cond ? `when: ${item.cond.label}` : undefined} />}
     </div>
   )
 }

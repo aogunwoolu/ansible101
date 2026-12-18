@@ -39,7 +39,7 @@ const STRIP_COLOR = {
  */
 export default function RunList({
   model, collapsed, onToggleGroup, onExpandAll, onCollapseAll, selectedKey, onSelect,
-  statusByKey = null, hosts = [], host = null, onHostChange, warningsByKey = null,
+  statusByKey = null, hosts = [], host = null, onHostChange, warningsByKey = null, forceBare = false,
 }) {
   const scrollRef = useRef(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -83,9 +83,9 @@ export default function RunList({
   // With the outline open the table is narrow: drop the module column (the icon shows it).
   const compact = showOutline
   // Phone width: just the task and its state. The task details show module and file:line.
-  const bare = narrow && !showHosts
+  const bare = (narrow || forceBare) && !showHosts
   // The task name is capped so its module and file:line stay beside it on wide screens; the source column takes what's left.
-  const cols = bare ? '28px minmax(0,1fr) 72px' : `36px minmax(140px,600px) ${compact ? '' : 'minmax(60px,110px) '}${compact ? 'minmax(70px,1fr)' : 'minmax(100px,1fr)'} ${showHosts ? showHosts.map(() => '92px').join(' ') : '72px'}`
+  const cols = bare ? '28px minmax(0,1fr) 72px' : `36px minmax(140px,0.9fr) ${compact ? '' : 'minmax(60px,110px) '}${compact ? 'minmax(120px,1fr)' : 'minmax(200px,1fr)'} ${showHosts ? showHosts.map(() => '92px').join(' ') : '72px'}`
 
   // Keep the selected row in view.
   useEffect(() => {

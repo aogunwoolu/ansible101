@@ -250,7 +250,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
                 text-xs text-ink3 hover:text-signalink hover:border-signal transition-all min-h-[36px] sm:min-h-7"
             >
               <ArrowRightLeft size={10} />
-              Use in Playbook
+              Use in playbook
             </button>
           )}
           <ImportButton imp={imp} tour="inventory-import" />
@@ -306,7 +306,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
                 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
               <Plus size={10} />
-              Add Group
+              Add group
             </button>
           </div>
         </div>
@@ -619,8 +619,9 @@ function GroupResultCard({ groupName, groupHosts, matchedSet, limit, hostvars, o
 }
 
 function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, onLimitChange }) {
-  // Examples are where you start, so they're open until a pattern is typed.
-  const [showRef, setShowRef] = useState(() => !limit)
+  // Examples stay closed unless you opened them last time; the answer comes first.
+  const [showRef, setShowRefState] = useState(() => { try { return localStorage.getItem('ansible101:limitExamples') === 'open' } catch { return false } })
+  const setShowRef = (fn) => setShowRefState((v) => { const n = typeof fn === 'function' ? fn(v) : fn; try { localStorage.setItem('ansible101:limitExamples', n ? 'open' : 'closed') } catch { /* blocked */ } return n })
 
   // Also support comma-separated (ansible accepts both : and ,)
   const normalisedLimit = limit.replace(/,/g, ':')
@@ -644,11 +645,6 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
         <span className="text-ink text-sm font-bold flex-1">
           --limit tester
         </span>
-        {matchedSet && (
-          <span className={`text-xs ${totalMatched === 0 ? 'text-failed font-bold' : 'text-signalink font-bold'}`}>
-            {totalMatched} / {allHosts.length} host{allHosts.length !== 1 ? 's' : ''} matched
-          </span>
-        )}
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -675,6 +671,17 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
             )}
           </div>
 
+          {/* The answer first: how many, and which. */}
+          {matchedSet && totalMatched > 0 && (
+            <div className="mt-3" aria-live="polite">
+              <div className="mb-1.5 text-sm"><span className="text-lg font-bold tabular-nums">{totalMatched}</span> <span className="text-ink2">of {allHosts.length} host{allHosts.length === 1 ? '' : 's'} match</span></div>
+              <div className="flex flex-wrap gap-1.5">
+                {allHosts.filter((h) => matchedSet.has(h)).map((h) => (
+                  <MatchedHostBadge key={h} name={h} matched hasHostvars={!!(hostvars?.[h] && Object.keys(hostvars[h]).length > 0)} onClick={() => onHostClick?.(h)} />
+                ))}
+              </div>
+            </div>
+          )}
           {/* Zero-match warning */}
           {matchedSet && totalMatched === 0 && (
             <div className="mt-2 flex items-center gap-1.5 text-failed text-xs">
@@ -714,15 +721,6 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
                 ))}
               </div>
 
-              {/* Syntax reference */}
-              <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs border-t border-line pt-2">
-                <code className="font-bold text-ink">group1:group2</code><span className="text-ink2">in either group</span>
-                <code className="font-bold text-ink">group1:&amp;group2</code><span className="text-ink2">in both groups</span>
-                <code className="font-bold text-ink">group1:!group2</code><span className="text-ink2">in group1 but not group2</span>
-                <code className="font-bold text-ink">web-0*</code><span className="text-ink2">wildcard match on host names</span>
-                <code className="font-bold text-ink">all</code><span className="text-ink2">every host in the inventory</span>
-                <code className="font-bold text-ink">host1,host2</code><span className="text-ink2">comma-separated explicit hosts</span>
-              </div>
             </div>
           )}
         </div>
@@ -741,7 +739,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
         ) : (
         <>
         <div className="text-xs text-ink2 mb-2">
-          Groups
+          By group
         </div>
         {groupOrder.map((group) => (
           inventory[group] !== undefined && (
@@ -837,7 +835,7 @@ export default function InventoryLab({ initialShareState = null, onShareStateCha
   return (
     <div className="flex flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
       
-      <div data-tour="inventory-editor" className="w-full h-[50vh] shrink-0 border-b border-line overflow-hidden flex flex-col relative md:h-auto md:w-[40%] md:min-w-[280px] md:border-b-0 md:border-r">
+      <div data-tour="inventory-editor" className="order-2 w-full h-[50vh] shrink-0 border-b border-line overflow-hidden flex flex-col relative md:order-none md:h-auto md:w-[40%] md:min-w-[280px] md:border-b-0 md:border-r">
         <InventoryEditor
           inventory={inventory}
           hostvars={hostvars}
@@ -848,7 +846,7 @@ export default function InventoryLab({ initialShareState = null, onShareStateCha
       </div>
 
       
-      <div className="flex-1 h-[45vh] shrink-0 overflow-hidden flex flex-col min-w-0 md:h-auto md:min-h-0">
+      <div className="order-1 flex-1 h-[60vh] shrink-0 overflow-hidden flex flex-col min-w-0 border-b border-line md:order-none md:h-auto md:min-h-0 md:border-b-0">
         <LimitTester
           inventory={inventory}
           hostvars={hostvars}

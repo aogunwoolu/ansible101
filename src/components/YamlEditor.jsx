@@ -31,6 +31,10 @@ function defineThemes(m) {
       // Monochrome: green, orange and red mean state everywhere else, so code doesn't use them.
       { token: 'type', foreground: '121212', fontStyle: 'bold' },
       { token: 'string', foreground: '42423E' },
+      { token: 'string.yaml', foreground: '42423E' },
+      { token: 'type.yaml', foreground: '121212', fontStyle: 'bold' },
+      { token: 'number.yaml', foreground: '121212' },
+      { token: 'keyword.yaml', foreground: '121212', fontStyle: 'bold' },
       { token: 'number', foreground: '121212' },
       { token: 'keyword', foreground: '121212', fontStyle: 'bold' },
       { token: 'comment', foreground: '686862', fontStyle: 'italic' },
@@ -57,6 +61,10 @@ function defineThemes(m) {
     rules: [
       { token: 'type', foreground: 'ECECE7', fontStyle: 'bold' },
       { token: 'string', foreground: 'C4C4BE' },
+      { token: 'string.yaml', foreground: 'C4C4BE' },
+      { token: 'type.yaml', foreground: 'ECECE7', fontStyle: 'bold' },
+      { token: 'number.yaml', foreground: 'ECECE7' },
+      { token: 'keyword.yaml', foreground: 'ECECE7', fontStyle: 'bold' },
       { token: 'number', foreground: 'ECECE7' },
       { token: 'keyword', foreground: 'ECECE7', fontStyle: 'bold' },
       { token: 'comment', foreground: '96968F', fontStyle: 'italic' },
@@ -161,7 +169,7 @@ export default function YamlEditor({ value, onChange, highlightLine, language = 
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           // Like the engineer's own editor: long lines scroll rather than wrap mid-expression.
-          wordWrap: 'off',
+          wordWrap: language === 'handlebars' ? 'on' : 'off',
           tabSize: 2,
           insertSpaces: true,
           automaticLayout: true,

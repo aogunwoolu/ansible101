@@ -119,7 +119,7 @@ An airport sign system applied to a working tool. Tracing an Ansible run is find
 - **State colours** mean exactly one thing each and appear only on status chips and run-log results: `ok` green, `changed` orange, `failed` red, `skipped` grey. Panel headings never borrow them.
 - **Orange also means "needs attention"**: a missing file, an unresolved value, a stand-in inventory. It always comes with an alert icon or words, and the message text stays `ink` so it keeps its contrast; orange is the border, tint and icon. Never use it to highlight something that is fine, such as a `when:` or a `notify` list.
 - **Checks use the same two meanings.** "Will fail" is red (solid chip with a cross icon, red squiggle in the editor, red cross after the task's name in Run order); "Check" is orange (orange border and triangle icon, ink text, orange squiggle). The 2.19 help keeps its own chips: "Breaks in 2.19" solid red, "Check" dashed grey; in the editor its breaks are orange squiggles and its checks grey ones, so red squiggles only ever mean the current run will stop.
-- **Values are ink.** Jinja2 results, variables and code are never syntax-coloured with state colours: green, orange and red are already taken.
+- **Values are ink.** Jinja2 results, variables and code are never syntax-coloured with state colours: green, orange and red are already taken. The editor is monochrome too: keys bold ink, strings ink-2, comments ink-3 italic.
 - Text on panels uses `ink`, `ink-2`, `ink-3`; never a lighter grey than `ink-3`.
 
 ## Typography
@@ -130,10 +130,12 @@ Atkinson Hyperlegible for all UI text, bold for anything that acts as a sign (he
 
 One focus per screen; everything else is one click away. Chrome above the content stays at the top bar, the location band where it applies, and one tab row.
 
-Playbook mode: top bar, then the view tabs, then the view. The location band appears only on Run order and Graph, where position in the run is the subject (and always for a YAML error); Start from lives in it. Variables and Checks have their own one-row context instead.
+Playbook mode: top bar, then the view tabs, then the view. The tab row never moves: the location band sits under it, inside Run order and Graph, where position in the run is the subject (and on every tab for a YAML error); Start from lives in it. Variables and Checks have their own one-row context instead.
 
 - **Source pane** (file tree + editor) sits at the left, keyboard-resizable. It is closed by default for a project (the engineer reads file:line here and edits in their own editor) and open for a single pasted playbook. Any file:line link opens it at that line; Ctrl+B or Cmd+B toggles it; the tab row shows "Source" when it's closed.
-- **Task panel** appears only while a task is selected (Esc or its close button deselects). Below 768px it is a bottom sheet.
+- **Task panel** appears only while a task is selected (Esc or its close button deselects). Below 768px it is a bottom sheet; with the source pane open below 1680px it floats over the run as a sheet, so there are never four columns.
+- **file:line** is truncated in the middle (`PathLine`): the folders give way, `main.yml:2` always shows. A source that names a directory or an INI file resolves to the file and line that set the value.
+- **Keys:** `/` finds a task or variable, Ctrl+B or Cmd+B toggles the source, arrows step the run on Run order and Graph, Esc closes. A skip link leads to the view, and the selected task is announced.
 - **Inputs** (-e, registered and set_fact values, facts, test values) is one side sheet opened from the tab row, with a count when any are set. Nothing else holds inputs in playbook mode.
 - **Variables:** one context row (inventory, host, compare, find, a single Filter menu). The right column shows the host (groups, plays, encrypted files, "Use in Run order") until a variable is picked, then its precedence stack.
 - **Checks:** its switches (Warnings, 2.19 upgrade) are chips in the view, not in a menu. The tab is always there.

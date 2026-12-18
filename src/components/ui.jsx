@@ -148,13 +148,18 @@ export function Panel({ title, icon, actions, children, className = '' }) {
  * folders give way, and `main.yml:2` stays readable. The full path is in the title.
  */
 export function PathLine({ path, line, className = '' }) {
-  const full = `${path}${line ? `:${line}` : ''}`
-  const i = String(path).lastIndexOf('/')
-  const dir = i >= 0 ? path.slice(0, i + 1) : ''
-  const base = i >= 0 ? path.slice(i + 1) : path
+  const p = String(path)
+  const full = `${p}${line ? `:${line}` : ''}`
+  const i = p.lastIndexOf('/')
+  const base = i >= 0 ? p.slice(i + 1) : p
+  // Keep the part that says which role this is: roles/webserver/ (or a collection's roles/x/).
+  const role = p.match(/^(.*?roles\/[^/]+\/)/)?.[1] ?? ''
+  const middle = i >= 0 ? p.slice(role.length, i + 1) : ''
+  const head = role.replace(/^.*?(?=[^/]+\/roles\/|roles\/)/, (m) => (m ? '…/' : ''))
   return (
     <span className={`inline-flex min-w-0 max-w-full ${className}`} title={full}>
-      {dir && <span className="min-w-0 truncate">{dir}</span>}
+      {head && <span className="shrink-0 whitespace-nowrap">{head}</span>}
+      {middle && <span className="min-w-0 truncate">{middle}</span>}
       <span className="shrink-0 whitespace-nowrap">{base}{line ? `:${line}` : ''}</span>
     </span>
   )

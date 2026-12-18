@@ -69,6 +69,8 @@ export default function ResolveView({
   const persisted = useMemo(() => loadResolverState(), [])
   const invCandidates = projectModel.inventoryCandidates
   const pbCandidates = projectModel.playbookCandidates
+  // Host variables of stand-in hosts (level 8, from the plugin file) are made up by the person, not read from anywhere.
+  const isMadeUp = (w) => Boolean(inventoryData.standIn) && w?.level === 8 && w?.source?.path === invPath
   const encryptedFiles = useMemo(() => Object.keys(projectModel.files).filter((p) => isVaultFile(projectModel.files[p])).sort(), [projectModel])
 
   const [filter, setFilter] = useState(persisted.filter ?? '')
@@ -250,6 +252,7 @@ export default function ResolveView({
             </span>
           )}
           <Select icon={Server} value={host} onChange={onHostChange} options={hosts} ariaLabel="Host"
+            getLabel={(h) => (inventoryData.synthetic && !inventoryData.plugin ? `${h} (placeholder)` : inventoryData.synthetic || inventoryData.standIn ? `${h} (stand-in)` : h)}
             placeholder={hosts.length ? undefined : 'no hosts'} />
           {compareHost && (
             <button
@@ -347,7 +350,7 @@ export default function ResolveView({
                       className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-signalsoft' : 'hover:bg-panel2'}`}
                     >
                       <td className="px-3 py-1.5 align-top">
-                        <span className={`block text-xs font-mono break-all ${referenced.has(name) ? 'text-signalink' : 'text-ink2'}`}>{name}</span>
+                        <span className={`block text-xs font-mono break-all ${referenced.has(name) ? 'font-bold text-ink' : 'text-ink2'}`}>{name}</span>
                         <span className="mt-1 flex flex-wrap gap-1">
                           {d.missing && <DiffTag>set on one host only</DiffTag>}
                           {!d.missing && d.source && !d.value && <DiffTag title="Both hosts get the same value today, but from different places. Changing one of them changes only one host.">same value, different source</DiffTag>}
@@ -362,7 +365,7 @@ export default function ResolveView({
                             {info ? (
                               <>
                                 <ValueText v={renderVal(info.winner.value, ctx)} />
-                                <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} />
+                                <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} madeUp={isMadeUp(info.winner)} />
                               </>
                             ) : <span className="text-xs text-ink3">not set</span>}
                           </td>
@@ -398,12 +401,12 @@ export default function ResolveView({
                       className={`border-t border-line cursor-pointer outline-none focus-visible:bg-panel2 ${active ? 'bg-signalsoft' : 'hover:bg-panel2'}`}
                     >
                       <td className="px-3 py-1.5 align-top">
-                        <span className={`text-xs font-mono ${referenced.has(name) ? 'text-signalink' : 'text-ink2'}`}>{name}</span>
+                        <span className={`text-xs font-mono ${referenced.has(name) ? 'font-bold text-ink' : 'text-ink2'}`}>{name}</span>
                         {shadowed > 0 && (
-                          <span className="ml-1.5 text-xs text-ink3" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'} that lost`}>+{shadowed}</span>
+                          <span className="ml-1.5 text-xs text-ink3" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'} that lost`}>+{shadowed} lost</span>
                         )}
                         {/* On a phone the source sits under the name instead of in its own column. */}
-                        {isMobile && <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} />}
+                        {isMobile && <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} madeUp={isMadeUp(info.winner)} />}
                       </td>
                       <td className="min-w-[16ch] max-w-[280px] px-3 py-1.5 align-top">
                         {v.locked || v.store ? <SecretText v={v} /> : v.rendered != null
@@ -425,7 +428,7 @@ export default function ResolveView({
                           <span className="min-w-0">
                             <span className="block truncate max-w-[220px] text-xs text-ink2" title={info.winner.source?.label}>{info.winner.source?.label}</span>
                             {info.winner.source?.path && !info.winner.source.path.startsWith('(') && (
-                              <span className="block max-w-[260px]"><SourceLink files={projectModel.files} source={info.winner.source} name={name} onJump={onJump} /></span>
+                              <span className="block max-w-[260px]"><SourceLink files={projectModel.files} source={info.winner.source} name={name} onJump={onJump} madeUp={isMadeUp(info.winner)} /></span>
                             )}
                           </span>
                         </div>
@@ -540,7 +543,8 @@ function locateSource(files, source, name) {
 }
 
 /** The source as a link that keeps file:line readable however narrow the column. */
-function SourceLink({ files, source, name, onJump }) {
+function SourceLink({ files, source, name, onJump, madeUp = false }) {
+  if (madeUp) return <span className="rounded-sm border border-dashed border-line2 px-1 text-xs text-ink2" title="A value you gave a stand-in host. The real one comes from the cloud when Ansible runs.">stand-in host (made up)</span>
   const { path, line } = locateSource(files, source, name)
   if (!path) return <span className="truncate text-xs text-ink2">{source?.label}</span>
   return (
@@ -555,11 +559,11 @@ function SourceLink({ files, source, name, onJump }) {
 }
 
 /** Precedence level, source and a jump link, on one line under a value. */
-function SourceLine({ winner, onJump, files = {}, name }) {
+function SourceLine({ winner, onJump, files = {}, name, madeUp = false }) {
   return (
     <span className="mt-0.5 flex w-full min-w-0 items-center gap-1.5">
       <LevelChip level={winner.level} />
-      <SourceLink files={files} source={winner.source} name={name} onJump={onJump} />
+      <SourceLink files={files} source={winner.source} name={name} onJump={onJump} madeUp={madeUp} />
     </span>
   )
 }

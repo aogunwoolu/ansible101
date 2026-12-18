@@ -74,7 +74,7 @@ function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
       <span key={m.index} className="whitespace-normal">
         <code className="rounded-sm bg-panel2 px-1 text-[12px] text-ink2">{expr}</code>
         {isLoop ? <span className="font-bold"> = {loopPreview}</span>
-          : now !== null ? <span className="font-bold text-signalink"> = {now}</span>
+          : now !== null ? <span className="font-bold text-ink"> = {now}</span>
             : later !== null ? <span className="text-changed"> (set later in the play)</span>
               : stageCtx && !BUILTIN.has(root) ? <span className="text-failed"> (never set for this host)</span> : null}
       </span>,
@@ -119,7 +119,7 @@ function VarTrace({ name, info, laterInfo, onJump }) {
       <button onClick={() => setOpen((v) => !v)} className="flex w-full items-baseline gap-2 text-left" aria-expanded={open}>
         {open ? <ChevronDown size={13} className="shrink-0 self-center" /> : <ChevronRight size={13} className="shrink-0 self-center" />}
         <code className="text-[13px] font-bold">{name}</code>
-        <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-signalink">{fmt(info.winner.value)}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-bold text-ink">{fmt(info.winner.value)}</span>
         {stack.length > 1 && <span className="shrink-0 text-xs text-ink3">set in {stack.length} places</span>}
       </button>
       <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 pl-5 text-xs text-ink2">
