@@ -202,7 +202,8 @@ export function computeWarnings(opts) {
   // only says where to look: the hosts, their groups and the variables the
   // cloud provides (tags, private_ip_address, ...) aren't known until it runs.
   const isDynamicInv = (p) => Boolean(p) && (/^plugin\s*:\s*\S/m.test(files[p] ?? '') || /\.(py|sh|ps1)$/i.test(p) || /^#!/.test(files[p] ?? ''))
-  const dynamicInventory = invPath ? isDynamicInv(invPath) : paths.some(isDynamicInv)
+  // Stand-in hosts (worked out from the plugin's keyed_groups, groups and compose) make the hosts known.
+  const dynamicInventory = inventoryData?.standIn ? false : invPath ? isDynamicInv(invPath) : paths.some(isDynamicInv)
   const varsVisible = hasInventory && (paths.some((p) => /(^|\/)(group_vars|host_vars)\/|(^|\/)roles\/[^/]+\/(defaults|vars)\//.test(p)) || /^\s*[\w.-]+\s+\S*\w+=|^\s*vars\s*:|:vars\]/m.test(files[invPath] ?? ''))
   const gates = {
     'undefined-var': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : null,
@@ -388,6 +389,7 @@ export function computeWarnings(opts) {
   })
   const roleDirs = new Set(paths.map((p) => p.match(/^(.*?roles\/[^/]+)\/(defaults|vars|meta|handlers|templates|files)\//)?.[1]).filter(Boolean))
   for (const r of roleDirs) if (!paths.some((p) => p.startsWith(`${r}/tasks/`))) opaque = true
+  const generatedInventory = Boolean(inventoryData?.standIn) || /\.json$/i.test(invPath ?? '')
   const unusedSeen = new Set()
   for (const d of defs.values()) {
     if (!d.wins && LOSER_LEVELS.has(d.level) && [...d.winners].every((w) => BEATEN_BY.has(Number(w.split('|')[0])))) {
@@ -395,6 +397,9 @@ export function computeWarnings(opts) {
       add('never-wins', { sourceFile: d.source.path, line: d.source.line }, d.name, `${d.name} is set here, but ${wLabel || wPath} always wins on every host (it’s higher in Ansible’s precedence), so changing it here does nothing.`, `Change it in ${wPath || 'the place that wins'}, or move that one to role defaults if it should be overridable.`)
     }
     // Set but never used anywhere: the name appears nowhere except where it's set.
+    // Host and group variables from stand-in hosts or a generated inventory (ansible-inventory --list JSON)
+    // are details the cloud gives, not settings someone chose: not reported as unused.
+    if (generatedInventory && (d.level === 3 || d.level === 8) && d.source.path === invPath) continue
     if (opaque || d.name.startsWith('ansible_') || d.name.startsWith('_') || unusedSeen.has(d.name) || ![2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15].includes(d.level)) continue
     unusedSeen.add(d.name)
     const uses = (allText.match(new RegExp(`\\b${d.name}\\b`, 'g')) ?? []).length

@@ -18,6 +18,7 @@ import ChecksView from './components/ChecksView'
 import { computeWarnings } from './lib/warnings'
 import { checkUpgrade } from './lib/upgradeCheck'
 import { findRequirements, usedDependencies, vendoredCollections } from './lib/requirements'
+import { parsePluginConfig, simulate } from './lib/dynamicInventory'
 import UnlockScreen from './components/UnlockScreen'
 import { toMermaidFlow, toPlantUmlFlow } from './lib/exportFlowText'
 import { SAMPLE_YAML, SAMPLE_SNIPPET } from './lib/sampleYaml'
@@ -80,6 +81,7 @@ const LS = {
   hostvars: 'ansible101:hostvars',
   theme: 'ansible101:theme',
   checks: 'ansible101:checks',
+  standIns: 'ansible101:standInHosts',
 }
 const EDITOR_WIDTH = { def: 32, min: 20, max: 55 }
 const PANEL_WIDTH = { def: 30, min: 20, max: 45 }
@@ -750,11 +752,27 @@ export default function App() {
 
   const invCandidates = projectModel.inventoryCandidates
   useEffect(() => { setInvPath((p) => (invCandidates.some((c) => c.path === p) ? p : (invCandidates[0]?.path ?? ''))) }, [invCandidates])
+  // Stand-in hosts for a dynamic inventory, per plugin file: YAML of host -> variables.
+  // Kept in this browser, not in the project; they're never real secrets or credentials.
+  const [standIns, setStandIns] = useState(() => readLS(LS.standIns, {}))
+  useEffect(() => writeLS(LS.standIns, standIns), [standIns])
+  const setStandIn = useCallback((path, text) => setStandIns((s) => ({ ...s, [path]: text })), [])
   const inventoryData = useMemo(() => {
     const content = invPath ? projectModel.files[invPath] : ''
+    const plugin = parsePluginConfig(content)
+    if (plugin) {
+      // A dynamic inventory: groups worked out for the stand-in hosts, if there are any.
+      let hostsDoc = null
+      try { hostsDoc = standIns[invPath] ? loadYaml(standIns[invPath]) : null } catch { hostsDoc = null }
+      if (hostsDoc && typeof hostsDoc === 'object' && !Array.isArray(hostsDoc) && Object.keys(hostsDoc).length) {
+        const sim = simulate(plugin, hostsDoc)
+        return { groups: { ...sim.groups, all: Object.keys(hostsDoc).sort() }, hostvars: sim.hostvars, groupvars: {}, standIn: true, plugin, simErrors: sim.errors }
+      }
+      return { ...syntheticInventory(activePlaybook?.plays), plugin }
+    }
     if (content) { const r = parseInventoryText(content); if (r.groups) return r }
     return syntheticInventory(activePlaybook?.plays)
-  }, [invPath, projectModel, activePlaybook])
+  }, [invPath, projectModel, activePlaybook, standIns])
   // ── checks: warnings and the 2.19 upgrade check, each only when turned on ──
   const allWarnings = useMemo(() => {
     if (!checks.warnings || mode !== 'playbook' || !model) return null
@@ -1290,6 +1308,9 @@ export default function App() {
                   mocks={mocks}
                   setMocks={setMocks}
                   extraVarsLayers={extraVarsLayers}
+                  standInText={standIns[invPath] ?? ''}
+                  onStandInChange={setStandIn}
+                  onUseInventoryList={(p, content) => { dropIntoProject([{ name: p, content }]); setInvPath(p) }}
                 />
               </div>
             ) : (

@@ -22,6 +22,10 @@ export function loadYaml(text, opts = {}) {
   return yaml.load(text, { schema: ANSIBLE_SCHEMA, ...opts })
 }
 
+export function dumpYaml(value, opts = {}) {
+  return yaml.dump(value, { schema: ANSIBLE_SCHEMA, lineWidth: 120, ...opts })
+}
+
 export function loadAllYaml(text, opts = {}) {
   return yaml.loadAll(text, null, { schema: ANSIBLE_SCHEMA, ...opts })
 }

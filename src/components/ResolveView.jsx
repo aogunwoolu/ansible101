@@ -21,6 +21,7 @@ import RuntimeMocksPanel from './RuntimeMocksPanel'
 import MockContextPanel from './MockContextPanel'
 import Select from './Select'
 import ImportControls from './ImportControls'
+import DynamicInventoryPanel from './DynamicInventoryPanel'
 
 /** Render a value against the host context. Returns {raw, rendered, error, undef, unresolved}. */
 function renderVal(value, ctx) {
@@ -62,6 +63,7 @@ export default function ResolveView({
   projectModel, mainPath = 'playbook.yml', facts = {}, onFactsChange, onUseInFlow, onOpenInJinja2, onAddFiles, onOpenLimits, onJump, dropProps = {}, isDragging = false, isProcessing = false, dropError = null,
   invPath, onInvPathChange, host, onHostChange, inventoryData, hosts,
   picked, setPicked, pairs, setPairs, mocks, setMocks, extraVarsLayers, initialCompareHost = null,
+  standInText = '', onStandInChange, onUseInventoryList,
 }) {
   const persisted = useMemo(() => loadResolverState(), [])
   const invCandidates = projectModel.inventoryCandidates
@@ -237,7 +239,7 @@ export default function ResolveView({
     <div {...dropProps} className={`flex h-full flex-col overflow-hidden ${isDragging ? 'bg-signalsoft' : ''}`}>
       {/* Toolbar */}
       <div className="shrink-0 border-b border-line bg-panel px-3 py-2 flex flex-col gap-2">
-        {inventoryData.synthetic && (
+        {inventoryData.synthetic && !inventoryData.plugin && (
           <div className="flex items-start gap-1.5 rounded border border-changed bg-changed/10 px-2.5 py-1.5 text-xs text-ink leading-relaxed">
             <AlertTriangle size={12} className="mt-0.5 shrink-0 text-changed" />
             <span className="flex-1">
@@ -303,6 +305,19 @@ export default function ResolveView({
           )}
         </div>
 
+        {inventoryData.plugin && (
+          <DynamicInventoryPanel
+            path={invPath}
+            cfg={inventoryData.plugin}
+            plays={activePlaybook?.plays ?? []}
+            standInText={standInText}
+            onStandInChange={(text) => onStandInChange?.(invPath, text)}
+            onUseList={onUseInventoryList}
+            standInActive={Boolean(inventoryData.standIn)}
+            groups={inventoryData.groups}
+            simErrors={inventoryData.simErrors ?? []}
+          />
+        )}
         {/* encrypted files: named, never opened */}
         {encryptedFiles.length > 0 && (
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink2">

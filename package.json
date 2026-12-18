@@ -13,7 +13,8 @@
     "verify:modules": "node scripts/verify-modules.mjs",
     "verify:upgrade": "node scripts/verify-upgrade.mjs",
     "verify:warnings": "node scripts/verify-warnings.mjs",
-    "verify:all": "node scripts/verify-filters.mjs && node scripts/verify-errors.mjs && node scripts/verify-modules.mjs && node scripts/verify-upgrade.mjs && node scripts/verify-warnings.mjs"
+    "verify:inventory": "node scripts/verify-inventory.mjs",
+    "verify:all": "node scripts/verify-filters.mjs && node scripts/verify-errors.mjs && node scripts/verify-modules.mjs && node scripts/verify-upgrade.mjs && node scripts/verify-warnings.mjs && node scripts/verify-inventory.mjs"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
