@@ -573,8 +573,11 @@ export default function FileExplorer({
   model = null,
   fileErrors = {},
   isMobile = false,
+  startCollapsed = false,
 }) {
-  const [collapsed, setCollapsed] = useState(false)
+  // Below 1680px the editor needs the width, so the list starts as its strip (one click opens it).
+  const [collapsed, setCollapsed] = useState(startCollapsed)
+  useEffect(() => { setCollapsed(startCollapsed) }, [startCollapsed])
   const [width, setWidth] = useState(() => {
     try { return clampTreeWidth(Number(localStorage.getItem(LS_TREE_WIDTH)) || 200) } catch { return 200 }
   })
@@ -805,6 +808,7 @@ export default function FileExplorer({
         <button
           onClick={() => setCollapsed(false)}
           title="Show file list"
+          aria-label="Show file list"
           className="flex flex-col items-center w-full pt-2 gap-1.5 group flex-1"
         >
           <ChevronRight size={10} className="text-ink3 group-hover:text-signalink transition-colors" />

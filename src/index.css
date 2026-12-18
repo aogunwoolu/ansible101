@@ -120,7 +120,9 @@ a { text-underline-offset: 3px; }
 /* React Flow */
 .react-flow__background { background: rgb(var(--ground)); }
 /* Keyboard focus on a graph node shows the same ring as every other control. */
-.react-flow__node:focus-visible { outline: 2px solid rgb(var(--signal)); outline-offset: 3px; border-radius: 2px; }
+.react-flow .react-flow__node:focus-visible, .react-flow .react-flow__node.selectable:focus-visible { outline: 2px solid rgb(var(--signal)); outline-offset: 3px; border-radius: 2px; }
+/* Short help lines don't end on one stray word. */
+p { text-wrap: pretty; }
 .react-flow__edge-path { stroke: rgb(var(--line-2)); stroke-width: 2; }
 .react-flow__edge.notify-edge .react-flow__edge-path { stroke: rgb(var(--signal)); stroke-width: 2; stroke-dasharray: 6 4; }
 .react-flow__controls { box-shadow: none !important; border: 1px solid rgb(var(--line-2)); border-radius: 2px; overflow: hidden; }

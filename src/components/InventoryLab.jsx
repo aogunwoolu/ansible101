@@ -445,6 +445,8 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
 function LimitInput({ value, onChange, inventory, dataTour }) {
   const [showSugg, setShowSugg] = useState(false)
   const [activeIdx, setActiveIdx] = useState(0)
+  // Down arrow reopens the list after an exact name closed it.
+  const [forceOpen, setForceOpen] = useState(false)
   const inputRef = useRef(null)
 
   const allGroups = useMemo(() => Object.keys(inventory).sort(), [inventory])
@@ -468,6 +470,10 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
     return [...groups, ...hosts].slice(0, 14)
   }, [currentToken, allGroups, allHosts])
 
+  // Once the name is typed in full, the list would only cover the answer below.
+  const exact = suggestions.some((s) => s.name === currentToken)
+  const listOpen = showSugg && suggestions.length > 0 && (!exact || forceOpen)
+
   const apply = useCallback((name) => {
     const next = value.replace(/([^:|!&,]*)$/, name)
     onChange(next)
@@ -476,11 +482,14 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
   }, [value, onChange])
 
   const handleKeyDown = (e) => {
-    if (!showSugg || suggestions.length === 0) return
+    if (e.key === 'Escape' && listOpen) { e.preventDefault(); setShowSugg(false); setForceOpen(false); return }
+    if (!listOpen) {
+      if (e.key === 'ArrowDown' && suggestions.length > 0) { e.preventDefault(); setShowSugg(true); setForceOpen(true); setActiveIdx(0) }
+      return
+    }
     if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, suggestions.length - 1)) }
     if (e.key === 'ArrowUp')   { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)) }
-    if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); apply(suggestions[activeIdx]?.name ?? '') }
-    if (e.key === 'Escape')    { setShowSugg(false) }
+    if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); apply(suggestions[activeIdx]?.name ?? ''); setForceOpen(false) }
   }
 
   return (
@@ -489,16 +498,17 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
         ref={inputRef}
         type="text"
         value={value}
-        onChange={(e) => { onChange(e.target.value); setShowSugg(true); setActiveIdx(0) }}
+        onChange={(e) => { onChange(e.target.value); setShowSugg(true); setForceOpen(false); setActiveIdx(0) }}
         onKeyDown={handleKeyDown}
         onFocus={() => { setShowSugg(true); setActiveIdx(0) }}
         onBlur={() => setTimeout(() => setShowSugg(false), 150)}
+        aria-label="--limit pattern"
         placeholder="e.g. web:&production  or  web-0*  or  all:!staging"
         className="w-full bg-panel2 border border-line focus:border-signal
           rounded px-3 py-1.5 text-xs text-ink
           outline-none transition-colors placeholder:text-ink3"
       />
-      {showSugg && suggestions.length > 0 && (
+      {listOpen && (
         <div className="absolute top-full left-0 right-0 z-30 mt-1 rounded border border-line bg-panel shadow-lg overflow-hidden">
           {suggestions.map((s, i) => (
             <button

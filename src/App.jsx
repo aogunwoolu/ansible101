@@ -419,7 +419,9 @@ export default function App() {
   // 'upgrade' is what the 2.19 check's view was called; it's part of Checks now.
   const checksOn = checks.warnings || checks.upgrade
   const activeView = view === 'upgrade' ? 'checks' : (view ?? 'graph')
-  const sourceOpen = mode !== 'playbook' || (sourcePref ?? extraFiles.length === 0)
+  // On a phone the source covers the run, so it waits to be asked for even for a single playbook.
+  const sourceOpen = mode !== 'playbook' || (sourcePref ?? (extraFiles.length === 0 && !isMobile))
+  const phoneSource = isMobile && mode === 'playbook' && sourceOpen
   const sourceOpenRef = useRef(sourceOpen)
   sourceOpenRef.current = sourceOpen
   // Ctrl+B / Cmd+B shows or hides the source, as the sidebar does in most editors.
@@ -462,7 +464,8 @@ export default function App() {
     if (line) setHighlight({ fileId, line })
     if (!reveal) return
     setSourcePref(true)
-    if (isMobile) requestAnimationFrame(() => document.querySelector('[data-tour="editor-pane"]')?.scrollIntoView({ behavior: 'smooth' }))
+    // On a phone the source covers the screen, so the task sheet would only sit on top of it.
+    if (isMobile) setSelectedKey(null)
   }, [mainPath, extraFiles, isMobile])
 
   const select = useCallback((key) => {
@@ -491,6 +494,7 @@ export default function App() {
           return
         }
         if (logOpen) { setLogOpen(false); return }
+        if (isMobile && mode === 'playbook' && sourceOpenRef.current) { setSourcePref(false); return }
         setSelectedKey(null)
         setHighlight(null)
         return
@@ -511,7 +515,7 @@ export default function App() {
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select, activeView])
+  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select, activeView, isMobile])
 
   const flow = useMemo(
     () => (model && activeView === 'graph' ? layoutFlow(model, { collapsed, selectedKey, statusByKey, host: logHost }) : { nodes: [], edges: [] }),
@@ -1191,9 +1195,14 @@ export default function App() {
           <div
             data-tour="editor-pane"
             style={mode === 'playbook' && !isMobile ? { width: `${editorWidthPct}%` } : undefined}
-            className={`relative flex shrink-0 flex-col border-b border-line bg-panel md:border-b-0 md:border-r ${mode === 'playbook' ? 'order-2 md:order-none' : ''} ${mode === 'jinja2' ? 'w-full md:w-[46%]' : mode === 'playbook' ? 'w-full md:min-w-[280px]' : 'w-full md:w-[42%]'}`}
+            className={phoneSource
+              // A phone has no room beside the run: the source covers the screen until it's closed.
+              ? 'fixed inset-0 z-50 flex flex-col bg-panel'
+              : `relative flex shrink-0 flex-col border-b border-line bg-panel md:border-b-0 md:border-r ${mode === 'playbook' ? 'order-2 md:order-none' : ''} ${mode === 'jinja2' ? 'w-full md:w-[46%]' : mode === 'playbook' ? 'w-full md:min-w-[280px]' : 'w-full md:w-[42%]'}`}
+            role={phoneSource ? 'dialog' : undefined}
+            aria-label={phoneSource ? 'Source' : undefined}
           >
-            <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
+            <div className={`flex flex-col md:min-h-0 md:flex-1 md:flex-row ${phoneSource ? 'min-h-0 flex-1' : ''}`}>
               {mode === 'playbook' && (
                 <div data-tour="file-explorer" className="contents">
                   <FileExplorer
@@ -1217,6 +1226,7 @@ export default function App() {
                     model={model}
                     fileErrors={fileErrors}
                     isMobile={isMobile}
+                    startCollapsed={!roomy}
                   />
                 </div>
               )}
@@ -1227,12 +1237,18 @@ export default function App() {
                   </span>
                   {editorError && <span className="flex items-center gap-1 text-xs font-bold text-failed"><AlertCircle size={13} /> line {editorError.line + 1}</span>}
                   {mode === 'playbook' && (
-                    <button type="button" onClick={() => setSourcePref(false)} aria-label="Hide the source" title="Hide the source (Ctrl+B)" className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink">
-                      <PanelLeftClose size={15} />
-                    </button>
+                    phoneSource ? (
+                      <button type="button" onClick={() => setSourcePref(false)} aria-label="Close the source" title="Close (Esc)" className="-mr-1 ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-sm text-ink2 hover:bg-panel2 hover:text-ink">
+                        <X size={18} />
+                      </button>
+                    ) : (
+                      <button type="button" onClick={() => setSourcePref(false)} aria-label="Hide the source" title="Hide the source (Ctrl+B)" className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink">
+                        <PanelLeftClose size={15} />
+                      </button>
+                    )
                   )}
                 </div>
-                <div className="h-[44vh] min-h-[260px] shrink-0 overflow-hidden md:h-auto md:min-h-0 md:flex-1">
+                <div className={phoneSource ? 'min-h-0 flex-1 overflow-hidden' : 'h-[44vh] min-h-[260px] shrink-0 overflow-hidden md:h-auto md:min-h-0 md:flex-1'}>
                   <Suspense fallback={<PaneLoading />}>
                     <YamlEditor
                       value={editorValue}
@@ -1268,7 +1284,7 @@ export default function App() {
           <div className="order-1 flex w-full min-w-0 shrink-0 grow flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
             <div data-tour="view-tabs" className="flex h-10 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
               {!sourceOpen && (
-                <button type="button" data-tour="btn-source" onClick={() => setSourcePref(true)} title="Show the source (Ctrl+B)" className="mr-1 inline-flex shrink-0 items-center gap-1.5 self-center rounded-sm px-2 py-1 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
+                <button type="button" data-tour="btn-source" onClick={() => { setSourcePref(true); if (isMobile) setSelectedKey(null) }} title="Show the source (Ctrl+B)" className="mr-1 inline-flex shrink-0 items-center gap-1.5 self-center rounded-sm px-2 py-1 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
                   <PanelLeftOpen size={15} /><span className="hidden sm:inline">Source</span>
                 </button>
               )}
@@ -1331,6 +1347,7 @@ export default function App() {
           runLog={runLog}
           onSelect={select}
           onJump={jumpTo}
+          narrow={sourceOpen && !roomy && !isMobile}
           entryPicker={entryOptions.length > 1 ? (
             <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
           ) : null}
@@ -1481,7 +1498,7 @@ function EditorTab({ active, onClick, icon: Icon, children, tour }) {
 }
 
 /** The "you are here" sign: what is selected, where it lives, what runs next. */
-function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, runLog, onSelect, onJump, entryPicker = null }) {
+function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, runLog, onSelect, onJump, entryPicker = null, narrow = false }) {
   const base = 'flex min-h-[64px] shrink-0 items-center gap-3 bg-signal px-3 py-2 text-onsignal md:gap-4 md:px-4'
   if (parseError) {
     return (
@@ -1569,11 +1586,11 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
           <button
             onClick={() => onSelect(skip.target.key)}
             title={`Jump to ${skip.target.label}`}
-            className="hidden h-11 w-[150px] items-center gap-1.5 rounded-sm border-2 border-white/70 px-3 text-sm font-bold hover:bg-white/15 lg:inline-flex"
+            className={`hidden h-11 w-[150px] items-center gap-1.5 rounded-sm border-2 border-white/70 px-3 text-sm font-bold hover:bg-white/15 ${narrow ? '' : 'lg:inline-flex'}`}
           >
             <ChevronsDown size={16} className="shrink-0" /><span className="truncate">{skip.label}</span>
           </button>
-        ) : <span className="hidden w-[150px] lg:block" aria-hidden="true" />}
+        ) : !narrow && <span className="hidden w-[150px] lg:block" aria-hidden="true" />}
         <button
           onClick={() => before && onSelect(before.key)}
           disabled={!before}
@@ -1588,10 +1605,10 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
           disabled={!after}
           title={after ? `Next: ${after.label}` : 'This is the last task'}
           aria-label={after ? `Next task: ${after.label}` : 'End of run'}
-          className="inline-flex h-11 w-11 items-center justify-center gap-2.5 rounded-sm bg-sign text-left text-signink hover:bg-sign2 disabled:opacity-40 sm:w-[240px] sm:justify-start sm:pl-1.5 sm:pr-3"
+          className={`inline-flex h-11 w-11 items-center justify-center gap-2.5 rounded-sm bg-sign text-left text-signink hover:bg-sign2 disabled:opacity-40 ${narrow ? '' : 'sm:w-[240px] sm:justify-start sm:pl-1.5 sm:pr-3'}`}
         >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-sm bg-white text-sign"><ChevronRight size={20} /></span>
-          <span className="hidden min-w-0 flex-1 leading-tight sm:block">
+          <span className={`hidden min-w-0 flex-1 leading-tight ${narrow ? '' : 'sm:block'}`}>
             <span className="block text-sm font-bold">{after ? 'Next task' : 'End of run'}</span>
             {after && <span className="block truncate text-xs text-signink2">{after.label}{after.skipped ? ' (skipped)' : ''}</span>}
           </span>

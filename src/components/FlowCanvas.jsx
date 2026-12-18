@@ -80,10 +80,13 @@ function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wr
 export default function FlowCanvas(props) {
   const wrapRef = useRef(null)
   return (
-    <div ref={wrapRef} className="h-full w-full">
-      <ReactFlowProvider>
-        <Canvas {...props} wrapRef={wrapRef} />
-      </ReactFlowProvider>
+    // On phones the pane has only a minimum height, so a 100% height resolves to 0; the canvas fills it absolutely instead.
+    <div ref={wrapRef} className="relative min-h-0 w-full flex-1">
+      <div className="absolute inset-0">
+        <ReactFlowProvider>
+          <Canvas {...props} wrapRef={wrapRef} />
+        </ReactFlowProvider>
+      </div>
     </div>
   )
 }
