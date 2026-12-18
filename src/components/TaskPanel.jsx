@@ -9,6 +9,7 @@ import { generateExplanation, generatePlaySummary, moduleOrigin } from '../lib/h
 import { resolveHostVars, LEVEL_LABEL } from '../lib/precedence'
 import { renderJinja2, displayValue } from '../lib/jinja2Engine'
 import { countTasks } from '../lib/runModel'
+import { findRequirements, requirementForRole } from '../lib/requirements'
 import { STATUS_LABEL } from '../lib/runLog'
 import { Pictogram, StatusChip, Button, moduleIcon, GROUP_ICONS, predictedStatus } from './ui'
 
@@ -314,7 +315,7 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
     )
   }
 
-  if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} />
+  if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} files={files} />
 
   return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} />
 }
@@ -445,7 +446,19 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files }) {
   )
 }
 
-function Missing({ item, onAddFile }) {
+function Missing({ item, onAddFile, files }) {
+  const req = item.missingKind === 'role' && item.roleName && files ? requirementForRole(findRequirements(files), item.roleName) : null
+  if (req && !item.dynamic && !item.cycle) {
+    return (
+      <>
+        <p className="text-sm leading-relaxed">
+          This role is installed by ansible-galaxy: <code className="font-mono">{req.src ?? req.name}</code>{req.version ? <> version <code className="font-mono">{req.version}</code></> : null}, listed in <code className="font-mono">{req.file}</code>. It isn&apos;t in the project, so its tasks, defaults and handlers can&apos;t be shown.
+        </p>
+        <p className="mt-2 text-xs text-ink2">Install it, then add the role&apos;s folder here to see inside it:</p>
+        <pre className="mt-1 overflow-x-auto rounded-sm border border-line bg-panel2 px-2.5 py-1.5 font-mono text-xs">ansible-galaxy install -r {req.file} -p roles/</pre>
+      </>
+    )
+  }
   let body = "It's referenced but isn't in the project."
   if (item.cycle) body = 'This file includes itself further up the chain, so it is drawn only once.'
   else if (item.depthLimited) body = 'The include chain is very deep, so drawing stopped here. The file is in the project.'

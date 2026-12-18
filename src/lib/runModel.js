@@ -306,7 +306,8 @@ function walkRole({ roleName, tasksFrom, base, ctx, depth, skipped, seenRoles = 
   }
   const found = findRole(roleName, tasksFrom, ctx)
   if (!found || (found.tasks && ctx.visited.has(found.tasks)) || depth >= MAX_DEPTH) {
-    const short = String(roleName).split('.').pop()
+    // ns.coll.role lives in a collection; a Galaxy role (author.role) is installed under its full name.
+    const short = String(roleName).split('.').length === 3 ? String(roleName).split('.').pop() : String(roleName)
     const suggestedPath = found ? null : `${ctx.playbookDir ? `${ctx.playbookDir}/` : ''}roles/${short}/tasks/${tasksFrom ? String(tasksFrom).replace(/\.ya?ml$/, '') : 'main'}.yml`
     return { ...base, kind: 'missing', missingKind: 'role', roleName: label, label: `role ${label}`, suggestedPath, cycle: Boolean(found) }
   }

@@ -18,6 +18,7 @@ import { matchHostPattern } from './ansibleLimit.js'
 import { evaluateWhen } from './jinja2Engine.js'
 import { isVaultFile } from './yamlSchema.js'
 import { vaultConventionNames } from './precedence.js'
+import { findRequirements, usedDependencies, vendoredCollections, requirementForRole } from './requirements.js'
 
 export const WARNING_RULES = {
   'notify-missing': { severity: 'error', title: 'notify names no handler' },
@@ -30,6 +31,8 @@ export const WARNING_RULES = {
   'nested-item': { severity: 'warning', title: 'Inner loop hides the outer loop’s item' },
   'duplicate-name': { severity: 'warning', title: 'Two tasks with the same name' },
   'never-runs': { severity: 'warning', title: 'Never runs with these values' },
+  'role-not-required': { severity: 'warning', title: 'Role isn’t in requirements.yml' },
+  'collection-not-required': { severity: 'warning', title: 'Collection isn’t in requirements.yml' },
 }
 
 const CONDITION_KEYS = ['when', 'until', 'failed_when', 'changed_when']
@@ -146,7 +149,8 @@ export function computeWarnings(opts) {
       if (it.kind !== 'missing' && !it.dynamic) return
       opaque = true
       if (!it.dynamic && !it.cycle && !it.depthLimited && it.suggestedPath && !ignoredMissing.includes(it.suggestedPath) && !missing.some((m) => m.path === it.suggestedPath)) {
-        missing.push({ label: it.label, path: it.suggestedPath, kind: it.missingKind ?? null, key: it.key, file: it.sourceFile ?? null, line: it.line ?? null })
+        const requirement = it.missingKind === 'role' && it.roleName ? requirementForRole(findRequirements(files), it.roleName) : null
+        missing.push({ label: it.label, path: it.suggestedPath, kind: it.missingKind ?? null, key: it.key, file: it.sourceFile ?? null, line: it.line ?? null, requirement })
       }
     })
     playOpaque.set(p.key, opaque)
@@ -331,6 +335,23 @@ export function computeWarnings(opts) {
     }
   }
 
+  // ── requirements.yml: what a fresh checkout won't have ──
+  const reqs = findRequirements(files)
+  if (reqs.files.length) {
+    const used = usedDependencies(model, files)
+    for (const [name, u] of used.roles) {
+      if (u.found || name.split('.').length > 2 || requirementForRole(reqs, name)) continue
+      add('role-not-required', { sourceFile: u.file, line: u.line, key: u.key }, name, `The role ${name} isn’t in the project or in ${reqs.files.join(' or ')}, so a fresh checkout won’t have it. Ansible stops with "the role '${name}' was not found" unless it’s installed some other way.`, `Add it to ${reqs.files[0]} (under roles:, - name: ${name}), or add the role’s folder to roles/.`)
+    }
+    const collReq = reqs.collections.length ? reqs.collections[0].file : null
+    if (collReq) {
+      const vend = vendoredCollections(files)
+      for (const [coll, u] of used.collections) {
+        if (vend.has(coll) || reqs.collections.some((c) => c.name === coll)) continue
+        add('collection-not-required', { sourceFile: u.file, line: u.line, key: u.key }, coll, `${coll} (used by ${u.what}) isn’t listed in ${collReq}, so ansible-galaxy won’t install it. With ansible-core alone, Ansible can’t find it; the full ansible package bundles many collections, so this depends on which one you install.`, `Add it under collections: in ${collReq} (- name: ${coll}).`)
+      }
+    }
+  }
   // ── variables across hosts ──
   const LOSER_LEVELS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 12, 14])
   const BEATEN_BY = new Set([15, 16, 17, 18])

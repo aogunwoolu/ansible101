@@ -5,7 +5,7 @@
  * finding has its file and line, a fix, and a link to the task in Run order.
  */
 import React, { useState } from 'react'
-import { CircleCheck, CircleX, EyeOff, FileQuestion, ListOrdered, MapPin, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleX, EyeOff, FileQuestion, ListOrdered, MapPin, Package, TriangleAlert } from 'lucide-react'
 import { Pictogram } from './ui'
 import UpgradeSection, { upgradeSummary } from './UpgradeView'
 
@@ -108,6 +108,7 @@ function MissingFiles({ missing, onJump, onSelect }) {
         {missing.map((m) => (
           <li key={m.path} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
             <code className="font-mono text-ink">{m.path}</code>
+            {m.requirement && <span className="text-ink2">from {m.requirement.file}{m.requirement.version ? `, ${m.requirement.version}` : ''}: install with <code className="font-mono">ansible-galaxy install -r {m.requirement.file}</code></span>}
             {m.file && (
               <button type="button" onClick={() => (m.key && onSelect ? onSelect(m.key) : onJump?.(m.file, m.line))}
                 className="text-ink3 underline decoration-1 underline-offset-2 hover:text-ink">
@@ -122,11 +123,68 @@ function MissingFiles({ missing, onJump, onSelect }) {
 }
 
 /**
+ * Roles and collections: what requirements.yml asks for, what the playbook
+ * uses, and what's in the project, side by side.
+ */
+function Dependencies({ deps, onJump, onSelect }) {
+  const { reqs, used, vendored, localRoles } = deps
+  const roleNames = [...new Set([...reqs.roles.map((r) => r.name), ...[...used.roles].filter(([, u]) => !u.found).map(([n]) => n)])]
+  const collNames = [...new Set([...reqs.collections.map((c) => c.name), ...used.collections.keys()])].sort()
+  const listsCollections = reqs.collections.length > 0
+  const rows = [
+    ...roleNames.map((name) => {
+      const r = reqs.roles.find((x) => x.name === name)
+      const u = used.roles.get(name) ?? [...used.roles].find(([n]) => n.split('.').pop() === name.split('.').pop())?.[1]
+      const inProject = u?.found || localRoles.has(name)
+      const status = inProject ? 'In the project' : !r ? 'Not listed, and not in the project' : u ? 'Not included: install it' : 'Listed, not used by this playbook'
+      return { kind: 'role', name, version: r?.version, src: r?.src && r.src !== name ? r.src : null, file: r?.file, line: r?.line, status, attention: !inProject && !r, use: u }
+    }),
+    ...collNames.map((name) => {
+      const c = reqs.collections.find((x) => x.name === name)
+      const u = used.collections.get(name)
+      const status = vendored.has(name) ? 'In the project' : c ? (u ? `Used by ${u.what}` : 'Listed, not used by this playbook') : listsCollections ? `Not listed (used by ${u.what})` : `Used by ${u.what}; from the ansible package or installed separately`
+      return { kind: 'collection', name, version: c?.version, file: c?.file, line: c?.line, status, attention: !c && listsCollections && !vendored.has(name), use: u }
+    }),
+  ]
+  if (!rows.length) return null
+  return (
+    <section aria-labelledby="deps-heading" className="border-t border-line px-4 py-3">
+      <h3 id="deps-heading" className="mb-1 flex items-center gap-1.5 text-sm font-bold"><Package size={14} /> Roles and collections</h3>
+      <p className="mb-2 max-w-[46em] text-xs text-ink2">
+        {reqs.files.length
+          ? <>From {reqs.files.map((f, i) => <React.Fragment key={f}>{i ? ' and ' : ''}<button type="button" onClick={() => onJump?.(f, 1)} className="font-mono text-signalink underline underline-offset-2">{f}</button></React.Fragment>)}, compared with what this playbook uses. <code className="font-mono">ansible-galaxy install -r {reqs.files[0]}</code> installs them.</>
+          : 'This playbook uses these, and there\'s no requirements.yml listing them.'}
+      </p>
+      <table className="w-full border-collapse text-xs">
+        <thead><tr className="text-left text-ink3"><th className="py-1 pr-3 font-medium">Name</th><th className="py-1 pr-3 font-medium">Type</th><th className="py-1 pr-3 font-medium">Version</th><th className="py-1 font-medium">Status</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.kind}:${r.name}`} className="border-t border-line align-top">
+              <td className="py-1.5 pr-3">
+                {r.file ? <button type="button" onClick={() => onJump?.(r.file, r.line)} className="font-mono text-signalink underline underline-offset-2">{r.name}</button> : <span className="font-mono text-ink">{r.name}</span>}
+                {r.src && <span className="block font-mono text-ink3">{r.src}</span>}
+              </td>
+              <td className="py-1.5 pr-3 text-ink2">{r.kind}</td>
+              <td className="py-1.5 pr-3 font-mono text-ink2">{r.version ?? <span className="text-ink3">any</span>}</td>
+              <td className="py-1.5 text-ink">
+                <span className="inline-flex items-start gap-1">
+                  {r.attention && <TriangleAlert size={12} className="mt-0.5 shrink-0 text-changed" />}
+                  {r.use?.key && onSelect ? <button type="button" onClick={() => onSelect(r.use.key)} className="text-left underline decoration-1 underline-offset-2">{r.status}</button> : r.status}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+/**
  * warnings: computeWarnings() result (minus muted kinds) or null when turned off.
  * upgrade: checkUpgrade() result or null when turned off.
  * muted: rule ids the person hid; onMute(rule) hides one, onUnmuteAll shows them again.
  */
-export default function ChecksView({ warnings, upgrade, muted = [], onMute, onUnmuteAll, onJump, onSelect }) {
+export default function ChecksView({ warnings, upgrade, dependencies = null, muted = [], onMute, onUnmuteAll, onJump, onSelect }) {
   const [onlyErrors, setOnlyErrors] = useState(false)
   const findings = warnings?.findings ?? []
   const errors = findings.filter((f) => f.severity === 'error')
@@ -163,6 +221,7 @@ export default function ChecksView({ warnings, upgrade, muted = [], onMute, onUn
           <ul aria-label="Warnings">{shown.map((f, i) => <Warning key={`${f.rule}:${f.file}:${f.line}:${i}`} f={f} onJump={onJump} onSelect={onSelect} onMute={onMute} />)}</ul>
         )}
         {warnings && missing.length > 0 && <MissingFiles missing={missing} onJump={onJump} onSelect={onSelect} />}
+        {warnings && dependencies && <Dependencies deps={dependencies} onJump={onJump} onSelect={onSelect} />}
         {warnings && paused.length > 0 && <PausedNote paused={paused} dynamicInventory={warnings.dynamicInventory} />}
         {warnings && muted.length > 0 && (
           <p className="border-t border-line px-4 py-3 text-xs text-ink2">

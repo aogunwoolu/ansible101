@@ -314,6 +314,35 @@ ${dbg('length {{ db_password | length }}')}`,
     },
   },
   {
+    // A Galaxy role listed in requirements.yml but not installed: listed as
+    // missing (with where it comes from), not warned about.
+    id: 'galaxy-role-listed', rule: null, fails: true, missing: ['roles/geerlingguy.nginx/tasks/main.yml'],
+    files: { 'inventory.ini': INV, 'requirements.yml': 'roles:\n  - name: geerlingguy.nginx\n    version: 3.2.0\n', 'site.yml': '- hosts: web\n  gather_facts: false\n  roles:\n    - geerlingguy.nginx\n' },
+  },
+  {
+    // A role the playbook uses that requirements.yml doesn't list.
+    id: 'galaxy-role-unlisted', rule: 'role-not-required', fails: true, missing: ['roles/geerlingguy.mysql/tasks/main.yml'],
+    files: { 'inventory.ini': INV, 'requirements.yml': 'roles:\n  - name: geerlingguy.nginx\n', 'site.yml': '- hosts: web\n  gather_facts: false\n  roles:\n    - geerlingguy.mysql\n' },
+  },
+  {
+    // A collection used by its full name but not listed with the others.
+    id: 'collection-unlisted', rule: 'collection-not-required', fails: true,
+    files: { 'inventory.ini': INV, 'requirements.yml': 'collections:\n  - name: community.general\n', 'site.yml': `- hosts: web
+  gather_facts: false
+  tasks:
+    - name: Ping it
+      acme.tools.ping:
+` },
+  },
+  {
+    // Listed and installed: a community.general filter runs, nothing to report.
+    id: 'collection-listed', rule: null, fails: false, prints: '"k": "a"',
+    files: { 'inventory.ini': INV, 'collections/requirements.yml': 'collections:\n  - name: community.general\n    version: ">=8.0.0"\n', 'site.yml': `- hosts: web
+  gather_facts: false
+  tasks:
+${dbg("{{ 'a' | community.general.dict_kv('k') }}")}` },
+  },
+  {
     // One secret encrypted inline: the rest of the file still counts.
     id: 'inline-vault', rule: null, noRun: true,
     files: { 'inventory.ini': INV, 'group_vars/all.yml': 'api_key: !vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  6162636465\nregion: eu\n', 'site.yml': `- hosts: all

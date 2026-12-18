@@ -17,6 +17,7 @@ import ShareDialog from './components/ShareDialog'
 import ChecksView from './components/ChecksView'
 import { computeWarnings } from './lib/warnings'
 import { checkUpgrade } from './lib/upgradeCheck'
+import { findRequirements, usedDependencies, vendoredCollections } from './lib/requirements'
 import UnlockScreen from './components/UnlockScreen'
 import { toMermaidFlow, toPlantUmlFlow } from './lib/exportFlowText'
 import { SAMPLE_YAML, SAMPLE_SNIPPET } from './lib/sampleYaml'
@@ -764,6 +765,14 @@ export default function App() {
       return null
     }
   }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers, ignoredMissingRefs])
+  // Roles and collections: requirements.yml against what the playbook uses.
+  const dependencies = useMemo(() => {
+    if (!checks.warnings || mode !== 'playbook' || !model) return null
+    const reqs = findRequirements(projectModel.files)
+    const used = usedDependencies(model, projectModel.files)
+    if (!reqs.files.length && !used.collections.size && ![...used.roles.values()].some((u) => !u.found)) return null
+    return { reqs, used, vendored: vendoredCollections(projectModel.files), localRoles: new Set(Object.keys(projectModel.roles ?? {})) }
+  }, [checks.warnings, mode, model, projectModel])
   // Kinds of warning the person chose not to see.
   const muted = useMemo(() => checks.muted ?? [], [checks.muted])
   const warnings = useMemo(() => (allWarnings ? { ...allWarnings, findings: allWarnings.findings.filter((f) => !muted.includes(f.rule)) } : null), [allWarnings, muted])
@@ -1249,7 +1258,7 @@ export default function App() {
 
             {activeView === 'checks' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
-                <ChecksView warnings={warnings} upgrade={upgrade} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
+                <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
               </div>
             ) : activeView === 'resolve' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
