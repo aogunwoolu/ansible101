@@ -51,6 +51,7 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
     ...Object.entries(cfg.groups).map(([g, cond]) => ({ name: safeGroupName(g), how: <>when <code className="font-mono">{String(cond)}</code></> })),
   ]
   const hostCount = Object.keys(hostGroups).length
+  const placeholders = groups.all?.length ?? 1
 
   return (
     <section className="text-xs text-ink" aria-label="Dynamic inventory">
@@ -58,9 +59,9 @@ export default function DynamicInventoryPanel({ path, cfg, plays = [], standInTe
         {open ? <ChevronDown size={13} className="shrink-0" /> : <ChevronRight size={13} className="shrink-0" />}
         <Cloud size={13} className="shrink-0" />
         <span className="font-bold">{cfg.short}{cfg.info.cloud ? ` (${cfg.info.cloud})` : ''}</span>
-        <span className="truncate text-ink2">{standInActive ? `${hostCount} stand-in host${hostCount === 1 ? '' : 's'}` : 'hosts are only known when it runs'}</span>
+        {/* Until stand-in hosts are added, the host picker has one made-up host, "(placeholder)": same words here. */}
+        <span className="truncate text-ink2" title={standInActive ? undefined : 'The real hosts are only known when it runs. Open this to add stand-in hosts.'}>{standInActive ? `${hostCount} stand-in host${hostCount === 1 ? '' : 's'}` : `${placeholders} placeholder host${placeholders === 1 ? '' : 's'}`}</span>
         {problems > 0 && <span className="inline-flex shrink-0 items-center gap-1 text-ink"><TriangleAlert size={12} className="text-changed" />{problems} play group{problems === 1 ? '' : 's'} to check</span>}
-        {!standInActive && !open && <span className="ml-auto shrink-0 text-ink2 underline underline-offset-2">Add hosts</span>}
       </button>
       {open && (
         <div className="mt-2 grid max-h-[46vh] gap-4 overflow-y-auto border-t border-line pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">

@@ -170,6 +170,12 @@ export function PathLine({ path, line, className = '' }) {
   )
 }
 
+/** What a role with nothing to run says, in Run order and Graph alike (item.emptyNote from runModel). */
+export const EMPTY_TITLE = {
+  'vars only': 'This role has no tasks: it only sets defaults or vars',
+  'no tasks': 'This role has no tasks',
+}
+
 /**
  * The list inside a ⋯ menu: focus starts on the first item, Up/Down/Home/End move,
  * Esc closes and hands focus back to the ⋯ button (onClose(true)); Tab does the same before

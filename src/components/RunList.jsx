@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert } from 'lucide-react'
-import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus, PathLine } from './ui'
+import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, EMPTY_TITLE } from './ui'
 import { flattenModel, forEachTask } from '../lib/runModel'
 
 const ROW = 36
@@ -243,7 +243,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
     >
       <span className={`text-right text-xs ${selected ? 'text-onsignal/80' : 'text-ink3'}`}>{item.n ?? ''}</span>
       <span className="flex min-w-0 items-center gap-2" style={{ paddingLeft: flat ? 0 : Math.max(0, depth - 1) * 12 }}>
-        {isGroup ? (
+        {isGroup && item.emptyNote ? <span className="w-6 shrink-0" /> : isGroup ? (
           <button
             onClick={(e) => { e.stopPropagation(); onToggle(item.key) }}
             aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${item.label ?? ''}`.trim()}
@@ -324,6 +324,7 @@ function OverviewStrip({ tasks, statusByKey, host, selectedKey, onSelect }) {
 }
 
 function GroupCount({ item, selected }) {
+  if (item.emptyNote) return <span className={`text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={EMPTY_TITLE[item.emptyNote]}>{item.emptyNote}</span>
   if (!item.count) return null
   return (
     <span className={`text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={item.skippedCount ? `${item.skippedCount} of them skipped with these facts` : undefined}>

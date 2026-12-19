@@ -22,6 +22,9 @@ const DEFAULT_INVENTORY = {
   staging:    ['web-02', 'db-02'],
 }
 
+// A quieter text button beside the one outlined action (same height as smallBtn).
+const quietBtn = 'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm px-2 text-xs text-ink2 hover:bg-panel2 hover:text-ink sm:h-8'
+
 // ── Inventory Editor ─────────────────────────────────────────────────────────
 
 function HostPill({ name, onRemove }) {
@@ -206,6 +209,9 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
   }, [pending, onInventoryChange, onHostvarsChange])
 
   const groupOrder = ['all', ...Object.keys(inventory).filter((g) => g !== 'all').sort()]
+  // Imported or edited: anything other than the example inventory.
+  const edited = JSON.stringify(inventory) !== JSON.stringify(DEFAULT_INVENTORY) || Object.keys(hostvars ?? {}).length > 0
+  const [showExport, setShowExport] = useState(false)
 
   return (
     <>
@@ -236,37 +242,51 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
         )}
 
         {/* Section header */}
-        <div className="px-4 py-3 border-b border-line flex items-center gap-2 shrink-0">
+        <div className="px-4 py-3 border-b border-line flex flex-wrap items-center gap-x-2 gap-y-1 shrink-0">
           <Server size={14} className="text-ink2" />
           <span className="text-ink text-sm font-bold flex-1">
             Inventory
           </span>
-          <span className="text-ink3 text-xs">{allHosts.length} host{allHosts.length !== 1 ? 's' : ''}</span>
+          <span className="text-ink3 text-xs whitespace-nowrap">{allHosts.length} host{allHosts.length !== 1 ? 's' : ''}</span>
+          {/* One outlined action (Import); the others are quieter text buttons. */}
           {allHosts.length > 0 && (
             <button
               onClick={() => onSyncToPlaybook?.({ inventory, hostvars })}
               title="Add this inventory to the Playbook project so it resolves real group_vars/host_vars"
-              className={smallBtn}
+              className={quietBtn}
             >
               <ArrowRightLeft size={12} />
               Use in playbook
             </button>
           )}
-          <ImportButton imp={imp} tour="inventory-import" />
           <button
             onClick={handleReset}
             title="Go back to the example inventory"
-            className={`${smallBtn} ${confirmReset ? '!border-failed !text-failed' : ''}`}
+            className={`${quietBtn} ${confirmReset ? 'font-bold !text-failed' : ''}`}
           >
             <RefreshCw size={12} />
             {confirmReset ? 'Click again to reset' : 'Reset'}
           </button>
+          <ImportButton imp={imp} tour="inventory-import" />
         </div>
 
-        {/* Command hint + import bar */}
+        {/* Command hint + import bar. Once the inventory is the person's own, the command folds away. */}
         <div className="px-4 py-2 border-b border-line bg-panel flex flex-col gap-1.5 shrink-0">
-          <ExportCommand command="ansible-inventory -i <source> --list > inventory.json" />
-          <ImportHint imp={imp} />
+          {edited && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setShowExport((s) => !s)} aria-expanded={showExport}
+                className="inline-flex items-center gap-1 text-xs text-ink2 hover:text-ink">
+                {showExport ? <ChevronDown size={12} /> : <ChevronRight size={12} />} How to export from Ansible
+              </button>
+              {!showExport && imp.error && <span className="flex items-center gap-1 text-failed text-xs sm:ml-auto"><AlertTriangle size={10} />{imp.error}</span>}
+            </div>
+          )}
+          {(!edited || showExport) && (
+            <>
+              <ExportCommand command="ansible-inventory -i <source> --list > inventory.json" />
+              <ImportHint imp={imp} />
+            </>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 relative">

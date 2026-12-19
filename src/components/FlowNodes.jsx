@@ -2,7 +2,7 @@
 import React, { createContext, useContext } from 'react'
 import { Handle, Position } from 'reactflow'
 import { ChevronDown, ChevronRight, Bell, FileQuestion, Flag, Layers3, RefreshCw } from 'lucide-react'
-import { Pictogram, StatusChip, moduleIcon, GROUP_ICONS, predictedStatus } from './ui'
+import { Pictogram, StatusChip, moduleIcon, GROUP_ICONS, predictedStatus, EMPTY_TITLE } from './ui'
 
 /** Lets nodes call back into the canvas (collapse a group). */
 export const FlowActions = createContext({ toggleGroup: () => {} })
@@ -47,18 +47,20 @@ function GroupNode({ data }) {
   return (
     <div className={`flex h-[46px] items-center gap-2.5 rounded-sm px-2.5 ${selected ? 'bg-signal text-onsignal' : item.skipped ? 'bg-sign2 text-signink2' : 'bg-sign text-signink'}`}>
       <In /><Out />
-      <button
-        className="nodrag grid h-7 w-7 shrink-0 place-items-center rounded-sm hover:bg-white/15"
-        onClick={(e) => { e.stopPropagation(); toggleGroup(item.key) }}
-        aria-label={collapsed ? `Expand ${item.label}` : `Collapse ${item.label}`}
-      >
-        <Chevron size={16} />
-      </button>
+      {item.emptyNote ? <span className="w-7 shrink-0" /> : (
+        <button
+          className="nodrag grid h-7 w-7 shrink-0 place-items-center rounded-sm hover:bg-white/15"
+          onClick={(e) => { e.stopPropagation(); toggleGroup(item.key) }}
+          aria-label={collapsed ? `Expand ${item.label}` : `Collapse ${item.label}`}
+        >
+          <Chevron size={16} />
+        </button>
+      )}
       <Icon size={16} className="shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-bold leading-tight" title={item.path ?? item.label}>{item.label}</div>
-        <div className={`truncate text-xs ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>
-          {count} task{count === 1 ? '' : 's'}{item.cond ? ` · when ${item.cond.label}` : ''}
+        <div className={`truncate text-xs ${selected ? 'text-onsignal/80' : 'text-signink2'}`} title={item.emptyNote ? EMPTY_TITLE[item.emptyNote] : undefined}>
+          {item.emptyNote ?? `${count} task${count === 1 ? '' : 's'}`}{item.cond ? ` · when ${item.cond.label}` : ''}
         </div>
       </div>
       {status && <StatusChip status={status} />}

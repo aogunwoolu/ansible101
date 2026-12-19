@@ -253,7 +253,7 @@ export default function ResolveView({
             </span>
           )}
           <Select icon={Server} value={host} onChange={onHostChange} options={hosts} ariaLabel="Host"
-            getLabel={(h) => (inventoryData.synthetic && !inventoryData.plugin ? `${h} (placeholder)` : inventoryData.synthetic || inventoryData.standIn ? `${h} (stand-in)` : h)}
+            getLabel={(h) => (inventoryData.synthetic ? `${h} (placeholder)` : inventoryData.standIn ? `${h} (stand-in)` : h)}
             placeholder={hosts.length ? undefined : 'no hosts'} />
           {compareHost && (
             <button
