@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { readDataTransferFiles } from '../lib/useFileDrop'
 import ImportControls from './ImportControls'
-import { Pictogram } from './ui'
+import { Pictogram, MenuList } from './ui'
 import WhatsNewDialog, { useWhatsNew, NewDot } from './WhatsNew'
 import ShortcutsDialog from './ShortcutsDialog'
 
@@ -41,11 +41,10 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
   useEffect(() => {
     if (!menuOpen) return undefined
     const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setMenuOpen(false) }
-    const onKey = (e) => { if (e.key === 'Escape') { setMenuOpen(false); menuRef.current?.querySelector('button')?.focus() } }
     document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+    return () => document.removeEventListener('mousedown', onDown)
   }, [menuOpen])
+  const closeMenu = useCallback((focusBack) => { setMenuOpen(false); if (focusBack) menuRef.current?.querySelector('button')?.focus() }, [])
   const menuItem = 'flex w-full items-center gap-2.5 rounded-sm px-3 py-2 text-left text-sm hover:bg-panel2'
   const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -100,21 +99,21 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
           ))}
         </nav>
         <div className="relative ml-auto" ref={menuRef}>
-          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
+          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-haspopup="menu" aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
             <MoreHorizontal size={18} />
             {news.unseen && <NewDot className="right-1 top-1 text-signink" />}
           </button>
           {menuOpen && (
-            <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
-              <button className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
-              <button className={menuItem} onClick={() => { setMenuOpen(false); onTour() }}><HelpCircle size={15} /> Show me around</button>
-              <button className={menuItem} onClick={() => { setKeysOpen(true); setMenuOpen(false) }}><Keyboard size={15} /> Keyboard shortcuts</button>
-              <button className={menuItem} onClick={() => { onToggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
-              <div className="my-1 border-t border-line pt-1">
-                <button className={menuItem} onClick={() => { setMenuOpen(false); onFeedback() }}><MessageSquare size={15} /> Send feedback</button>
-                <button className={menuItem} onClick={() => { setMenuOpen(false); onAbout() }}><Info size={15} /> About and privacy</button>
+            <MenuList label="More" onClose={closeMenu} className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
+              <button role="menuitem" className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
+              <button role="menuitem" className={menuItem} onClick={() => { setMenuOpen(false); onTour() }}><HelpCircle size={15} /> Show me around</button>
+              <button role="menuitem" className={menuItem} onClick={() => { setKeysOpen(true); setMenuOpen(false) }}><Keyboard size={15} /> Keyboard shortcuts</button>
+              <button role="menuitem" className={menuItem} onClick={() => { onToggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
+              <div role="group" className="my-1 border-t border-line pt-1">
+                <button role="menuitem" className={menuItem} onClick={() => { setMenuOpen(false); onFeedback() }}><MessageSquare size={15} /> Send feedback</button>
+                <button role="menuitem" className={menuItem} onClick={() => { setMenuOpen(false); onAbout() }}><Info size={15} /> About and privacy</button>
               </div>
-            </div>
+            </MenuList>
           )}
         </div>
       </header>
@@ -207,6 +206,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">↑ ↓</kbd></dt><dd>move through the run</dd>
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">← →</kbd></dt><dd>collapse or expand a role</dd>
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">Esc</kbd></dt><dd>clear the selection</dd>
+            <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">1–4</kbd></dt><dd>Run order, Graph, Variables, Checks</dd>
             <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">/</kbd></dt><dd>find a task or variable</dd>
             <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">{MOD}+B</kbd></dt><dd>show or hide the source</dd>
             </dl>

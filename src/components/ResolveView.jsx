@@ -44,7 +44,8 @@ function renderVal(value, ctx) {
 function LevelChip({ level }) {
   return (
     <span
-      title={`Priority ${level} of 22: ${LEVEL_LABEL[level]}. Higher numbers win.`}
+      title={`Precedence level ${level} of 22: ${LEVEL_LABEL[level]}. Higher levels win.`}
+      aria-label={`Precedence level ${level} of 22: ${LEVEL_LABEL[level]}`}
       className="shrink-0 text-xs px-1 rounded bg-panel2 border border-line text-ink2 tabular-nums"
     >
       {level}
@@ -275,6 +276,7 @@ export default function ResolveView({
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (filter) setFilter(''); else e.currentTarget.blur() } }}
             placeholder="Find a variable"
             aria-label="Find a variable"
             data-find
@@ -403,7 +405,7 @@ export default function ResolveView({
                       <td className="px-3 py-1.5 align-top">
                         <span className={`text-xs font-mono ${referenced.has(name) ? 'font-bold text-ink' : 'text-ink2'}`}>{name}</span>
                         {shadowed > 0 && (
-                          <span className="ml-1.5 text-xs text-ink3" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'} that lost`}>+{shadowed} lost</span>
+                          <span className="ml-1.5 text-xs text-ink3" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'}, overridden by this one`}>+{shadowed} overridden</span>
                         )}
                         {/* On a phone the source sits under the name instead of in its own column. */}
                         {isMobile && <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} madeUp={isMadeUp(info.winner)} />}

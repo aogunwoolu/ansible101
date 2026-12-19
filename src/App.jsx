@@ -60,7 +60,10 @@ import PipelineView from './components/PipelineView'
 import ResolveView from './components/ResolveView'
 import ResizeHandle from './components/ResizeHandle'
 import Select from './components/Select'
-import { Pictogram, PathLine, moduleIcon, GROUP_ICONS } from './components/ui'
+import { Pictogram, PathLine, MenuList, moduleIcon, GROUP_ICONS } from './components/ui'
+
+// The view tabs, in order; keys 1 to 4 pick them.
+const VIEW_ORDER = ['run', 'graph', 'resolve', 'checks']
 
 const YamlEditor = lazy(() => import('./components/YamlEditor'))
 const FlowCanvas = lazy(() => import('./components/FlowCanvas'))
@@ -253,6 +256,7 @@ export default function App() {
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [menuOpen, exportOpen])
+  const closeMenu = useCallback((focusBack) => { setMenuOpen(false); if (focusBack) menuRef.current?.querySelector('button')?.focus() }, [])
 
   useEffect(() => {
     if (!confirmReset) return undefined
@@ -485,7 +489,16 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.closest?.('.monaco-editor, [role="grid"], .driver-popover')) return
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable || e.target?.closest?.('.monaco-editor, .driver-popover')) return
+      const modal = menuOpen || exportOpen || document.querySelector('[aria-modal="true"]')
+      // 1 to 4 switch the view, in the order of the tabs (from the run list too).
+      if (mode === 'playbook' && !modal && /^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.driver-active')) {
+        e.preventDefault()
+        setView(VIEW_ORDER[Number(e.key) - 1])
+        return
+      }
+      // The run list handles its own keys.
+      if (e.target?.closest?.('[role="grid"]')) return
       if (e.key === 'Escape') {
         if (menuOpen || exportOpen) {
           const owner = menuOpen ? menuRef.current : exportRef.current
@@ -499,6 +512,8 @@ export default function App() {
         setHighlight(null)
         return
       }
+      // Nothing below runs while a menu or a dialog is open: its own keys come first.
+      if (modal) return
       // "/" goes to the view's Find box, as in most tools with a search field.
       if (e.key === '/' && mode === 'playbook' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const find = document.querySelector('[data-find]')
@@ -1063,8 +1078,8 @@ export default function App() {
       <a href="#main-view" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:rounded-sm focus:bg-panel focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-ink">Skip to the view</a>
       {/* Screen readers hear where the selection moved as you step through the run. */}
       <p className="sr-only" aria-live="polite">{mode === 'playbook' && selectedEntry && model ? `${selectedEntry.item.n ? `Task ${selectedEntry.item.n} of ${model.taskCount}: ` : ''}${selectedEntry.item.label}` : ''}</p>
-      <header className="relative z-30 flex h-12 shrink-0 items-center gap-2 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink md:gap-4 md:px-4">
-        <button onClick={() => goTo('landing')} className="rounded-sm px-2 py-1 text-lg font-bold hover:bg-white/10">Ansible101</button>
+      <header className="relative z-30 flex h-12 shrink-0 items-center gap-1 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink sm:gap-2 md:gap-4 md:px-4">
+        <button onClick={() => goTo('landing')} className="rounded-sm px-1 py-1 text-lg sm:px-2 font-bold hover:bg-white/10">Ansible101</button>
         <nav aria-label="Mode" className="flex h-full items-stretch">
           {Object.entries(MODES).map(([key, m]) => (
             <button
@@ -1072,10 +1087,12 @@ export default function App() {
               onClick={() => goTo(key)}
               aria-current={mode === key ? 'page' : undefined}
               title={m.label}
-              className={`relative flex items-center gap-2 px-2.5 text-sm md:px-3.5 ${mode === key ? 'font-bold text-signink' : 'text-signink2 hover:text-signink'}`}
+              aria-label={m.label}
+              className={`relative flex items-center gap-2 px-2 text-sm sm:px-2.5 md:px-3.5 ${mode === key ? 'font-bold text-signink' : 'text-signink2 hover:text-signink'}`}
             >
               <m.Icon size={16} />
-              <span className="hidden md:inline">{m.label}</span>
+              {/* On a phone only the current mode is named (where there's room); the others are icons. */}
+              <span className={mode === key ? 'hidden whitespace-nowrap min-[380px]:inline' : 'hidden md:inline'} aria-hidden="true">{m.label}</span>
               {mode === key && <span className="absolute inset-x-1 bottom-0 h-1 bg-signal" />}
             </button>
           ))}
@@ -1102,35 +1119,35 @@ export default function App() {
             </button>
           )}
           <div className="relative" ref={menuRef}>
-            <button onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
+            <button onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-haspopup="menu" aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
               <MoreHorizontal size={18} />
               {news.unseen && <NewDot className="right-1 top-1 text-signink" />}
             </button>
             {menuOpen && (
-              <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
+              <MenuList label="More" onClose={closeMenu} className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
                 {mode === 'playbook' && (
-                  <button className={`${menuItem} sm:hidden`} onClick={() => { setLogOpen(true); setMenuOpen(false) }}><FileText size={15} /> Compare with a run</button>
+                  <button role="menuitem" className={`${menuItem} sm:hidden`} onClick={() => { setLogOpen(true); setMenuOpen(false) }}><FileText size={15} /> Compare with a run</button>
                 )}
-                <button className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
-                <button className={menuItem} onClick={() => runTour(mode)}><HelpCircle size={15} /> Show me around</button>
-                <button className={menuItem} onClick={() => { setKeysOpen(true); setMenuOpen(false) }}><Keyboard size={15} /> Keyboard shortcuts</button>
-                <button className={menuItem} onClick={() => { toggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
+                <button role="menuitem" className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
+                <button role="menuitem" className={menuItem} onClick={() => runTour(mode)}><HelpCircle size={15} /> Show me around</button>
+                <button role="menuitem" className={menuItem} onClick={() => { setKeysOpen(true); setMenuOpen(false) }}><Keyboard size={15} /> Keyboard shortcuts</button>
+                <button role="menuitem" className={menuItem} onClick={() => { toggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
                 {mode === 'playbook' && model && (
                   <div role="group" aria-label="Export the run" className="my-1 border-t border-line pt-1">
-                    <button className={menuItem} onClick={() => { download('playbook-flow.mmd', toMermaidFlow(model)); setMenuOpen(false) }}><Download size={15} /> Export as Mermaid</button>
-                    <button className={menuItem} onClick={() => { download('playbook-flow.puml', toPlantUmlFlow(model)); setMenuOpen(false) }}><Download size={15} /> Export as PlantUML</button>
+                    <button role="menuitem" className={menuItem} onClick={() => { download('playbook-flow.mmd', toMermaidFlow(model)); setMenuOpen(false) }}><Download size={15} /> Export as Mermaid</button>
+                    <button role="menuitem" className={menuItem} onClick={() => { download('playbook-flow.puml', toPlantUmlFlow(model)); setMenuOpen(false) }}><Download size={15} /> Export as PlantUML</button>
                   </div>
                 )}
-                <div className="my-1 border-t border-line pt-1">
-                  <button className={menuItem} onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}><MessageSquare size={15} /> Send feedback</button>
-                  <button className={menuItem} onClick={() => goTo('about')}><Info size={15} /> About and privacy</button>
+                <div role="group" className="my-1 border-t border-line pt-1">
+                  <button role="menuitem" className={menuItem} onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}><MessageSquare size={15} /> Send feedback</button>
+                  <button role="menuitem" className={menuItem} onClick={() => goTo('about')}><Info size={15} /> About and privacy</button>
                 </div>
-                <div className="mt-1 border-t border-line pt-1">
-                  <button className={`${menuItem} ${confirmReset ? 'font-bold text-failed' : ''}`} onClick={handleReset}>
+                <div role="group" className="mt-1 border-t border-line pt-1">
+                  <button role="menuitem" className={`${menuItem} ${confirmReset ? 'font-bold text-failed' : ''}`} onClick={handleReset}>
                     <RotateCcw size={15} /> {confirmReset ? 'Click again to clear everything' : 'Start over'}
                   </button>
                 </div>
-              </div>
+              </MenuList>
             )}
           </div>
         </div>
@@ -1295,7 +1312,7 @@ export default function App() {
                 className="flex min-w-0 items-stretch gap-0.5 overflow-x-auto [scrollbar-width:none] sm:gap-1"
                 onKeyDown={(e) => {
                   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                  const order = ['run', 'graph', 'resolve', 'checks']
+                  const order = VIEW_ORDER
                   const next = order[(order.indexOf(activeView) + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length]
                   e.preventDefault()
                   const list = e.currentTarget
@@ -1315,6 +1332,8 @@ export default function App() {
                   data-view={key}
                   aria-selected={activeView === key}
                   tabIndex={activeView === key ? 0 : -1}
+                  title={`${label} (${VIEW_ORDER.indexOf(key) + 1})`}
+                  aria-keyshortcuts={String(VIEW_ORDER.indexOf(key) + 1)}
                   onClick={() => setView(key)}
                   className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
                 >
@@ -1356,7 +1375,7 @@ export default function App() {
             <span id="main-view" tabIndex={-1} className="sr-only">Current view</span>
             {activeView === 'checks' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
-                <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} checks={checks} onToggle={(k) => setChecks((c) => ({ ...c, [k]: !c[k] }))} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} />
+                <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} checks={checks} onToggle={(k) => setChecks((c) => ({ ...c, [k]: !c[k] }))} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} onOpenInputs={() => setInputsOpen(true)} />
               </div>
             ) : activeView === 'resolve' ? (
               <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">

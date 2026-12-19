@@ -129,7 +129,7 @@ function VarTrace({ name, info, laterInfo, onJump }) {
         <ol className="mt-2 space-y-1 pl-5">
           {stack.map((s, i) => (
             <li key={i} className={`flex items-start gap-2 rounded-sm px-2 py-1.5 text-xs ${i === 0 ? 'bg-signal text-onsignal' : 'bg-panel2'}`}>
-              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm text-xs font-bold ${i === 0 ? 'bg-sign text-signink' : 'bg-line text-ink2'}`}>{s.level}</span>
+              <span title={`Precedence level ${s.level} of 22: ${LEVEL_LABEL[s.level]}`} aria-label={`Precedence level ${s.level} of 22: ${LEVEL_LABEL[s.level]}`} className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm text-xs font-bold ${i === 0 ? 'bg-sign text-signink' : 'bg-line text-ink2'}`}>{s.level}</span>
               <span className="min-w-0 flex-1">
                 <span className="font-bold">{LEVEL_LABEL[s.level]}</span>
                 <span className={`block truncate font-mono ${i === 0 ? 'text-onsignal/90' : 'text-ink2'}`}>{fmt(s.value)}</span>

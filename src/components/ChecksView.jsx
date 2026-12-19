@@ -66,7 +66,7 @@ const HOW_TO_RUN = {
   missing: 'Add the missing files to run them.',
   'no-inventory': 'Add the inventory to run them.',
   'no-vars': 'Add group_vars or role defaults to run them.',
-  dynamic: 'Give those variables test values to run them.',
+  dynamic: 'Give those variables test values in Inputs to run them.',
   'missing-vars': 'Add that file, or a copy with stand-in values, to run them.',
   vault: 'Add a copy with stand-in values, or give those variables test values, to run them.',
 }
@@ -79,21 +79,33 @@ export function warningSummary({ findings, paused = [] }) {
 }
 
 /** Which checks were skipped, grouped by why, as one or two plain sentences. */
-function PausedNote({ paused, dynamicInventory }) {
+function PausedNote({ paused, dynamicInventory, onOpenInputs }) {
   const byWhy = new Map()
-  for (const p of paused) byWhy.set(p.why, [...(byWhy.get(p.why) ?? []), p.title])
+  const namesByWhy = new Map()
+  for (const p of paused) {
+    byWhy.set(p.why, [...(byWhy.get(p.why) ?? []), p.title])
+    if (p.vars?.length) namesByWhy.set(p.why, [...new Set([...(namesByWhy.get(p.why) ?? []), ...p.vars])])
+  }
   return (
     <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
-      {[...byWhy].map(([why, titles]) => (
-        <p key={why} className="max-w-[46em]">
-          <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. {why === 'dynamic-inventory' ? (
-            <>To run {titles.length === 1 ? 'it' : 'them'}, save what it finds with <code className="font-mono text-ink">ansible-inventory -i {dynamicInventory ?? 'aws_ec2.yml'} --list &gt; inventory.json</code>, add that file, and pick it as the inventory in Variables.</>
-          ) : <> {titles.length === 1 ? HOW_TO_RUN[why].replace(/\bthem\b/, 'it') : HOW_TO_RUN[why]}</>}
-        </p>
-      ))}
+      {[...byWhy].map(([why, titles]) => {
+        const names = namesByWhy.get(why)
+        return (
+          <p key={why} className="max-w-[46em]">
+            <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}{names && <> ({names.map((n, i) => <React.Fragment key={n}>{i ? ', ' : ''}<code className="font-mono text-ink">{n}</code></React.Fragment>)})</>}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. {why === 'dynamic-inventory' ? (
+              <>To run {titles.length === 1 ? 'it' : 'them'}, save what it finds with <code className="font-mono text-ink">ansible-inventory -i {dynamicInventory ?? 'aws_ec2.yml'} --list &gt; inventory.json</code>, add that file, and pick it as the inventory in Variables.</>
+            ) : <> {titles.length === 1 ? HOW_TO_RUN[why].replace(/\bthem\b/, 'it') : HOW_TO_RUN[why]}</>}
+            {TEST_VALUES.has(why) && onOpenInputs && (
+              <> <button type="button" onClick={onOpenInputs} className="font-bold text-signalink underline decoration-1 underline-offset-2 hover:decoration-2">Open Inputs</button></>
+            )}
+          </p>
+        )
+      })}
     </div>
   )
 }
+// Reasons that test values in Inputs can get past.
+const TEST_VALUES = new Set(['dynamic', 'vault'])
 
 /** Files the project uses but doesn't have: listed once, calmly, not underlined. */
 function MissingFiles({ missing, onJump, onSelect }) {
@@ -183,7 +195,7 @@ function Dependencies({ deps, onJump, onSelect }) {
  * upgrade: checkUpgrade() result or null when turned off.
  * muted: rule ids the person hid; onMute(rule) hides one, onUnmuteAll shows them again.
  */
-export default function ChecksView({ warnings, upgrade, dependencies = null, muted = [], onMute, onUnmuteAll, onJump, onSelect, checks = { warnings: true, upgrade: false }, onToggle }) {
+export default function ChecksView({ warnings, upgrade, dependencies = null, muted = [], onMute, onUnmuteAll, onJump, onSelect, onOpenInputs, checks = { warnings: true, upgrade: false }, onToggle }) {
   const [onlyErrors, setOnlyErrors] = useState(false)
   const findings = warnings?.findings ?? []
   const errors = findings.filter((f) => f.severity === 'error')
@@ -228,7 +240,7 @@ export default function ChecksView({ warnings, upgrade, dependencies = null, mut
         )}
         {warnings && missing.length > 0 && <MissingFiles missing={missing} onJump={onJump} onSelect={onSelect} />}
         {warnings && dependencies && <Dependencies deps={dependencies} onJump={onJump} onSelect={onSelect} />}
-        {warnings && paused.length > 0 && <PausedNote paused={paused} dynamicInventory={warnings.dynamicInventory} />}
+        {warnings && paused.length > 0 && <PausedNote paused={paused} dynamicInventory={warnings.dynamicInventory} onOpenInputs={onOpenInputs} />}
         {warnings && muted.length > 0 && (
           <p className="border-t border-line px-4 py-3 text-xs text-ink2">
             {muted.length} kind{muted.length === 1 ? '' : 's'} of warning hidden.{' '}

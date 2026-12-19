@@ -127,6 +127,7 @@ export default function RunList({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (query) setQuery(''); else e.currentTarget.blur() } }}
             placeholder={`Find among ${model.taskCount} task${model.taskCount === 1 ? '' : 's'}`}
             aria-label="Find a task by name, module or file"
             data-find

@@ -12,7 +12,8 @@ const KEYS = [
   [[`${mod}+V`], 'Open what you paste (outside the editor and text boxes)'],
   [['↓', '↑'], 'Next or previous task, on Run order and Graph (j and k too)'],
   [['→', '←'], 'Expand or collapse the group in the Run order list'],
-  [['/'], 'Find a task or variable'],
+  [['1', '2', '3', '4'], 'Run order, Graph, Variables, Checks'],
+  [['/'], 'Find a task or variable (Esc clears it, then leaves it)'],
   [[`${mod}+B`], 'Show or hide the source'],
   [['Esc'], 'Close, or clear the selection'],
 ]

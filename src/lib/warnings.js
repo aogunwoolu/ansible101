@@ -132,6 +132,9 @@ export function computeWarnings(opts) {
   const definedOn = (name, host) => Boolean(res.get(host)?.vars[name]) || name in facts
   const definedAnywhere = (name) => [...res.values()].some((r) => r.vars[name]) || name in facts
   const dynamicIncludeVars = Object.values(files).some((t) => /include_vars\s*:[^\n]*\{\{/.test(t ?? ''))
+  // The variables those file names are built from (env in "{{ env }}.yml"), so the paused note can name them.
+  const dynamicIncludeNames = [...new Set(Object.values(files).flatMap((t) => [...(t ?? '').matchAll(/include_vars\s*:[^\n]*/g)]
+    .flatMap((m) => [...m[0].matchAll(/\{\{-?\s*([A-Za-z_]\w*)/g)].map((x) => x[1]))))]
 
   // ── what can't be seen ──
   // A pasted playbook often comes without its roles, included files,
@@ -280,7 +283,7 @@ export function computeWarnings(opts) {
               }
               add('undefined-var', it, name, `${name} isn’t set for ${list(missingOn)}${src?.path ? `; it comes from ${src.path} for ${setFor}` : ''}. Ansible stops with "'${name}' is undefined" on ${missingOn.length === 1 ? 'that host' : 'those hosts'}.`, `Set it for every host this play runs on (group_vars/all.yml, or role defaults), or use ${name} | default(...)`, { hosts: missingOn })
             } else if (!gates['never-set'] && !vaultUnplaced(name) && !definedAnywhere(name)) {
-              add('never-set', it, name, `${name} isn’t set anywhere in the project, so this only works if it’s passed with -e (or an AWX survey) or comes from a dynamic inventory.`, `Give it a default in the role or group_vars/all.yml, or use ${name} | default(...). If it’s passed in, give it a test value (Test values, under the editor) to check with it.`)
+              add('never-set', it, name, `${name} isn’t set anywhere in the project, so this only works if it’s passed with -e (or an AWX survey) or comes from a dynamic inventory.`, `Give it a default in the role or group_vars/all.yml, or use ${name} | default(...). If it’s passed in, give it a test value in Inputs to check with it.`)
             }
           }
         }
@@ -409,8 +412,9 @@ export function computeWarnings(opts) {
 
   const order = { error: 0, warning: 1 }
   findings.sort((a, b) => order[a.severity] - order[b.severity] || String(a.file).localeCompare(String(b.file)) || (a.line ?? 0) - (b.line ?? 0))
-  const paused = Object.entries(gates).filter(([, why]) => why).map(([rule, why]) => ({ rule, title: WARNING_RULES[rule].title, why }))
-  if (opaque) paused.push({ rule: 'unused-var', title: WARNING_RULES['unused-var'].title, why: incomplete ? 'missing' : 'dynamic' })
+  const namesFor = (why) => (why === 'dynamic' && dynamicIncludeNames.length ? { vars: dynamicIncludeNames } : {})
+  const paused = Object.entries(gates).filter(([, why]) => why).map(([rule, why]) => ({ rule, title: WARNING_RULES[rule].title, why, ...namesFor(why) }))
+  if (opaque) { const why = incomplete ? 'missing' : 'dynamic'; paused.push({ rule: 'unused-var', title: WARNING_RULES['unused-var'].title, why, ...namesFor(why) }) }
   return { findings, missing, paused, dynamicInventory: dynamicInventory ? (isDynamicInv(invPath) ? invPath : paths.find(isDynamicInv)) : null, hostsChecked: checkedHosts.length, hostsTotal: targeted.length }
 }
 

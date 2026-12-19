@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import {
   Package, Terminal, FileCog, Activity, GitBranch, Globe, Users, Clock, Bug, Puzzle,
   FileText, Download, Boxes, Layers, FolderOpen, Bell, FileQuestion, Variable, ShieldCheck,
@@ -168,4 +168,26 @@ export function PathLine({ path, line, className = '' }) {
       <span className="shrink-0 whitespace-nowrap">{base}{line ? `:${line}` : ''}</span>
     </span>
   )
+}
+
+/**
+ * The list inside a ⋯ menu: focus starts on the first item, Up/Down/Home/End move,
+ * Esc closes and hands focus back to the ⋯ button (onClose(true)); Tab does the same before
+ * the browser moves focus, so it lands on whatever follows ⋯. Items are buttons with role="menuitem".
+ */
+export function MenuList({ onClose, label, className = '', children }) {
+  const ref = useRef(null)
+  // Only items that are showing: some are hidden at some widths (display: none).
+  const items = () => [...(ref.current?.querySelectorAll('[role="menuitem"]') ?? [])].filter((el) => el.offsetParent !== null && !el.disabled)
+  useEffect(() => { items()[0]?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const onKeyDown = (e) => {
+    const list = items()
+    const i = list.indexOf(document.activeElement)
+    const n = list.length
+    const to = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
+    if (to !== undefined && n) { e.preventDefault(); e.stopPropagation(); list[to].focus(); return }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(true) }
+    else if (e.key === 'Tab') onClose(true)
+  }
+  return <div ref={ref} role="menu" aria-label={label} onKeyDown={onKeyDown} className={className}>{children}</div>
 }
