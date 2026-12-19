@@ -95,7 +95,8 @@ function PausedNote({ paused, dynamicInventory, onOpenInputs }) {
             <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}{names && <> ({names.map((n, i) => <React.Fragment key={n}>{i ? ', ' : ''}<code className="font-mono text-ink">{n}</code></React.Fragment>)})</>}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. {why === 'dynamic-inventory' ? (
               <>To run {titles.length === 1 ? 'it' : 'them'}, save what it finds with <code className="font-mono text-ink">ansible-inventory -i {dynamicInventory ?? 'aws_ec2.yml'} --list &gt; inventory.json</code>, add that file, and pick it as the inventory in Variables.</>
             ) : <> {titles.length === 1 ? HOW_TO_RUN[why].replace(/\bthem\b/, 'it') : HOW_TO_RUN[why]}</>}
-            {TEST_VALUES.has(why) && onOpenInputs && (
+            {/* Only where test values would help: 'dynamic' is also used when the cause isn't a variable, so it needs the names. */}
+            {TEST_VALUES.has(why) && (why !== 'dynamic' || names) && onOpenInputs && (
               <> <button type="button" onClick={onOpenInputs} className="font-bold text-signalink underline decoration-1 underline-offset-2 hover:decoration-2">Open Inputs</button></>
             )}
           </p>
