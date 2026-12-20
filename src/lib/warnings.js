@@ -164,15 +164,21 @@ export function computeWarnings(opts) {
   const playbookDir = activePlaybook?.path?.includes('/') ? activePlaybook.path.slice(0, activePlaybook.path.lastIndexOf('/')) : ''
   const found = (ref, ...dirs) => [ref, ...dirs.filter(Boolean).map((d) => `${d}/${ref}`)].some((p) => files[p] !== undefined) || paths.some((p) => p.endsWith(`/${ref}`))
   let varsUnseen = false
+  // Whether one of those files is in the "not loaded" list (so the note can point at it), or the
+  // only unseen ones have names built from other variables.
+  let varsListed = false
+  let varsTemplated = false
   const noteMissingVars = (ref, at, kind) => {
     varsUnseen = true
-    if (!ignoredMissing.includes(ref) && !missing.some((m) => m.path === ref)) missing.push({ label: ref, path: ref, kind, key: at?.key ?? null, file: at?.sourceFile ?? activePlaybook?.path ?? null, line: at?.line ?? null })
+    if (ignoredMissing.includes(ref)) return
+    varsListed = true
+    if (!missing.some((m) => m.path === ref)) missing.push({ label: ref, path: ref, kind, key: at?.key ?? null, file: at?.sourceFile ?? activePlaybook?.path ?? null, line: at?.line ?? null })
   }
   for (const play of activePlaybook?.plays ?? []) {
     for (const entry of [].concat(play?.vars_files ?? [])) {
       // A list inside vars_files is "first found": fine if any one exists.
       const options = [].concat(entry).filter((r) => typeof r === 'string')
-      if (!options.length || options.some((r) => /\{\{/.test(r))) { if (options.length) varsUnseen = true; continue }
+      if (!options.length || options.some((r) => /\{\{/.test(r))) { if (options.length) { varsUnseen = true; varsTemplated = true }; continue }
       if (!options.some((r) => found(r, playbookDir, playbookDir && `${playbookDir}/vars`))) noteMissingVars(options[0], null, 'vars_files')
     }
   }
@@ -182,7 +188,7 @@ export function computeWarnings(opts) {
     const v = t.include_vars ?? t['ansible.builtin.include_vars'] ?? t['ansible.legacy.include_vars']
     if (v === undefined) return
     const ref = typeof v === 'string' ? v : (v?.file ?? v?.dir ?? null)
-    if (typeof ref !== 'string' || /\{\{/.test(ref) || (typeof v === 'object' && v?.dir)) { varsUnseen = true; return }
+    if (typeof ref !== 'string' || /\{\{/.test(ref) || (typeof v === 'object' && v?.dir)) { varsUnseen = true; if (typeof ref === 'string' && /\{\{/.test(ref)) varsTemplated = true; return }
     const roleBase = it.sourceFile?.match(/^(.*?roles\/[^/]+)\//)?.[1]
     const fileDir = it.sourceFile?.includes('/') ? it.sourceFile.slice(0, it.sourceFile.lastIndexOf('/')) : ''
     if (!found(ref, playbookDir, fileDir, roleBase && `${roleBase}/vars`, playbookDir && `${playbookDir}/vars`)) noteMissingVars(ref, it, 'include_vars')
@@ -208,10 +214,11 @@ export function computeWarnings(opts) {
   // Stand-in hosts (worked out from the plugin's keyed_groups, groups and compose) make the hosts known.
   const dynamicInventory = inventoryData?.standIn ? false : invPath ? isDynamicInv(invPath) : paths.some(isDynamicInv)
   const varsVisible = hasInventory && (paths.some((p) => /(^|\/)(group_vars|host_vars)\/|(^|\/)roles\/[^/]+\/(defaults|vars)\//.test(p)) || /^\s*[\w.-]+\s+\S*\w+=|^\s*vars\s*:|:vars\]/m.test(files[invPath] ?? ''))
+  const varsWhy = varsListed ? 'missing-vars' : varsTemplated ? 'dynamic' : 'unseen-vars'
   const gates = {
-    'undefined-var': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : null,
-    'never-set': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : vaultFiles.length && !vaultConvention ? 'vault' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
-    'never-runs': dynamicInventory ? 'dynamic-inventory' : incomplete ? 'missing' : varsUnseen ? 'missing-vars' : null,
+    'undefined-var': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? varsWhy : null,
+    'never-set': dynamicInventory ? 'dynamic-inventory' : !hasInventory ? 'no-inventory' : incomplete ? 'missing' : varsUnseen ? varsWhy : vaultFiles.length && !vaultConvention ? 'vault' : !varsVisible ? 'no-vars' : dynamicIncludeVars ? 'dynamic' : null,
+    'never-runs': dynamicInventory ? 'dynamic-inventory' : incomplete ? 'missing' : varsUnseen ? varsWhy : null,
     'notify-missing': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
     'handler-unused': [...playOpaque.values()].some(Boolean) ? 'missing' : null,
   }
@@ -377,21 +384,29 @@ export function computeWarnings(opts) {
   // "Never used" is only safe to say when every place a variable could be read
   // is in the project: no missing or dynamic includes, no role without its
   // tasks, and every template or copied file present.
-  let opaque = dynamicIncludeVars || incomplete
+  // Each cause is kept apart so the paused note gives the real one.
+  let unseenTask = incomplete
+  let templatedVars = dynamicIncludeVars
+  let templatedOther = false
+  const missingSrc = []
   forEachTask(model.plays.flatMap((p) => p.children ?? []), (it) => {
-    if (it.kind === 'missing' || it.dynamic) opaque = true
+    if (it.kind === 'missing' || it.dynamic) unseenTask = true
     const t = it.task
     if (!t || typeof t !== 'object') return
     for (const [k, v] of Object.entries(t)) {
       if (!/(^|\.)(template|copy|include_role|import_role|include_tasks|import_tasks|include_vars)$/.test(k)) continue
       const ref = typeof v === 'string' ? v : (v?.src ?? v?.name ?? v?.file)
       if (typeof ref !== 'string') continue
-      if (/\{\{/.test(ref)) { opaque = true; continue }
-      if (/(^|\.)(template|copy)$/.test(k) && !paths.some((p) => p === ref || p.endsWith(`/${ref}`))) opaque = true
+      if (/\{\{/.test(ref)) { if (/(^|\.)include_vars$/.test(k)) templatedVars = true; else templatedOther = true; continue }
+      if (/(^|\.)(template|copy)$/.test(k) && !paths.some((p) => p === ref || p.endsWith(`/${ref}`)) && !missingSrc.includes(ref)) missingSrc.push(ref)
     }
   })
   const roleDirs = new Set(paths.map((p) => p.match(/^(.*?roles\/[^/]+)\/(defaults|vars|meta|handlers|templates|files)\//)?.[1]).filter(Boolean))
-  for (const r of roleDirs) if (!paths.some((p) => p.startsWith(`${r}/tasks/`))) opaque = true
+  // A role in a collection is named namespace.collection.role, as a playbook names it.
+  const roleName = (r) => { const c = r.match(/ansible_collections\/([^/]+)\/([^/]+)\/roles\/([^/]+)$/); return c ? `${c[1]}.${c[2]}.${c[3]}` : r.slice(r.lastIndexOf('/') + 1) }
+  const noTaskRoles = [...roleDirs].filter((r) => !paths.some((p) => p.startsWith(`${r}/tasks/`))).map(roleName)
+  const opaqueWhy = unseenTask ? 'missing' : templatedVars ? 'dynamic' : noTaskRoles.length ? 'no-tasks' : templatedOther ? 'templated' : missingSrc.length ? 'missing-src' : null
+  const opaque = Boolean(opaqueWhy)
   const generatedInventory = Boolean(inventoryData?.standIn) || /\.json$/i.test(invPath ?? '')
   const unusedSeen = new Set()
   for (const d of defs.values()) {
@@ -414,7 +429,7 @@ export function computeWarnings(opts) {
   findings.sort((a, b) => order[a.severity] - order[b.severity] || String(a.file).localeCompare(String(b.file)) || (a.line ?? 0) - (b.line ?? 0))
   const namesFor = (why) => (why === 'dynamic' && dynamicIncludeNames.length ? { vars: dynamicIncludeNames } : {})
   const paused = Object.entries(gates).filter(([, why]) => why).map(([rule, why]) => ({ rule, title: WARNING_RULES[rule].title, why, ...namesFor(why) }))
-  if (opaque) { const why = incomplete ? 'missing' : 'dynamic'; paused.push({ rule: 'unused-var', title: WARNING_RULES['unused-var'].title, why, ...namesFor(why) }) }
+  if (opaque) paused.push({ rule: 'unused-var', title: WARNING_RULES['unused-var'].title, why: opaqueWhy, ...namesFor(opaqueWhy), ...(opaqueWhy === 'no-tasks' ? { roles: noTaskRoles } : opaqueWhy === 'missing-src' ? { files: missingSrc } : {}) })
   return { findings, missing, paused, dynamicInventory: dynamicInventory ? (isDynamicInv(invPath) ? invPath : paths.find(isDynamicInv)) : null, hostsChecked: checkedHosts.length, hostsTotal: targeted.length }
 }
 

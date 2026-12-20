@@ -60,7 +60,12 @@ const PAUSE_WHY = {
   dynamic: 'a task loads variables from a file whose name depends on other variables',
   'dynamic-inventory': 'the hosts come from a dynamic inventory, which also sets variables of its own (tags, IP addresses and the like)',
   'missing-vars': 'a vars file it loads isn’t here (listed above)',
+  'unseen-vars': 'a task loads a whole folder of vars, or a vars file you chose to ignore, so what it sets can’t be seen',
   vault: 'some variables are in files encrypted with ansible-vault',
+  // These name what they're about (p.roles / p.files), set in code.
+  'no-tasks': (roles) => <>{roles.length === 1 ? 'role' : 'roles'} <Names names={roles} /> {roles.length === 1 ? 'has' : 'have'} no tasks folder, so what {roles.length === 1 ? 'it reads' : 'they read'} can’t be seen</>,
+  'missing-src': (files) => <>a template or copied file isn’t here (<Names names={files} />), so what it reads can’t be seen</>,
+  templated: 'a task’s file name is built from other variables, so what that file reads can’t be seen',
 }
 const HOW_TO_RUN = {
   missing: 'Add the missing files to run them.',
@@ -68,7 +73,14 @@ const HOW_TO_RUN = {
   'no-vars': 'Add group_vars or role defaults to run them.',
   dynamic: 'Give those variables test values in Inputs to run them.',
   'missing-vars': 'Add that file, or a copy with stand-in values, to run them.',
+  'unseen-vars': 'Add those files to run them.',
   vault: 'Add a copy with stand-in values, or give those variables test values, to run them.',
+  'no-tasks': 'Add the tasks folder, if there is one, to run them.',
+  'missing-src': 'Add what’s missing to run them.',
+  templated: 'Paused while that name depends on variables.',
+}
+function Names({ names }) {
+  return names.map((n, i) => <React.Fragment key={n}>{i ? ', ' : ''}<code className="font-mono text-ink">{n}</code></React.Fragment>)
 }
 
 export function warningSummary({ findings, paused = [] }) {
@@ -82,19 +94,23 @@ export function warningSummary({ findings, paused = [] }) {
 function PausedNote({ paused, dynamicInventory, onOpenInputs }) {
   const byWhy = new Map()
   const namesByWhy = new Map()
+  const aboutByWhy = new Map()
   for (const p of paused) {
     byWhy.set(p.why, [...(byWhy.get(p.why) ?? []), p.title])
     if (p.vars?.length) namesByWhy.set(p.why, [...new Set([...(namesByWhy.get(p.why) ?? []), ...p.vars])])
+    const about = p.roles ?? p.files
+    if (about?.length) aboutByWhy.set(p.why, [...new Set([...(aboutByWhy.get(p.why) ?? []), ...about])])
   }
+  const reason = (why) => (typeof PAUSE_WHY[why] === 'function' ? PAUSE_WHY[why](aboutByWhy.get(why) ?? []) : PAUSE_WHY[why])
   return (
     <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
       {[...byWhy].map(([why, titles]) => {
         const names = namesByWhy.get(why)
         return (
           <p key={why} className="max-w-[46em]">
-            <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {PAUSE_WHY[why]}{names && <> ({names.map((n, i) => <React.Fragment key={n}>{i ? ', ' : ''}<code className="font-mono text-ink">{n}</code></React.Fragment>)})</>}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. {why === 'dynamic-inventory' ? (
+            <span className="font-bold text-ink">{titles.length} check{titles.length === 1 ? ' is' : 's are'} paused</span> because {reason(why)}{names && <> (<Names names={names} />)</>}: {titles.map((t) => t.charAt(0).toLowerCase() + t.slice(1)).join('; ')}. {why === 'dynamic-inventory' ? (
               <>To run {titles.length === 1 ? 'it' : 'them'}, save what it finds with <code className="font-mono text-ink">ansible-inventory -i {dynamicInventory ?? 'aws_ec2.yml'} --list &gt; inventory.json</code>, add that file, and pick it as the inventory in Variables.</>
-            ) : <> {titles.length === 1 ? HOW_TO_RUN[why].replace(/\bthem\b/, 'it') : HOW_TO_RUN[why]}</>}
+            ) : <>{titles.length === 1 ? HOW_TO_RUN[why].replace(/\bthem\b/, 'it') : HOW_TO_RUN[why]}</>}
             {/* Only where test values would help: 'dynamic' is also used when the cause isn't a variable, so it needs the names. */}
             {TEST_VALUES.has(why) && (why !== 'dynamic' || names) && onOpenInputs && (
               <> <button type="button" onClick={onOpenInputs} className="font-bold text-signalink underline decoration-1 underline-offset-2 hover:decoration-2">Open Inputs</button></>

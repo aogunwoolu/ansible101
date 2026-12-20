@@ -1078,7 +1078,8 @@ export default function App() {
       <a href="#main-view" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:rounded-sm focus:bg-panel focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-ink">Skip to the view</a>
       {/* Screen readers hear where the selection moved as you step through the run. */}
       <p className="sr-only" aria-live="polite">{mode === 'playbook' && selectedEntry && model ? `${selectedEntry.item.n ? `Task ${selectedEntry.item.n} of ${model.taskCount}: ` : ''}${selectedEntry.item.label}` : ''}</p>
-      <header className="relative z-30 flex h-12 shrink-0 items-center gap-1 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink sm:gap-2 md:gap-4 md:px-4">
+      {/* While the more menu is open the bar rises above every sheet (task, variable, Inputs), so the whole menu shows. */}
+      <header className={`relative ${menuOpen ? 'z-[60]' : 'z-30'} flex h-12 shrink-0 items-center gap-1 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink sm:gap-2 md:gap-4 md:px-4`}>
         <button onClick={() => goTo('landing')} className="rounded-sm px-1 py-1 text-lg sm:px-2 font-bold hover:bg-white/10">Ansible101</button>
         <nav aria-label="Mode" className="flex h-full items-stretch">
           {Object.entries(MODES).map(([key, m]) => (
