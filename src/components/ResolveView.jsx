@@ -21,7 +21,7 @@ import RuntimeMocksPanel from './RuntimeMocksPanel'
 import MockContextPanel from './MockContextPanel'
 import Select from './Select'
 import ImportControls from './ImportControls'
-import { PathLine } from './ui'
+import { SourceLink, isMadeUpSource } from './ui'
 import DynamicInventoryPanel from './DynamicInventoryPanel'
 
 /** Render a value against the host context. Returns {raw, rendered, error, undef, unresolved}. */
@@ -70,8 +70,8 @@ export default function ResolveView({
   const persisted = useMemo(() => loadResolverState(), [])
   const invCandidates = projectModel.inventoryCandidates
   const pbCandidates = projectModel.playbookCandidates
-  // Host variables of stand-in hosts (level 8, from the plugin file) are made up by the person, not read from anywhere.
-  const isMadeUp = (w) => Boolean(inventoryData.standIn) && w?.level === 8 && w?.source?.path === invPath
+  // Host variables of stand-in hosts are made up by the person, not read from anywhere.
+  const isMadeUp = (w) => isMadeUpSource(w, inventoryData, invPath)
   const encryptedFiles = useMemo(() => Object.keys(projectModel.files).filter((p) => isVaultFile(projectModel.files[p])).sort(), [projectModel])
 
   const [filter, setFilter] = useState(persisted.filter ?? '')
@@ -526,38 +526,6 @@ function ValueText({ v }) {
     return <span className={`block text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
   }
   return <span className={`block text-xs font-mono break-all ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
-}
-
-/**
- * The file and line a value really comes from. Sources can name a directory
- * (group_vars/prod) or a file without a line (an INI inventory): find the file
- * and the line that sets this name, so there's always something to open.
- */
-function locateSource(files, source, name) {
-  const path = source?.path
-  if (!path || path.startsWith('(')) return { path: null, line: null }
-  const re = new RegExp(`(^|\\s)["']?${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*[:=]`)
-  const lineIn = (p) => { const i = String(files[p] ?? '').split('\n').findIndex((l) => re.test(l)); return i >= 0 ? i + 1 : null }
-  if (files[path] !== undefined) return { path, line: source.line ?? lineIn(path) }
-  const candidates = Object.keys(files).filter((p) => p === `${path}.yml` || p === `${path}.yaml` || p === `${path}.json` || p.startsWith(`${path}/`))
-  for (const p of candidates) { const l = lineIn(p); if (l) return { path: p, line: l } }
-  return candidates[0] ? { path: candidates[0], line: null } : { path, line: source.line ?? null }
-}
-
-/** The source as a link that keeps file:line readable however narrow the column. */
-function SourceLink({ files, source, name, onJump, madeUp = false }) {
-  if (madeUp) return <span className="rounded-sm border border-dashed border-line2 px-1 text-xs text-ink2" title="A value you gave a stand-in host. The real one comes from the cloud when Ansible runs.">stand-in host (made up)</span>
-  const { path, line } = locateSource(files, source, name)
-  if (!path) return <span className="truncate text-xs text-ink2">{source?.label}</span>
-  return (
-    <button
-      onClick={(e) => { e.stopPropagation(); onJump?.(path, line) }}
-      className="flex min-w-0 max-w-full text-left font-mono text-xs text-signalink underline underline-offset-2"
-      title={`${source?.label}: ${path}${line ? `:${line}` : ''}. Show in the editor`}
-    >
-      <PathLine path={path} line={line} />
-    </button>
-  )
 }
 
 /** Precedence level, source and a jump link, on one line under a value. */

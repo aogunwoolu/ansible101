@@ -1416,7 +1416,10 @@ export default function App() {
             ) : (
               <div ref={viewRowRef} className="relative flex min-h-[62vh] w-full flex-1 flex-col overflow-hidden md:min-h-0 md:flex-row">
                 {/* Phone: the run fills the screen under the band (at least 62vh), with no empty ground below it. */}
-                <div className="flex flex-1 shrink-0 flex-col overflow-hidden border-b border-line md:h-auto md:min-h-0 md:min-w-0 md:flex-1 md:border-b-0" data-tour="flow-pane">
+                {/* With the source open below 1680px the task panel floats; on Run order the table keeps clear of it
+                    (same width as the panel), so its notes aren't hidden underneath. */}
+                <div className="flex flex-1 shrink-0 flex-col overflow-hidden border-b border-line md:h-auto md:min-h-0 md:min-w-0 md:flex-1 md:border-b-0" data-tour="flow-pane"
+                  style={selectedKey && !isMobile && sourceOpen && !roomy && activeView === 'run' ? { marginRight: `max(280px, ${panelWidthPct}%)` } : undefined}>
                   {!model ? (
                     <EmptyFlow parseError={parseError} />
                   ) : activeView === 'run' ? (

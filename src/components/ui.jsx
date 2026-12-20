@@ -170,6 +170,47 @@ export function PathLine({ path, line, className = '' }) {
   )
 }
 
+/**
+ * The file and line a value really comes from. Sources can name a directory
+ * (group_vars/prod) or a file without a line (an INI inventory): find the file
+ * and the line that sets this name, so there's always something to open.
+ */
+export function locateSource(files, source, name) {
+  const path = source?.path
+  if (!path || path.startsWith('(')) return { path: null, line: null }
+  const re = new RegExp(`(^|\\s)["']?${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*[:=]`)
+  const lineIn = (p) => { const i = String(files[p] ?? '').split('\n').findIndex((l) => re.test(l)); return i >= 0 ? i + 1 : null }
+  if (files[path] !== undefined) return { path, line: source.line ?? lineIn(path) }
+  const candidates = Object.keys(files).filter((p) => p === `${path}.yml` || p === `${path}.yaml` || p === `${path}.json` || p.startsWith(`${path}/`))
+  for (const p of candidates) { const l = lineIn(p); if (l) return { path: p, line: l } }
+  return candidates[0] ? { path: candidates[0], line: null } : { path, line: source.line ?? null }
+}
+
+/** Host variables of stand-in hosts (level 8, from the plugin file) are made up by the person, not read from anywhere. */
+export function isMadeUpSource(winner, inventoryData, invPath) {
+  return Boolean(inventoryData?.standIn) && winner?.level === 8 && winner?.source?.path === invPath
+}
+
+/**
+ * The source as a link that keeps file:line readable however narrow the column
+ * (Variables and the task panel alike). onSignal: drawn on a sign-blue row.
+ * showLabel: with no file to open, show the source's label instead of nothing.
+ */
+export function SourceLink({ files, source, name, onJump, madeUp = false, onSignal = false, showLabel = true }) {
+  if (madeUp) return <span className={`rounded-sm border border-dashed px-1 text-xs ${onSignal ? 'border-onsignal/70 text-onsignal' : 'border-line2 text-ink2'}`} title="A value you gave a stand-in host. The real one comes from the cloud when Ansible runs.">stand-in host (made up)</span>
+  const { path, line } = locateSource(files, source, name)
+  if (!path) return showLabel ? <span className="truncate text-xs text-ink2">{source?.label}</span> : null
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onJump?.(path, line) }}
+      className={`flex min-w-0 max-w-full text-left font-mono text-xs underline underline-offset-2 ${onSignal ? 'text-onsignal/90' : 'text-signalink'}`}
+      title={`${source?.label}: ${path}${line ? `:${line}` : ''}. Show in the editor`}
+    >
+      <PathLine path={path} line={line} />
+    </button>
+  )
+}
+
 /** What a role with nothing to run says, in Run order and Graph alike (item.emptyNote from runModel). */
 export const EMPTY_TITLE = {
   'vars only': 'This role has no tasks: it only sets defaults or vars',

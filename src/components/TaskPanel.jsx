@@ -11,7 +11,7 @@ import { renderJinja2, displayValue } from '../lib/jinja2Engine'
 import { countTasks } from '../lib/runModel'
 import { findRequirements, requirementForRole } from '../lib/requirements'
 import { STATUS_LABEL } from '../lib/runLog'
-import { Pictogram, StatusChip, Button, moduleIcon, GROUP_ICONS, predictedStatus } from './ui'
+import { Pictogram, StatusChip, Button, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, SourceLink, isMadeUpSource } from './ui'
 
 const VAR_REF_RE = /\{\{[\s-]*([a-zA-Z_]\w*)|(?:if|elif|when|for\s+\w+\s+in)\s+([a-zA-Z_]\w*)/g
 const TEMPLATE_RE = /\{\{[\s\S]*?\}\}/g
@@ -85,14 +85,12 @@ function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
   return out
 }
 
-const where = (file, line) => (file ? `${file}${line ? `:${line}` : ''}` : '')
-
 function JumpLink({ file, line, onJump, className = '' }) {
   if (!file) return null
   return (
     <button onClick={() => onJump?.(file, line)} className={`-my-1 inline-flex min-w-0 max-w-full items-center gap-1 py-1 text-left font-mono text-xs text-signalink underline decoration-1 underline-offset-2 hover:decoration-2 ${className}`} title="Show in the editor">
       <MapPin size={12} className="shrink-0" />
-      <span className="min-w-0 break-all">{where(file, line)}</span>
+      <PathLine path={file} line={line} />
     </button>
   )
 }
@@ -102,7 +100,7 @@ function Heading({ children }) {
 }
 
 /** One variable and every place it was set, highest priority first. */
-function VarTrace({ name, info, laterInfo, onJump }) {
+function VarTrace({ name, info, laterInfo, onJump, files = {}, madeUp = () => false }) {
   const [open, setOpen] = useState(false)
   if (!info) {
     const builtin = !laterInfo && BUILTIN.has(name)
@@ -123,7 +121,7 @@ function VarTrace({ name, info, laterInfo, onJump }) {
         {stack.length > 1 && <span className="shrink-0 text-xs text-ink3">set in {stack.length} places</span>}
       </button>
       <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 pl-5 text-xs text-ink2">
-        <span>{LEVEL_LABEL[info.winner.level]}</span><JumpLink file={info.winner.source?.path} line={info.winner.source?.line} onJump={onJump} />
+        <span>{info.winner.source?.label ?? LEVEL_LABEL[info.winner.level]}</span><SourceLink files={files} source={info.winner.source} name={name} onJump={onJump} madeUp={madeUp(info.winner)} showLabel={false} />
       </div>
       {open && (
         <ol className="mt-2 space-y-1 pl-5">
@@ -131,13 +129,9 @@ function VarTrace({ name, info, laterInfo, onJump }) {
             <li key={i} className={`flex items-start gap-2 rounded-sm px-2 py-1.5 text-xs ${i === 0 ? 'bg-signal text-onsignal' : 'bg-panel2'}`}>
               <span title={`Precedence level ${s.level} of 22: ${LEVEL_LABEL[s.level]}`} aria-label={`Precedence level ${s.level} of 22: ${LEVEL_LABEL[s.level]}`} className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm text-xs font-bold ${i === 0 ? 'bg-sign text-signink' : 'bg-line text-ink2'}`}>{s.level}</span>
               <span className="min-w-0 flex-1">
-                <span className="font-bold">{LEVEL_LABEL[s.level]}</span>
+                <span className="font-bold">{s.source?.label ?? LEVEL_LABEL[s.level]}</span>
                 <span className={`block truncate font-mono ${i === 0 ? 'text-onsignal/90' : 'text-ink2'}`}>{fmt(s.value)}</span>
-                {s.source?.path && (
-                  <button onClick={() => onJump?.(s.source.path, s.source.line)} className={`block max-w-full break-all text-left font-mono underline underline-offset-2 ${i === 0 ? 'text-onsignal/90' : 'text-signalink'}`}>
-                    {where(s.source.path, s.source.line)}
-                  </button>
-                )}
+                <SourceLink files={files} source={s.source} name={name} onJump={onJump} madeUp={madeUp(s)} onSignal={i === 0} showLabel={false} />
               </span>
               {i === 0 && <span className="shrink-0 font-bold">wins</span>}
             </li>
@@ -224,6 +218,7 @@ export default function TaskPanel({
           collapsed={collapsed}
           host={host}
           files={projectModel?.files}
+          madeUp={(w) => isMadeUpSource(w, inventoryData, invPath)}
         />
       </div>
     </div>
@@ -283,7 +278,7 @@ function Outcome({ item, statusByKey, logHosts }) {
   )
 }
 
-function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host, files }) {
+function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host, files, madeUp }) {
   if (item.kind === 'play') {
     const { stats, summary } = generatePlaySummary(item.play, item)
     return (
@@ -317,7 +312,7 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
 
   if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} files={files} />
 
-  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} />
+  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} madeUp={madeUp} />
 }
 
 function Condition({ item }) {
@@ -334,7 +329,7 @@ function Condition({ item }) {
   )
 }
 
-function TaskBody({ item, model, stageRes, full, onSelect, onJump, files }) {
+function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp }) {
   const [showYaml, setShowYaml] = useState(false)
   const task = item.task
   const { text, warning, docUrl, generic, moduleKey, collection } = useMemo(() => generateExplanation(task), [task])
@@ -433,7 +428,7 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files }) {
         <>
           <Heading>Where its values come from</Heading>
           <div>
-            {names.map((n) => <VarTrace key={n} name={n} info={stageRes.vars[n]} laterInfo={full?.vars[n]} onJump={onJump} />)}
+            {names.map((n) => <VarTrace key={n} name={n} info={stageRes.vars[n]} laterInfo={full?.vars[n]} onJump={onJump} files={files} madeUp={madeUp} />)}
           </div>
         </>
       )}
