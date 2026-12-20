@@ -356,8 +356,10 @@ function walkRole({ roleName, tasksFrom, base, ctx, depth, skipped, seenRoles = 
   }
 
   // Nothing to run: a role that only brings defaults or vars says so, instead of an empty group to open.
+  // One with handlers or meta as well isn't "vars only": it just has no tasks.
   const hasVars = (dir) => Boolean(firstExisting(ctx.registry, [`${found.base}/${dir}/main.yml`, `${found.base}/${dir}/main.yaml`]))
-  const emptyNote = !found.tasks && !children.length ? (hasVars('defaults') || hasVars('vars') ? 'vars only' : 'no tasks') : null
+  const onlyVars = (hasVars('defaults') || hasVars('vars')) && !hasVars('handlers') && !hasVars('meta')
+  const emptyNote = !found.tasks && !children.length ? (onlyVars ? 'vars only' : 'no tasks') : null
   return { ...base, kind: 'group', groupKind: 'role', label: `role ${label}`, roleName: label, path: found.tasks ?? found.base, noTasks: !found.tasks, emptyNote, children }
 }
 

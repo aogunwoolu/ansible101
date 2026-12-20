@@ -28,7 +28,8 @@ function placement(rect) {
   }
 }
 
-export default function Select({ icon: Icon, value, onChange, options, getLabel = (o) => o, getValue = (o) => o, getGroup = null, placeholder, ariaLabel }) {
+// isCode: whether an option's label is code (a path, a host) and so set in mono; prose labels and the placeholder are in the UI font.
+export default function Select({ icon: Icon, value, onChange, options, getLabel = (o) => o, getValue = (o) => o, getGroup = null, placeholder, ariaLabel, isCode = () => true }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -132,7 +133,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
           ${disabled ? 'opacity-60 cursor-default' : 'hover:border-line2'} ${open ? 'border-signal' : ''}`}
       >
         <Icon size={12} className="text-ink3 shrink-0" />
-        <span className="text-xs font-mono text-ink truncate min-w-0 flex-1">{label}</span>
+        <span className={`text-xs text-ink truncate min-w-0 flex-1 ${selected && isCode(selected) ? 'font-mono' : ''}`}>{label}</span>
         {!disabled && <ChevronDown size={11} className={`text-ink3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />}
       </button>
 
@@ -156,7 +157,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
               aria-activedescendant={filtered[activeIndex] ? optionId(activeIndex) : undefined}
               aria-label={`Search ${ariaLabel ?? 'options'}`}
               placeholder={`search ${options.length} option${options.length === 1 ? '' : 's'}…`}
-              className="bg-transparent text-xs font-mono text-ink outline-none w-full placeholder:text-ink3"
+              className="bg-transparent text-xs text-ink outline-none w-full placeholder:text-ink3"
             />
           </div>
           <div
@@ -168,7 +169,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
             className="overflow-y-auto overscroll-contain py-1"
           >
             {filtered.length === 0 ? (
-              <p className="px-2.5 py-2 text-xs font-mono text-ink3">No matches</p>
+              <p className="px-2.5 py-2 text-xs text-ink3">No matches</p>
             ) : (
               filtered.map((o, i) => {
                 const v = getValue(o)
@@ -190,7 +191,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
                     title={text}
                     onMouseMove={() => { if (!isActive) setActiveIndex(i) }}
                     onClick={() => choose(o)}
-                    className={`flex w-full items-center gap-2 text-left px-2.5 py-1.5 text-xs font-mono
+                    className={`flex w-full items-center gap-2 text-left px-2.5 py-1.5 text-xs ${isCode(o) ? 'font-mono' : ''}
                       ${isActive ? 'bg-signalsoft text-ink' : 'text-ink2'}
                       ${isSelected ? 'font-bold' : ''}`}
                   >

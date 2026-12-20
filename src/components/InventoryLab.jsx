@@ -658,6 +658,11 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
 
   const allHosts = useMemo(() => [...new Set(Object.values(inventory).flat())].sort(), [inventory])
 
+  // Parts that name no group (even an empty one) and match no host: Ansible warns
+  // "Could not match supplied host pattern, ignoring: prod" and leaves them out.
+  const unknownParts = useMemo(() => [...new Set(normalisedLimit.split(':').map((p) => p.trim().replace(/^[&!]/, '')).filter(Boolean))]
+    .filter((term) => !Object.hasOwn(inventory, term) && matchHostPattern(term, inventory).size === 0), [normalisedLimit, inventory])
+
   const totalMatched = matchedSet ? matchedSet.size : allHosts.length
 
   const groupOrder = ['all', ...Object.keys(inventory).filter((g) => g !== 'all').sort()]
@@ -707,12 +712,19 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
               </div>
             </div>
           )}
-          {/* Zero-match warning */}
+          {/* A part Ansible ignores: orange (needs attention), the words in ink. */}
+          {unknownParts.length > 0 && (
+            <p className="mt-2 flex items-start gap-1.5 rounded-sm border border-changed px-2 py-1.5 text-xs text-ink">
+              <AlertTriangle size={12} className="mt-0.5 shrink-0 text-changed" />
+              <span>{unknownParts.map((u, i) => <React.Fragment key={u}>{i ? ', ' : ''}<code className="font-mono">{u}</code></React.Fragment>)} {unknownParts.length === 1 ? 'isn’t a group or host' : 'aren’t groups or hosts'}. Ansible warns &quot;Could not match supplied host pattern, ignoring&quot; and leaves {unknownParts.length === 1 ? 'it' : 'them'} out.</span>
+            </p>
+          )}
+          {/* No hosts at all: ansible-playbook stops (red icon and border, the words in ink). */}
           {matchedSet && totalMatched === 0 && (
-            <div className="mt-2 flex items-center gap-1.5 text-failed text-xs">
-              <AlertTriangle size={11} />
-              No hosts match. Ansible would skip the play with "no hosts matched".
-            </div>
+            <p className="mt-2 flex items-start gap-1.5 rounded-sm border border-failed px-2 py-1.5 text-xs text-ink">
+              <XCircle size={12} className="mt-0.5 shrink-0 text-failed" />
+              <span>No hosts match. ansible-playbook stops before the first play: &quot;Specified inventory, host pattern and/or --limit leaves us with no hosts to target.&quot;</span>
+            </p>
           )}
         </div>
 

@@ -53,6 +53,13 @@ function defineThemes(m) {
       'editorError.foreground': '#BE1E1E',
       'editorWarning.foreground': '#C44200',
       'editorInfo.foreground': '#73736C',
+      // Bracket pairs stay ink too (Monaco colours them by depth: {{ }} came out blue).
+      'editorBracketHighlight.foreground1': '#121212',
+      'editorBracketHighlight.foreground2': '#121212',
+      'editorBracketHighlight.foreground3': '#121212',
+      'editorBracketHighlight.foreground4': '#121212',
+      'editorBracketHighlight.foreground5': '#121212',
+      'editorBracketHighlight.foreground6': '#121212',
     },
   })
   m.editor.defineTheme(DARK, {
@@ -83,6 +90,12 @@ function defineThemes(m) {
       'editorError.foreground': '#F86460',
       'editorWarning.foreground': '#FF8C46',
       'editorInfo.foreground': '#8E8E88',
+      'editorBracketHighlight.foreground1': '#ECECE7',
+      'editorBracketHighlight.foreground2': '#ECECE7',
+      'editorBracketHighlight.foreground3': '#ECECE7',
+      'editorBracketHighlight.foreground4': '#ECECE7',
+      'editorBracketHighlight.foreground5': '#ECECE7',
+      'editorBracketHighlight.foreground6': '#ECECE7',
     },
   })
 }

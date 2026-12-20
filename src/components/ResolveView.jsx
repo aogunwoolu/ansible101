@@ -268,7 +268,7 @@ export default function ResolveView({
           {hosts.length > 1 && (
             <Select icon={GitCompareArrows} value={compareHost} onChange={setCompareHost} ariaLabel="Compare with another host"
               options={[{ v: '', l: compareHost ? 'Stop comparing' : 'Compare…' }, ...hosts.filter((h) => h !== host).map((h) => ({ v: h, l: `Compare with ${h}` }))]}
-              getValue={(o) => o.v} getLabel={(o) => o.l} />
+              getValue={(o) => o.v} getLabel={(o) => o.l} isCode={() => false} />
           )}
         </div>
         <label className="flex min-w-[160px] flex-1 items-center gap-1.5 rounded-sm border border-line bg-panel2 px-2 py-1 focus-within:border-line2">
@@ -325,9 +325,12 @@ export default function ResolveView({
             </div>
           ) : rows.length === 0 ? (
             <div className="h-full flex items-center justify-center text-ink3 text-xs px-6 text-center">
-              {resolution2 && diffOnly
+              {/* Say what was searched for and where, with the way back. */}
+              {filter.trim()
+                ? <p>No variable matches &quot;{filter.trim()}&quot; for <span className="font-mono text-ink2">{host}</span>{referencedOnly ? ' among those the playbook uses' : ''}. <button type="button" onClick={() => setFilter('')} className="ml-1 rounded-sm border-2 border-ink px-2 py-0.5 font-bold text-ink hover:bg-panel2">Clear</button></p>
+                : resolution2 && diffOnly
                 ? `Every variable gets its value from the same place on ${host} and ${compareHost}.`
-                : <>Nothing matches. {referencedOnly && 'Try unticking "Used by the playbook".'}</>}
+                : <p>Nothing to show for <span className="font-mono text-ink2">{host}</span>.{referencedOnly && <> <button type="button" onClick={() => setReferencedOnly(false)} className="ml-1 rounded-sm border-2 border-ink px-2 py-0.5 font-bold text-ink hover:bg-panel2">Show every variable</button></>}</p>}
             </div>
           ) : resolution2 ? (
             <table className="w-full min-w-[620px] table-fixed border-collapse">
