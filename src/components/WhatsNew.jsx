@@ -5,6 +5,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 
 // Bump when there is something new to announce.
 const VERSION = '2026-12-checks'
@@ -44,9 +45,9 @@ export function NewDot({ className = '' }) {
 
 export default function WhatsNewDialog({ open, onClose }) {
   const ref = useRef(null)
+  useDialogFocus(ref, open)
   useEffect(() => {
     if (!open) return undefined
-    ref.current?.querySelector('button')?.focus()
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)

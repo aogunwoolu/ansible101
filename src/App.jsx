@@ -6,16 +6,16 @@ import { loadYaml } from './lib/yamlSchema'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Newspaper, Keyboard,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, BookOpen, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Newspaper, Keyboard,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
 import { layoutFlow } from './lib/flowLayout'
 import { parseRunLog, matchRunLog } from './lib/runLog'
-import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession, readShareFile, decodeState, isLockedHash } from './lib/shareUrl'
+import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession, savePrevious, loadPrevious, clearSessions, readShareFile, decodeState, isLockedHash } from './lib/shareUrl'
 import ShareDialog from './components/ShareDialog'
 import ChecksView from './components/ChecksView'
-import { computeWarnings } from './lib/warnings'
+import { computeWarnings, yamlErrorFinding } from './lib/warnings'
 import { checkUpgrade } from './lib/upgradeCheck'
 import { findRequirements, usedDependencies, vendoredCollections } from './lib/requirements'
 import { parsePluginConfig, simulate } from './lib/dynamicInventory'
@@ -56,6 +56,7 @@ import MockContextPanel from './components/MockContextPanel'
 import PlayVarsPanel from './components/PlayVarsPanel'
 import FileExplorer from './components/FileExplorer'
 import QuickCard from './components/QuickCard'
+import ParseError from './components/ParseError'
 import PipelineView from './components/PipelineView'
 import ResolveView from './components/ResolveView'
 import ResizeHandle from './components/ResizeHandle'
@@ -88,7 +89,19 @@ const LS = {
   checks: 'ansible101:checks',
   standIns: 'ansible101:standInHosts',
   source: 'ansible101:sourceOpen',
+  buffers: 'ansible101:buffers',
 }
+const SAMPLE_BUFFERS = { snippet: SAMPLE_SNIPPET, jinja2: SAMPLE_JINJA2 }
+
+/** Is this one of the examples, untouched? Those are never saved over someone's own work. */
+function isSampleWork(yaml, files = []) {
+  if (!files.length) return yaml === SAMPLE_YAML
+  const all = [yaml, ...files.map((f) => f.content)]
+  return all.length === SAMPLE_PROJECT.length && SAMPLE_PROJECT.every((f) => all.includes(f.content))
+}
+const isOwnWork = (s) => Boolean(s && (s.yaml?.trim() || s.extraFiles?.length) && !isSampleWork(s.yaml, s.extraFiles))
+const sameWork = (a, b) => Boolean(a && b) && a.yaml === b.yaml && a.mainPath === b.mainPath && (a.extraFiles?.length ?? 0) === (b.extraFiles?.length ?? 0)
+const parseErrorOf = (e) => ({ message: e.reason || e.message, line: e.mark?.line ?? 0, column: e.mark?.column ?? 0 })
 const EDITOR_WIDTH = { def: 40, min: 28, max: 60 }
 const PANEL_WIDTH = { def: 30, min: 20, max: 45 }
 const LIMITS_INVENTORY_PATH = 'inventory/limits-lab.json'
@@ -182,7 +195,7 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(() => !urlState)
 
   const [texts, setTexts] = useState(() => {
-    const t = { playbook: SAMPLE_YAML, snippet: SAMPLE_SNIPPET, jinja2: SAMPLE_JINJA2 }
+    const t = { playbook: SAMPLE_YAML, ...SAMPLE_BUFFERS, ...readLS(LS.buffers, {}) }
     if (urlState) t[bufferFor(urlState, initialMode)] = urlState.yaml ?? ''
     return t
   })
@@ -287,7 +300,10 @@ export default function App() {
 
   useEffect(() => {
     if (!urlState || urlState.locked) return
+    // A shared playbook takes the place of the saved one: keep that to go back to.
+    const saved = urlState.fromHash ? loadLocalSession() : null
     const buffer = applyRestoredState(urlState)
+    if (buffer === 'playbook' && isOwnWork(saved) && !sameWork(saved, urlState)) { savePrevious(saved); setPrevious(saved) }
     setLimitsShareState(urlState.limits ?? null)
     if (urlState.fromHash && buffer === 'playbook') globalThis.history.replaceState(null, '', globalThis.location.pathname)
   }, [urlState, applyRestoredState])
@@ -306,9 +322,26 @@ export default function App() {
   const debouncedPlaybook = useDebounce(texts.playbook, 300)
   const debouncedSnippet = useDebounce(texts.snippet, 300)
   const debouncedJinja = useDebounce(texts.jinja2, 250)
+  // One Task and Jinja2 text survives a reload too. A shared one isn't saved over yours until it's edited.
+  const sharedBuffer = useRef(urlState?.fromHash ? urlState.yaml : null)
+  useEffect(() => {
+    const kept = readLS(LS.buffers, {})
+    const next = {}
+    for (const [k, text] of [['snippet', debouncedSnippet], ['jinja2', debouncedJinja]]) {
+      const keep = text === sharedBuffer.current ? kept[k] : text === SAMPLE_BUFFERS[k] ? undefined : text
+      if (keep !== undefined) next[k] = keep
+    }
+    writeLS(LS.buffers, next)
+  }, [debouncedSnippet, debouncedJinja])
   const debouncedFacts = useDebounce(facts, 300)
   const debouncedExtraFiles = useDebounce(extraFiles, 300)
-  const factsForSave = useMemo(() => (stableStringify(debouncedFacts) === stableStringify(DEFAULT_FACTS) ? null : debouncedFacts), [debouncedFacts])
+  // The open work, saved as one piece so a file never gets saved under another project's name.
+  const openWork = useMemo(() => ({ yaml: texts.playbook, facts, extraFiles, mainPath }), [texts.playbook, facts, extraFiles, mainPath])
+  const workRef = useRef(openWork)
+  workRef.current = openWork
+  const debouncedWork = useDebounce(openWork, 300)
+  const [previous, setPrevious] = useState(loadPrevious)
+  const sampleOpen = useRef(false)
 
   useEffect(() => {
     if (mode === 'landing' && globalThis.location.pathname !== '/' && !globalThis.location.hash) setBrowserPath('landing')
@@ -319,8 +352,17 @@ export default function App() {
     // While a protected link waits for its passphrase, the editor holds the
     // sample; saving it would overwrite the person's own work.
     if (mode !== 'playbook' || locked) return
-    persistState(debouncedPlaybook, factsForSave, debouncedExtraFiles, { mainPath })
-  }, [mode, debouncedPlaybook, factsForSave, debouncedExtraFiles, mainPath, locked])
+    const w = debouncedWork
+    // An untouched example isn't saved: the last session stays the last session.
+    if (isSampleWork(w.yaml, w.extraFiles)) { sampleOpen.current = true; return }
+    if (sampleOpen.current) {
+      // The example has been edited, so it's saved now; what it replaces is kept.
+      sampleOpen.current = false
+      const kept = loadLocalSession()
+      if (isOwnWork(kept) && !sameWork(kept, w)) { savePrevious(kept); setPrevious(kept) }
+    }
+    persistState(w.yaml, stableStringify(w.facts) === stableStringify(DEFAULT_FACTS) ? null : w.facts, w.extraFiles, { mainPath: w.mainPath })
+  }, [mode, debouncedWork, locked])
 
   const goTo = useCallback((next, method = 'pushState') => {
     setBrowserPath(next, method)
@@ -364,9 +406,11 @@ export default function App() {
       if (!/\.ya?ml$/i.test(f.name)) continue
       try {
         const parsed = loadYaml(f.content)
-        if (parsed) registry[f.name] = Array.isArray(parsed) ? parsed : [parsed]
+        // An empty file is still there: it just has nothing in it.
+        registry[f.name] = parsed ? (Array.isArray(parsed) ? parsed : [parsed]) : []
       } catch (e) {
-        errors[f.id] = { message: e.reason || e.message, line: e.mark?.line ?? 0, column: e.mark?.column ?? 0 }
+        errors[f.id] = parseErrorOf(e)
+        registry[f.name] = Object.assign([], { parseError: { message: errors[f.id].message, line: errors[f.id].line + 1 } })
       }
     }
     return { fileRegistry: registry, fileErrors: errors }
@@ -378,9 +422,13 @@ export default function App() {
       const doc = loadYaml(debouncedPlaybook)
       return { plays: doc ? (Array.isArray(doc) ? doc : [doc]) : [], error: null }
     } catch (e) {
-      return { plays: [], error: { message: e.reason || e.message, line: e.mark?.line ?? 0, column: e.mark?.column ?? 0 } }
+      return { plays: [], error: parseErrorOf(e) }
     }
   }, [mode, debouncedPlaybook])
+  const snippetError = useMemo(() => {
+    if (mode !== 'snippet') return null
+    try { loadYaml(debouncedSnippet); return null } catch (e) { return parseErrorOf(e) }
+  }, [mode, debouncedSnippet])
   const { plays } = parsed
   const parseError = parsed.error
 
@@ -538,6 +586,39 @@ export default function App() {
   )
 
   // ── loading content ──────────────────────────────────────────────────
+  // Values given for one project don't follow you into the next.
+  const resetInputs = useCallback(() => { setPicked([]); setPairs([]); setMocks({}); setUserVars({}) }, [])
+  const openSession = useCallback((s) => {
+    setTexts((prev) => ({ ...prev, playbook: s.yaml ?? '' }))
+    setFacts(s.facts ?? DEFAULT_FACTS)
+    setExtraFiles(normaliseExtraFiles(s.extraFiles))
+    setMainPath(s.mainPath ?? 'playbook.yml')
+    setActiveFileId('main')
+    setLogText(null)
+    lastDocSig.current = null
+    goTo('playbook')
+  }, [goTo])
+  /** Keep what's open to go back to. */
+  const putAside = useCallback((work) => { if (isOwnWork(work)) { savePrevious(work); setPrevious(work) } }, [])
+  /** Call before another project opens: the one it replaces is kept, with a way straight back. */
+  const replaceWork = useCallback((forSample = false) => {
+    const open = workRef.current
+    const work = isOwnWork(open) ? open : loadLocalSession()
+    resetInputs()
+    if (!isOwnWork(work)) return
+    // Behind an example it's still the saved session.
+    if (!forSample) putAside(work)
+    else if (work === open) persistState(work.yaml, work.facts, work.extraFiles, { mainPath: work.mainPath })
+    setUndo({ text: 'Closed', code: work.mainPath ?? 'playbook.yml', action: 'Reopen', run: () => { if (!forSample) putAside(workRef.current); openSession(work) } })
+  }, [resetInputs, putAside, openSession])
+  /** The same for One task and Jinja2, which hold one text each. */
+  const replaceBuffer = useCallback((which, text) => {
+    const before = texts[which]
+    setTexts((prev) => ({ ...prev, [which]: text }))
+    if (before?.trim() && before !== text && before !== SAMPLE_BUFFERS[which]) {
+      setUndo({ text: which === 'snippet' ? 'Replaced your task' : 'Replaced your expression', action: 'Undo', run: () => { setTexts((prev) => ({ ...prev, [which]: before })); goTo(which) } })
+    }
+  }, [texts, goTo])
   const openText = useCallback((text) => {
     if (!text?.trim()) return
     if (/^\s*(PLAY|TASK) \[/m.test(text) && /^(ok|changed|skipping|fatal):/m.test(text)) {
@@ -558,20 +639,21 @@ export default function App() {
       }
     }
     const target = detected === 'unknown' ? 'snippet' : detected
-    setTexts((prev) => ({ ...prev, [target]: text }))
-    if (target === 'playbook') { setExtraFiles([]); setMainPath('playbook.yml'); setActiveFileId('main') }
+    if (target === 'playbook') { replaceWork(); setTexts((prev) => ({ ...prev, playbook: text })); setExtraFiles([]); setMainPath('playbook.yml'); setActiveFileId('main') }
+    else replaceBuffer(target, text)
     goTo(target)
-  }, [goTo])
+  }, [goTo, replaceWork, replaceBuffer])
 
   // Opens what a share link or share file holds, on the page it was shared from.
   const openShared = useCallback((state, page) => {
     const pageMode = getModeFromPath(page ?? '')
     const target = pageMode !== 'landing' ? pageMode : contentModeOf(state)
     if (page) globalThis.history.replaceState(null, '', page)
+    if (!['snippet', 'jinja2', 'limits'].includes(target)) replaceWork()
     applyRestoredState({ ...state, fromHash: true })
     setLimitsShareState(state.limits ?? null)
     setMode(target)
-  }, [applyRestoredState])
+  }, [applyRestoredState, replaceWork])
 
   /** A share file opened or dropped: true if it was one and has been handled. */
   const tryShareFile = useCallback((files) => {
@@ -592,6 +674,7 @@ export default function App() {
     const primary = pm.playbookCandidates[0]?.path
     // No playbook but there are roles (a role or collection opened on its own): start from the first role.
     const roleEntry = primary ? null : pm.roleEntries[0]
+    replaceWork(isSampleWork(primary ? pm.files[primary] : '', files.filter((f) => f.name !== primary)))
     setTexts((prev) => ({ ...prev, playbook: primary ? pm.files[primary] : roleEntry ? roleEntry.content : '' }))
     setExtraFiles((primary ? files.filter((f) => f.name !== primary) : files)
       .map((f, i) => ({ id: `drop-${Date.now()}-${i}`, name: f.name, content: f.content })))
@@ -601,7 +684,7 @@ export default function App() {
     setLogText(null)
     lastDocSig.current = null
     goTo('playbook')
-  }, [goTo, openText, tryShareFile])
+  }, [goTo, openText, tryShareFile, replaceWork])
 
   // Installed as an app, Ansible101 is offered for .yml/.yaml/.ini files in
   // the OS "Open with" menu (file_handlers in the manifest). Those files
@@ -650,17 +733,26 @@ export default function App() {
   const handleReset = useCallback(() => {
     if (!confirmReset) { setConfirmReset(true); return }
     setConfirmReset(false)
-    setTexts({ playbook: SAMPLE_YAML, snippet: SAMPLE_SNIPPET, jinja2: SAMPLE_JINJA2 })
+    const was = { texts, facts, extraFiles, extraFolders, userVars, logText, mainPath, previous, picked: inputsRef.current.picked, pairs: inputsRef.current.pairs, mocks: inputsRef.current.mocks }
+    setUndo({ text: 'Everything cleared', action: 'Undo', run: () => {
+      setTexts(was.texts); setFacts(was.facts); setExtraFiles(was.extraFiles); setExtraFolders(was.extraFolders); setUserVars(was.userVars); setLogText(was.logText); setMainPath(was.mainPath)
+      setPicked(was.picked); setPairs(was.pairs); setMocks(was.mocks)
+      setPrevious(was.previous); if (was.previous) savePrevious(was.previous)
+      lastDocSig.current = null
+    } })
+    clearSessions()
+    setPrevious(null)
+    resetInputs()
+    setTexts({ playbook: SAMPLE_YAML, ...SAMPLE_BUFFERS })
     setFacts(DEFAULT_FACTS)
     setExtraFiles([])
     setExtraFolders([])
-    setUserVars({})
     setLogText(null)
     setMainPath('playbook.yml')
     setActiveFileId('main')
     lastDocSig.current = null
     goTo('playbook')
-  }, [confirmReset, goTo])
+  }, [confirmReset, goTo, texts, facts, extraFiles, extraFolders, userVars, logText, mainPath, previous, resetInputs])
 
   const loadSample = useCallback((which) => {
     if (which === 'limits') {
@@ -676,10 +768,10 @@ export default function App() {
       return
     }
     const sample = { playbook: SAMPLE_YAML, snippet: SAMPLE_SNIPPET, jinja2: SAMPLE_JINJA2 }[which]
-    setTexts((prev) => ({ ...prev, [which]: sample }))
-    if (which === 'playbook') { setExtraFiles([]); setMainPath('playbook.yml'); setActiveFileId('main'); setLogText(null); lastDocSig.current = null }
+    if (which !== 'playbook') replaceBuffer(which, sample)
+    else { replaceWork(true); setTexts((prev) => ({ ...prev, playbook: sample })); setFacts(DEFAULT_FACTS); setExtraFiles([]); setMainPath('playbook.yml'); setActiveFileId('main'); setLogText(null); lastDocSig.current = null }
     goTo(which)
-  }, [goTo, openFiles])
+  }, [goTo, openFiles, replaceWork, replaceBuffer])
 
   // The tour selects the first task to show its details, so it uses the latest run without re-creating itself.
   const firstTaskRef = useRef(null)
@@ -715,27 +807,25 @@ export default function App() {
     setActiveFileId(id)
   }, [extraFiles, uniquePath])
   const addNamedFile = useCallback((path) => addFile(path, true), [addFile])
-  // Removing a file can be undone for a few seconds: it may hold edits.
-  const [undoRemove, setUndoRemove] = useState(null)
+  // Anything that takes work away can be undone for a while: { text, code, action, run }.
+  const [undo, setUndo] = useState(null)
   const removeFile = useCallback((id) => {
     const index = extraFiles.findIndex((f) => f.id === id)
     if (index < 0) return
-    setUndoRemove({ file: extraFiles[index], index, wasActive: activeFileId === id, at: Date.now() })
+    const file = extraFiles[index]
+    const wasActive = activeFileId === id
+    setUndo({ text: 'Removed', code: file.name, action: 'Undo', run: () => {
+      setExtraFiles((prev) => (prev.some((f) => f.id === file.id) ? prev : [...prev.slice(0, index), file, ...prev.slice(index)]))
+      if (wasActive) setActiveFileId(file.id)
+    } })
     setExtraFiles((prev) => prev.filter((f) => f.id !== id))
     setActiveFileId((prev) => (prev === id ? 'main' : prev))
   }, [extraFiles, activeFileId])
-  const restoreRemoved = useCallback(() => {
-    if (!undoRemove) return
-    const { file, index, wasActive } = undoRemove
-    setExtraFiles((prev) => (prev.some((f) => f.id === file.id) ? prev : [...prev.slice(0, index), file, ...prev.slice(index)]))
-    if (wasActive) setActiveFileId(file.id)
-    setUndoRemove(null)
-  }, [undoRemove])
   useEffect(() => {
-    if (!undoRemove) return undefined
-    const t = setTimeout(() => setUndoRemove(null), 8000)
+    if (!undo) return undefined
+    const t = setTimeout(() => setUndo(null), 12000)
     return () => clearTimeout(t)
-  }, [undoRemove])
+  }, [undo])
   const renameFile = useCallback((id, name) => {
     if (!isValidRelativePath(name) || pathCollides(name, extraFiles, mainPath, id)) return
     setExtraFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name } : f)))
@@ -761,11 +851,17 @@ export default function App() {
   }, [extraFiles, mainPath])
   const removeFolder = useCallback((dir) => {
     const under = (p) => p === dir || p.startsWith(`${dir}/`)
-    const removed = new Set(extraFiles.filter((f) => under(f.name)).map((f) => f.id))
+    const gone = extraFiles.filter((f) => under(f.name))
+    const goneFolders = extraFolders.filter(under)
+    const removed = new Set(gone.map((f) => f.id))
+    setUndo({ text: 'Removed', code: `${dir}/${gone.length ? ` (${gone.length} file${gone.length === 1 ? '' : 's'})` : ''}`, action: 'Undo', run: () => {
+      setExtraFiles((prev) => [...prev, ...gone.filter((f) => !prev.some((p) => p.id === f.id || p.name === f.name))])
+      setExtraFolders((prev) => [...new Set([...prev, ...goneFolders])])
+    } })
     setExtraFiles((prev) => prev.filter((f) => !removed.has(f.id)))
     setExtraFolders((prev) => prev.filter((p) => !under(p)))
     setActiveFileId((prev) => (removed.has(prev) ? 'main' : prev))
-  }, [extraFiles])
+  }, [extraFiles, extraFolders])
   const reorderFile = useCallback((dragId, targetId) => {
     setExtraFiles((prev) => {
       const from = prev.findIndex((f) => f.id === dragId)
@@ -803,6 +899,8 @@ export default function App() {
   const [pairs, setPairs] = useState(savedResolver.pairs ?? [])
   const [mocks, setMocks] = useState(savedResolver.mocks ?? {})
   useEffect(() => writeLS(LS.resolverHost, { invPath, host, picked, pairs, mocks }), [invPath, host, picked, pairs, mocks])
+  const inputsRef = useRef(null)
+  inputsRef.current = { picked, pairs, mocks }
 
   const extraVarsLayers = useMemo(() => {
     const layers = picked.map((p) => {
@@ -843,15 +941,19 @@ export default function App() {
     return syntheticInventory(activePlaybook?.plays)
   }, [invPath, projectModel, activePlaybook, standIns])
   // ── checks: warnings and the 2.19 upgrade check, each only when turned on ──
+  const yamlErrors = useMemo(() => debouncedExtraFiles.filter((f) => fileErrors[f.id]).map((f) => ({ file: f.name, line: fileErrors[f.id].line + 1, message: fileErrors[f.id].message })), [debouncedExtraFiles, fileErrors])
   const allWarnings = useMemo(() => {
-    if (!checks.warnings || mode !== 'playbook' || !model) return null
+    if (!checks.warnings || mode !== 'playbook') return null
+    // Nothing else can be checked until the playbook itself can be read.
+    if (parseError) return { findings: [yamlErrorFinding({ file: mainPath, line: parseError.line + 1, message: parseError.message }, null, true)], missing: [], paused: [], hostsChecked: 0, hostsTotal: 0, unread: true }
+    if (!model) return null
     try {
-      return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: { ...facts, ...userVars }, mocks, extraVarsLayers, ignoredMissing: ignoredMissingRefs })
+      return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: { ...facts, ...userVars }, mocks, extraVarsLayers, ignoredMissing: ignoredMissingRefs, yamlErrors })
     } catch (e) {
       console.warn('[ansible101] warnings failed', e)
       return null
     }
-  }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers, ignoredMissingRefs])
+  }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers, ignoredMissingRefs, parseError, mainPath, yamlErrors])
   // Roles and collections: requirements.yml against what the playbook uses.
   const dependencies = useMemo(() => {
     if (!checks.warnings || mode !== 'playbook' || !model) return null
@@ -949,14 +1051,15 @@ export default function App() {
   useEffect(() => { if (activeFileId !== 'main' && !activeExtra) setActiveFileId('main') }, [activeFileId, activeExtra])
   const editorLanguage = mode === 'jinja2' ? 'handlebars' : mode !== 'playbook' || !activeExtra ? 'yaml' : editorLanguageFor(activeExtra.name)
   const editorValue = mode !== 'playbook' ? yamlText : activeExtra ? activeExtra.content : texts.playbook
-  const editorError = mode !== 'playbook' ? null : activeExtra ? (/\.ya?ml$/i.test(activeExtra.name) ? fileErrors[activeExtra.id] ?? null : null) : parseError
+  const editorError = mode !== 'playbook' ? snippetError : activeExtra ? (/\.ya?ml$/i.test(activeExtra.name) ? fileErrors[activeExtra.id] ?? null : null) : parseError
   const editorPath = mode === 'playbook' ? (activeExtra?.name ?? mainPath) : `${mode}.yml`
   // Squiggles in the editor for the file that's open.
   const editorMarkers = useMemo(() => {
     if (mode !== 'playbook') return null
     const out = []
     for (const f of warnings?.findings ?? []) {
-      if (f.file === editorPath && f.line) out.push({ line: f.line, needle: f.needle, severity: f.severity, message: `${f.title}\n\n${f.message}${f.fix ? `\n\nFix: ${f.fix}` : ''}`, source: 'Ansible101' })
+      // The parser's own mark is already on that line.
+      if (f.file === editorPath && f.line && f.rule !== 'yaml-error') out.push({ line: f.line, needle: f.needle, severity: f.severity, message: `${f.title}\n\n${f.message}${f.fix ? `\n\nFix: ${f.fix}` : ''}`, source: 'Ansible101' })
     }
     for (const f of upgrade?.findings ?? []) {
       if (f.file === editorPath && f.line) out.push({ line: f.line, needle: f.expr, severity: f.severity === 'breaks' ? 'warning' : 'info', message: `${f.severity === 'breaks' ? 'Breaks in ansible-core 2.19' : 'Check for 2.19'}: ${f.title}\n\n${f.message}${f.fix ? `\n\nFix: ${f.fix}` : ''}`, source: 'Ansible101 2.19 check' })
@@ -1023,31 +1126,19 @@ export default function App() {
 
   if (mode === 'landing') {
     const saved = loadLocalSession()
-    const lastSession = saved && (saved.yaml?.trim() || saved.extraFiles?.length)
-      ? {
-        mainPath: saved.mainPath ?? 'playbook.yml',
-        summary: saved.extraFiles?.length
-          ? `${saved.extraFiles.length + 1} files, saved in this browser`
-          : 'single playbook, saved in this browser',
-      }
-      : null
-    const resume = () => {
-      setTexts((prev) => ({ ...prev, playbook: saved.yaml ?? '' }))
-      if (saved.facts) setFacts(saved.facts)
-      setExtraFiles(normaliseExtraFiles(saved.extraFiles))
-      setMainPath(saved.mainPath ?? 'playbook.yml')
-      setActiveFileId('main')
-      lastDocSig.current = null
-      goTo('playbook')
-    }
+    const sessions = [saved, sameWork(previous, saved) ? null : previous].map((s, i) => (s && (s.yaml?.trim() || s.extraFiles?.length) ? {
+      mainPath: s.mainPath ?? 'playbook.yml',
+      summary: `${s.extraFiles?.length ? `${s.extraFiles.length + 1} files` : 'single playbook'}, ${i ? 'the one before' : 'saved in this browser'}`,
+      // Opening the one before swaps the two.
+      open: () => { if (i) { putAside(saved); resetInputs() } openSession(s) },
+    } : null)).filter(Boolean)
     return (
       <>
         <Landing
           onText={openText}
           onFiles={openFiles}
           onMode={goTo}
-          onResume={resume}
-          lastSession={lastSession}
+          sessions={sessions}
           onSample={loadSample}
           onTour={() => { loadSample('playbook'); setTimeout(() => runTour('playbook'), 400) }}
           onAbout={() => goTo('about')}
@@ -1069,7 +1160,9 @@ export default function App() {
   }
 
   const selectedEntry = selectedKey && model ? model.index.get(selectedKey) : null
-  const missingCount = allTasks.filter((t) => t.kind === 'missing' && !t.cycle && !t.depthLimited).length
+  const missingCount = allTasks.filter((t) => t.kind === 'missing' && !t.broken && !t.cycle && !t.depthLimited).length
+  const brokenCount = new Set(allTasks.filter((t) => t.broken).map((t) => t.broken.path)).size
+  const viewName = { run: 'Run order', graph: 'Graph', resolve: 'Variables', checks: 'Checks' }[activeView]
   const menuItem = 'flex w-full items-center gap-2.5 rounded-sm px-3 py-2 text-left text-sm hover:bg-panel2'
   const inputsTotal = inputsCount({ picked, pairs, mocks, userVars })
 
@@ -1079,21 +1172,19 @@ export default function App() {
       {/* Screen readers hear where the selection moved as you step through the run. */}
       <p className="sr-only" aria-live="polite">{mode === 'playbook' && selectedEntry && model ? `${selectedEntry.item.n ? `Task ${selectedEntry.item.n} of ${model.taskCount}: ` : ''}${selectedEntry.item.label}` : ''}</p>
       {/* While the more menu is open the bar rises above every sheet (task, variable, Inputs), so the whole menu shows. */}
-      <header className={`relative ${menuOpen ? 'z-[60]' : 'z-30'} flex h-12 shrink-0 items-center gap-1 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink sm:gap-2 md:gap-4 md:px-4`}>
-        <button onClick={() => goTo('landing')} className="rounded-sm px-1 py-1 text-lg sm:px-2 font-bold hover:bg-white/10">Ansible101</button>
-        <nav aria-label="Mode" className="flex h-full items-stretch">
+      <header className={`relative ${menuOpen ? 'z-[60]' : 'z-30'} flex shrink-0 flex-wrap items-center gap-x-1 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink sm:gap-x-2 md:h-12 md:flex-nowrap md:gap-4 md:px-4`}>
+        <button onClick={() => goTo('landing')} className="h-12 rounded-sm px-2 text-lg font-bold hover:bg-white/10 md:h-9">Ansible101</button>
+        {/* On a phone the modes get their own row, so all four are named. */}
+        <nav aria-label="Mode" className="order-last flex h-10 w-full items-stretch md:order-none md:h-full md:w-auto">
           {Object.entries(MODES).map(([key, m]) => (
             <button
               key={key}
               onClick={() => goTo(key)}
               aria-current={mode === key ? 'page' : undefined}
-              title={m.label}
-              aria-label={m.label}
-              className={`relative flex items-center gap-2 px-2 text-sm sm:px-2.5 md:px-3.5 ${mode === key ? 'font-bold text-signink' : 'text-signink2 hover:text-signink'}`}
+              className={`relative flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-1 text-sm md:flex-none md:px-3.5 ${mode === key ? 'font-bold text-signink' : 'text-signink2 hover:text-signink'}`}
             >
-              <m.Icon size={16} />
-              {/* On a phone only the current mode is named (where there's room); the others are icons. */}
-              <span className={mode === key ? 'hidden whitespace-nowrap min-[380px]:inline' : 'hidden md:inline'} aria-hidden="true">{m.label}</span>
+              <m.Icon size={16} className="hidden md:block" />
+              {m.label}
               {mode === key && <span className="absolute inset-x-1 bottom-0 h-1 bg-signal" />}
             </button>
           ))}
@@ -1113,16 +1204,16 @@ export default function App() {
               onClick={() => setShareOpen(true)}
               aria-haspopup="dialog"
               title="Share this work as a link or a file. It's put together in your browser; nothing is uploaded."
-              className="inline-flex h-8 items-center gap-2 rounded-sm border-2 border-signink2/60 px-2.5 text-sm font-bold hover:border-signink"
+              className="inline-flex h-10 items-center gap-2 rounded-sm border-2 border-signink2/60 px-2.5 text-sm font-bold hover:border-signink md:h-8"
             >
               <Share2 size={15} />
-              <span className="hidden sm:inline">Share</span>
+              Share
             </button>
           )}
           <div className="relative" ref={menuRef}>
-            <button onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-haspopup="menu" aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
+            <button onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-haspopup="menu" aria-expanded={menuOpen} className="relative grid h-11 w-11 place-items-center rounded-sm text-signink2 hover:text-signink md:h-8 md:w-8">
               <MoreHorizontal size={18} />
-              {news.unseen && <NewDot className="right-1 top-1 text-signink" />}
+              {news.unseen && <NewDot className="right-2.5 top-2.5 text-signink md:right-1 md:top-1" />}
             </button>
             {menuOpen && (
               <MenuList label="More" onClose={closeMenu} className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
@@ -1140,6 +1231,8 @@ export default function App() {
                   </div>
                 )}
                 <div role="group" className="my-1 border-t border-line pt-1">
+                  <a role="menuitem" href="/guides/" target="_blank" rel="noreferrer" className={menuItem} onClick={() => setMenuOpen(false)}><BookOpen size={15} /> Guides</a>
+                  <a role="menuitem" href="/errors/" target="_blank" rel="noreferrer" className={menuItem} onClick={() => setMenuOpen(false)}><AlertCircle size={15} /> Ansible errors explained</a>
                   <button role="menuitem" className={menuItem} onClick={() => { setFeedbackOpen(true); setMenuOpen(false) }}><MessageSquare size={15} /> Send feedback</button>
                   <button role="menuitem" className={menuItem} onClick={() => goTo('about')}><Info size={15} /> About and privacy</button>
                 </div>
@@ -1155,14 +1248,15 @@ export default function App() {
       </header>
       {feedbackDialog}
       {shareDialog}
-      {undoRemove && (
+      {undo && (
         <div role="status" className="fixed bottom-4 left-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-sm border border-line bg-panel px-3 py-2 text-sm text-ink shadow-lg">
-          <span className="min-w-0 truncate">Removed <code className="font-mono text-xs">{undoRemove.file.name}</code></span>
-          <button type="button" onClick={restoreRemoved} className="shrink-0 rounded-sm border-2 border-ink px-2 py-0.5 text-sm font-bold hover:bg-panel2">Undo</button>
-          <button type="button" onClick={() => setUndoRemove(null)} aria-label="Dismiss" className="grid h-6 w-6 shrink-0 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink"><X size={14} /></button>
+          <span className="min-w-0 truncate">{undo.text}{undo.code && <> <code className="font-mono text-xs">{undo.code}</code></>}</span>
+          <button type="button" onClick={() => { const { run } = undo; setUndo(null); run() }} className="min-h-9 shrink-0 rounded-sm border-2 border-ink px-2.5 py-0.5 text-sm font-bold hover:bg-panel2 md:min-h-0">{undo.action}</button>
+          <button type="button" onClick={() => setUndo(null)} aria-label="Dismiss" className="grid h-6 w-6 shrink-0 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink"><X size={14} /></button>
         </div>
       )}
 
+      <h1 className="sr-only">{MODES[mode]?.label}{mode === 'playbook' ? `: ${viewName}` : ''}</h1>
       <WhatsNewDialog open={news.open} onClose={news.close} />
       <ShortcutsDialog open={keysOpen} onClose={closeKeys} />
 
@@ -1300,10 +1394,10 @@ export default function App() {
 
         {mode === 'playbook' && (
           <div className="order-1 flex w-full min-w-0 shrink-0 grow flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
-            <div data-tour="view-tabs" className="flex h-10 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
+            <div data-tour="view-tabs" className="flex h-11 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
               {!sourceOpen && (
-                <button type="button" data-tour="btn-source" onClick={() => { setSourcePref(true); if (isMobile) setSelectedKey(null) }} title="Show the source (Ctrl+B)" className="mr-1 inline-flex shrink-0 items-center gap-1.5 self-center rounded-sm px-2 py-1 text-sm text-ink2 hover:bg-panel2 hover:text-ink">
-                  <PanelLeftOpen size={15} /><span className="hidden sm:inline">Source</span>
+                <button type="button" data-tour="btn-source" onClick={() => { setSourcePref(true); if (isMobile) setSelectedKey(null) }} title="Show the source (Ctrl+B)" className="mr-1 inline-flex h-11 min-w-10 shrink-0 items-center justify-center gap-1.5 self-center rounded-sm px-2 text-sm sm:h-8 text-ink2 hover:bg-panel2 hover:text-ink">
+                  <PanelLeftOpen size={15} /><span className="sr-only sm:not-sr-only">Source</span>
                 </button>
               )}
               {/* Left and right arrows move between the tabs, as tabs do elsewhere. */}
@@ -1336,7 +1430,7 @@ export default function App() {
                   title={`${label} (${VIEW_ORDER.indexOf(key) + 1})`}
                   aria-keyshortcuts={String(VIEW_ORDER.indexOf(key) + 1)}
                   onClick={() => setView(key)}
-                  className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
+                  className={`relative flex min-w-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
                 >
                   <Icon size={15} className="hidden shrink-0 sm:block" />
                   {/* On a phone, short labels so all four tabs fit without scrolling. */}
@@ -1348,8 +1442,8 @@ export default function App() {
               </div>
               <div className="ml-auto flex items-center gap-2">
                 <button type="button" data-tour="btn-inputs" onClick={() => setInputsOpen((o) => !o)} aria-expanded={inputsOpen} title="Values Ansible would only know when it runs: -e, registered results, facts"
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm ${inputsOpen ? 'bg-panel2 font-bold text-ink' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}>
-                  <SlidersHorizontal size={15} /><span className="hidden sm:inline">Inputs</span>
+                  className={`inline-flex h-11 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-sm px-2 text-sm sm:h-8 ${inputsOpen ? 'bg-panel2 font-bold text-ink' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}>
+                  <SlidersHorizontal size={15} /><span className="sr-only sm:not-sr-only">Inputs</span>
                   {inputsTotal > 0 && <span className="rounded-sm bg-panel2 px-1 font-mono text-xs text-ink2"><span className="sr-only">, </span>{inputsTotal}<span className="sr-only"> set</span></span>}
                 </button>
               </div>
@@ -1364,6 +1458,7 @@ export default function App() {
           parseError={parseError}
           mainPath={mainPath}
           missingCount={missingCount}
+          brokenCount={brokenCount}
           runLog={runLog}
           onSelect={select}
           onJump={jumpTo}
@@ -1374,13 +1469,15 @@ export default function App() {
         />
       )}
             <span id="main-view" tabIndex={-1} className="sr-only">Current view</span>
-            {/* Phone: Variables and Checks fill what's left under the bar (48px) and the tabs (40px). */}
+            {/* Phone: Variables and Checks fill what's left under the bar (89px, two rows) and the tabs (44px). */}
             {activeView === 'checks' ? (
-              <div className="flex h-[calc(100dvh-88px)] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
+              <div className="flex h-[calc(100dvh-133px)] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                 <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} checks={checks} onToggle={(k) => setChecks((c) => ({ ...c, [k]: !c[k] }))} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} onOpenInputs={() => setInputsOpen(true)} />
               </div>
+            ) : activeView === 'resolve' && parseError ? (
+              <ParseError error={parseError} text={debouncedPlaybook} file={mainPath} titled={false} onShow={() => jumpTo(mainPath, parseError.line + 1)} />
             ) : activeView === 'resolve' ? (
-              <div className="flex h-[calc(100dvh-88px)] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
+              <div className="flex h-[calc(100dvh-133px)] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                 <ResolveView
                   initialCompareHost={sharedCompareHost}
                   projectModel={projectModel}
@@ -1422,7 +1519,7 @@ export default function App() {
                 <div className="flex flex-1 shrink-0 flex-col overflow-hidden border-b border-line md:h-auto md:min-h-0 md:min-w-0 md:flex-1 md:border-b-0" data-tour="flow-pane"
                   style={selectedKey && !isMobile && sourceOpen && !roomy && activeView === 'run' ? { marginRight: `max(280px, ${panelWidthPct}%)` } : undefined}>
                   {!model ? (
-                    <EmptyFlow parseError={parseError} />
+                    parseError ? <ParseError error={parseError} text={debouncedPlaybook} file={mainPath} titled={false} onShow={() => jumpTo(mainPath, parseError.line + 1)} /> : <EmptyFlow />
                   ) : activeView === 'run' ? (
                     <RunList
                       model={model}
@@ -1496,12 +1593,12 @@ export default function App() {
 
         {mode === 'snippet' && (
           <div className="min-h-[50vh] flex-1 overflow-hidden md:min-h-0" data-tour="snippet-pane">
-            <SnippetView text={debouncedSnippet} facts={flowFacts} onExample={() => loadSample('snippet')} />
+            {snippetError ? <ParseError error={snippetError} text={debouncedSnippet} /> : <SnippetView text={debouncedSnippet} facts={flowFacts} onExample={() => loadSample('snippet')} onOpenFacts={() => setEditorPanel('facts')} />}
           </div>
         )}
         {mode === 'jinja2' && (
           <div className="min-h-[50vh] flex-1 overflow-hidden md:min-h-0" data-tour="jinja2-pane">
-            <PipelineView expression={debouncedJinja} facts={flowFacts} />
+            <PipelineView expression={debouncedJinja} facts={flowFacts} onOpenFacts={() => setEditorPanel('facts')} />
           </div>
         )}
       </div>
@@ -1523,15 +1620,17 @@ function EditorTab({ active, onClick, icon: Icon, children, tour }) {
 }
 
 /** The "you are here" sign: what is selected, where it lives, what runs next. */
-function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, runLog, onSelect, onJump, entryPicker = null, narrow = false }) {
+function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, brokenCount = 0, runLog, onSelect, onJump, entryPicker = null, narrow = false }) {
   const base = 'flex min-h-[64px] shrink-0 items-center gap-3 bg-signal px-3 py-2 text-onsignal md:gap-4 md:px-4'
   if (parseError) {
     return (
-      <div className={`${base} !bg-failed`} role="status">
+      <div className={`${base} !bg-failedfill`} role="status">
         <Pictogram icon={AlertCircle} size={36} tone="sign" />
         <div className="min-w-0">
           <div className="text-lg font-bold">The YAML doesn&apos;t parse</div>
-          <div className="truncate text-sm opacity-90">Line {parseError.line + 1}: {parseError.message}</div>
+          <button type="button" onClick={() => onJump(mainPath, parseError.line + 1)} className="flex max-w-full items-center gap-1 text-left text-sm underline decoration-1 underline-offset-2 hover:decoration-2">
+            <MapPin size={12} className="shrink-0" /><span className="truncate">Line {parseError.line + 1}: {parseError.message}</span>
+          </button>
         </div>
       </div>
     )
@@ -1556,6 +1655,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
           {entryPicker ?? <div className="truncate text-lg font-bold leading-tight">{mainPath}</div>}
           <div className="truncate text-sm text-onsignal/85">
             {plays.length} play{plays.length === 1 ? '' : 's'} · {roles.size} role{roles.size === 1 ? '' : 's'}
+            {brokenCount ? ` · ${brokenCount} file${brokenCount === 1 ? '' : 's'} with a YAML error` : ''}
             {missingCount ? ` · ${missingCount} missing file${missingCount === 1 ? '' : 's'}` : ''}
             {runLog ? ` · run log for ${runLog.hosts.length} host${runLog.hosts.length === 1 ? '' : 's'}` : ''}
           </div>
@@ -1580,7 +1680,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
   const after = idx >= 0 ? allTasks[idx + 1] : allTasks.find((t) => t.key.startsWith(`${item.key}.`)) ?? null
   const before = idx > 0 ? allTasks[idx - 1] : null
   const Icon = item.kind === 'group' ? GROUP_ICONS[item.groupKind] : item.kind === 'handler' ? GROUP_ICONS.handler : item.kind === 'missing' ? GROUP_ICONS.missing : item.kind === 'play' ? Layers3 : moduleIcon(item.module)
-  const trail = parents.filter((p) => p.kind === 'play' || p.kind === 'group' || p.kind === 'section').map((p) => p.label)
+  const trail = parents.filter((p) => p.kind === 'play' || p.kind === 'group' || p.kind === 'section')
   // In a big run, stepping one task at a time is slow: offer a jump past the
   // current role (or block/include), or to the next play.
   const groupsUp = [...parents, item].filter((p) => p.kind === 'group' && p.lastTask).reverse()
@@ -1598,7 +1698,14 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
       <div className="band-step min-w-0 flex-1">
         <div className="truncate text-lg font-bold leading-tight" title={item.label}>{item.label}</div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-onsignal/85">
-          <span className="truncate">{trail.join(' › ')}</span>
+          <span className="truncate">
+            {trail.map((p, i) => (
+              <React.Fragment key={p.key}>
+                {i > 0 && ' › '}
+                {p.kind === 'section' ? p.label : <button type="button" onClick={() => onSelect(p.key)} className="hover:underline">{p.label}</button>}
+              </React.Fragment>
+            ))}
+          </span>
           {item.sourceFile && (
             <button onClick={() => onJump(item.sourceFile, item.line)} className="-my-1 inline-flex min-w-0 max-w-full items-center gap-1 py-1 font-mono text-[13px] underline decoration-1 underline-offset-2 hover:decoration-2">
               <MapPin size={12} className="shrink-0" /><PathLine path={item.sourceFile} line={item.line} />
@@ -1649,7 +1756,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
   )
 }
 
-function SnippetView({ text, facts, onExample }) {
+function SnippetView({ text, facts, onExample, onOpenFacts }) {
   const task = useMemo(() => {
     try {
       const doc = loadYaml(text)
@@ -1657,11 +1764,11 @@ function SnippetView({ text, facts, onExample }) {
       return t && typeof t === 'object' ? t : null
     } catch { return null }
   }, [text])
-  if (task) return <QuickCard task={task} facts={facts} />
+  if (task) return <QuickCard task={task} facts={facts} onOpenFacts={onOpenFacts} />
   return (
     <div className="flex h-full items-center justify-center p-8">
       <div className="max-w-sm">
-        <p className="text-lg font-bold">Paste one task on the left.</p>
+        <p className="text-lg font-bold">Paste one task in the editor.</p>
         <p className="mt-2 text-sm text-ink2">Anything with a module, such as <code>- name: … apt: …</code>. You get a plain-English explanation and every <code>{'{{ }}'}</code> rendered.</p>
         <button onClick={onExample} className="mt-4 inline-flex h-9 items-center rounded-sm border-2 border-ink px-3 text-sm font-bold hover:bg-panel2">Show an example</button>
       </div>
@@ -1673,18 +1780,7 @@ function PaneLoading() {
   return <div className="flex h-full w-full items-center justify-center gap-2 text-sm text-ink3"><Loader2 size={14} className="animate-spin" /> Loading…</div>
 }
 
-function EmptyFlow({ parseError }) {
-  if (parseError) {
-    return (
-      <div className="flex h-full items-center justify-center p-8">
-        <div className="max-w-md rounded-sm border-2 border-failed bg-panel p-4">
-          <div className="flex items-center gap-2 font-bold text-failed"><AlertCircle size={18} /> The YAML doesn&apos;t parse</div>
-          <p className="mt-2 break-words font-mono text-sm">{parseError.message}</p>
-          <p className="mt-2 text-sm text-ink2">Line {parseError.line + 1}, column {parseError.column + 1}. It&apos;s underlined in the editor.</p>
-        </div>
-      </div>
-    )
-  }
+function EmptyFlow() {
   return (
     <div className="flex h-full items-center justify-center p-8 text-center">
       <div>

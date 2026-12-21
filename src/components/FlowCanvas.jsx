@@ -17,6 +17,8 @@ const SPINE_WIDTH = 320
 function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wrapRef, coveredPct = 0 }) {
   const rf = useReactFlow()
   const lastFit = useRef(null)
+  const coveredRef = useRef(coveredPct)
+  coveredRef.current = coveredPct
 
   // Fit once per document; afterwards follow the selection without re-fitting.
   useEffect(() => {
@@ -25,7 +27,9 @@ function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wr
     const t = setTimeout(() => {
       lastFit.current = fitKey
       const el = wrapRef.current
-      const w = el?.clientWidth ?? 800
+      // What the floating task panel covers doesn't count.
+      const full = el?.clientWidth ?? 800
+      const w = full - (coveredRef.current ? Math.max(280, (full * coveredRef.current) / 100) : 0)
       const zoom = w < 420 ? Math.max(0.6, (w - 24) / SPINE_WIDTH) : 1
       rf.setViewport({ x: (w - SPINE_WIDTH * zoom) / 2, y: 20, zoom })
     }, 60)

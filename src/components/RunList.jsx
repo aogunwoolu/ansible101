@@ -24,13 +24,13 @@ function rowStatus(item, statusByKey, host) {
 function observedStatus(item, statusByKey, host) {
   if (item.kind === 'group' || item.kind === 'section' || item.kind === 'play') return null
   const s = statusByKey[item.key]?.[host]
-  return s ?? (item.kind === 'missing' ? 'missing' : 'notrun')
+  return s ?? (item.kind === 'missing' ? (item.broken ? 'broken' : 'missing') : 'notrun')
 }
 
 const STRIP_COLOR = {
   ok: 'rgb(var(--ok))', changed: 'rgb(var(--changed))', failed: 'rgb(var(--failed))', unreachable: 'rgb(var(--failed))',
   ignored: 'rgb(var(--failed) / .5)', skipped: 'rgb(var(--line))', notrun: 'rgb(var(--line))', willskip: 'rgb(var(--line))',
-  willrun: 'rgb(var(--ink-3))', missing: 'rgb(var(--changed))', rescued: 'rgb(var(--changed))',
+  willrun: 'rgb(var(--ink-3))', missing: 'rgb(var(--changed))', broken: 'rgb(var(--failed))', rescued: 'rgb(var(--changed))',
 }
 
 /**
@@ -359,7 +359,7 @@ function Outline({ model, selectedKey, onSelect, statusByKey, host }) {
           return (
             <button key={p.key} onClick={() => onSelect(p.key)} className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-changed hover:bg-panel">
               <span className="w-4 shrink-0 text-right text-xs">{i + 1}</span>
-              <span className="min-w-0 truncate">missing: {p.label}</span>
+              <span className="min-w-0 truncate">{p.broken ? 'YAML error' : 'missing'}: {p.label}</span>
             </button>
           )
         }
@@ -387,7 +387,7 @@ function Outline({ model, selectedKey, onSelect, statusByKey, host }) {
                         onClick={() => onSelect(g.firstTask ?? g.key, { reveal: true })}
                         className={`flex w-full items-baseline gap-2 py-1 pl-9 pr-3 text-left text-xs hover:bg-panel2 ${here ? 'font-bold text-signal' : g.kind === 'missing' ? 'text-changed' : 'text-ink2'}`}
                       >
-                        <span className="min-w-0 flex-1 truncate" title={g.label}>{g.kind === 'missing' ? `missing: ${g.label}` : g.label.replace(/^role /, '')}</span>
+                        <span className="min-w-0 flex-1 truncate" title={g.label}>{g.kind === 'missing' ? `${g.broken ? 'YAML error' : 'missing'}: ${g.label}` : g.label.replace(/^role /, '')}</span>
                         {g.count > 0 && <span className="shrink-0 text-ink3">{g.count}</span>}
                       </button>
                     </li>

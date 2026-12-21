@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, X, Paperclip, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button, FieldLabel, TextInput } from './ui'
 import { consoleEntries, formatConsole } from '../lib/consoleCapture'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import MarkdownEditor from './MarkdownEditor'
 
 const MAX = 2000
@@ -96,6 +97,8 @@ export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
   const workTooBig = workText.length > WORKSPACE_MAX
   const total = files.reduce((s, f) => s + f.size, 0)
 
+  const boxRef = useRef(null)
+  useDialogFocus(boxRef, true)
   useEffect(() => {
     textRef.current?.focus()
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
@@ -167,6 +170,7 @@ export default function FeedbackDialog({ view, theme, getWorkspace, onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && (!message.trim() || status === 'sent')) onClose() }}>
       <div
         role="dialog"
+        ref={boxRef}
         aria-modal="true"
         aria-labelledby="feedback-title"
         onPaste={onPaste}

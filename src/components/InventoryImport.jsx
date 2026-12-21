@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, Copy, FileInput, Upload } from 'lucide-react'
 import { parseInventoryText } from '../lib/parseInventory'
+import { useDialogFocus } from '../lib/useDialogFocus'
 
 const isTextField = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'file'].includes(el.type)) || el.isContentEditable)
 
@@ -157,8 +158,8 @@ export function ImportSummary({ parsed, format, question, actions, onCancel }) {
  */
 export function ImportModal({ parsed, format, question, actions, onCancel }) {
   const boxRef = useRef(null)
+  useDialogFocus(boxRef, true)
   useEffect(() => {
-    boxRef.current?.querySelector('button')?.focus()
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)

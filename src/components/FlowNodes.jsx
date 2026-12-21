@@ -120,17 +120,17 @@ function HandlerNode({ data }) {
 function MissingNode({ data }) {
   const { item, selected } = data
   const inProject = item.cycle || item.depthLimited
-  const note = item.cycle ? 'circular: already expanded above'
+  const note = item.broken ? `YAML error, line ${item.broken.line}` : item.cycle ? 'circular: already expanded above'
     : item.depthLimited ? 'nested too deep to draw'
       : item.dynamic ? 'file name is decided at runtime'
         : 'not in the project'
   return (
-    <div className={`flex h-[58px] items-center gap-2.5 rounded-sm border-2 border-dashed px-2.5 ${selected ? 'border-signal bg-signalsoft' : inProject ? 'border-line2 bg-panel2' : 'border-changed bg-panel'}`}>
+    <div className={`flex h-[58px] items-center gap-2.5 rounded-sm border-2 border-dashed px-2.5 ${selected ? 'border-signal bg-signalsoft' : inProject ? 'border-line2 bg-panel2' : item.broken ? '!border-solid border-failed bg-panel' : 'border-changed bg-panel'}`}>
       <In /><Out />
-      <Pictogram icon={FileQuestion} size={30} tone={inProject ? 'muted' : 'changed'} />
+      <Pictogram icon={FileQuestion} size={30} tone={inProject ? 'muted' : item.broken ? 'failed' : 'changed'} />
       <div className="min-w-0">
         <div className="truncate text-sm font-bold leading-tight text-ink" title={item.label}>{item.label}</div>
-        <div className={`truncate text-xs ${inProject ? 'text-ink3' : 'text-changed'}`}>{note}</div>
+        <div className={`truncate text-xs ${inProject ? 'text-ink3' : item.broken ? 'text-failed' : 'text-changed'}`}>{note}</div>
       </div>
     </div>
   )

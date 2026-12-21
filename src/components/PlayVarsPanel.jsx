@@ -68,8 +68,10 @@ export default function PlayVarsPanel({ yamlText, plays, userVars, onUserVarsCha
   }, [plays])
 
   const handleChange = useCallback((key, value) => {
-    onUserVarsChange({ ...userVars, [key]: value })
-  }, [userVars, onUserVarsChange])
+    // Cleared means not set, except for a play var: there an empty value is a real override.
+    const { [key]: _was, ...rest } = userVars
+    onUserVarsChange(value === '' && playVarsDefaults[key] === undefined ? rest : { ...userVars, [key]: value })
+  }, [userVars, onUserVarsChange, playVarsDefaults])
 
   const handleReset = useCallback(() => {
     onUserVarsChange(playVarsDefaults)

@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { X, FileText, AlertTriangle } from 'lucide-react'
 import { Button, Pictogram, StatusChip } from './ui'
 
@@ -10,6 +11,8 @@ import { Button, Pictogram, StatusChip } from './ui'
 export default function RunLogPanel({ open, onClose, onLoad, onClear, log, match }) {
   const [text, setText] = useState('')
   const [error, setError] = useState(null)
+  const ref = useRef(null)
+  useDialogFocus(ref, open, { trap: false, initial: 'textarea' })
   if (!open) return null
 
   const load = (value) => {
@@ -27,7 +30,7 @@ export default function RunLogPanel({ open, onClose, onLoad, onClear, log, match
   }
 
   return (
-    <div className="absolute inset-x-0 top-0 z-40 border-b-2 border-ink bg-panel shadow-[0_16px_32px_-12px_rgb(0_0_0/0.35)]" role="dialog" aria-label="Run log">
+    <div className="absolute inset-x-0 top-0 z-40 border-b-2 border-ink bg-panel shadow-[0_16px_32px_-12px_rgb(0_0_0/0.35)]" role="dialog" aria-label="Run log" ref={ref} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="mx-auto flex max-w-5xl flex-col gap-3 p-4 md:flex-row">
         <div className="flex-1">
           <div className="mb-2 flex items-center gap-2">

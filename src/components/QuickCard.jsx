@@ -4,7 +4,8 @@ import { RefreshCw, Bell, AlertTriangle, Info, ExternalLink } from 'lucide-react
 import { getModuleArgs, getTaskLabel, getLoopSource } from '../lib/runModel'
 import { generateExplanation } from '../lib/humanSpeak'
 import { Pictogram, moduleIcon } from './ui'
-import { renderJinja2, displayValue } from '../lib/jinja2Engine'
+import { renderStrict, undefinedName, displayValue } from '../lib/jinja2Engine'
+import { UndefinedNote } from './PipelineView'
 
 function Field({ label, children }) {
   return (
@@ -15,16 +16,19 @@ function Field({ label, children }) {
   )
 }
 
-function ArgRow({ name, value, facts }) {
+function ArgRow({ name, value, facts, loopVar = null, onOpenFacts }) {
   const shown = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)
   const templated = typeof value === 'string' && /\{\{|\{%/.test(value)
-  const rendered = templated ? renderJinja2(value, facts) : null
+  const rendered = templated ? renderStrict(value, facts) : null
+  const missing = rendered?.undef ? undefinedName((value.match(/\{\{([\s\S]*?)\}\}/g) ?? []).map((x) => x.slice(2, -2)).join(' + '), facts) : null
   return (
     <div className="grid grid-cols-[minmax(90px,auto)_1fr] gap-3 py-1.5 border-b border-line last:border-0 text-xs">
       <span className="font-mono text-ink2">{name}</span>
       <div className="min-w-0 font-mono">
         <span className="text-ink break-all">{shown}</span>
-        {rendered && (
+        {rendered?.undef ? (
+          <p className="mt-0.5 font-sans leading-relaxed text-ink2">{loopVar && missing === loopVar ? 'Different for each item of the loop.' : <UndefinedNote name={missing} onOpenFacts={onOpenFacts} />}</p>
+        ) : rendered && (
           <div className={`mt-0.5 break-all ${rendered.error ? 'text-failed' : 'text-ink'}`}>
             = {rendered.error ? rendered.error : rendered.result || '(empty)'}
           </div>
@@ -34,10 +38,11 @@ function ArgRow({ name, value, facts }) {
   )
 }
 
-export default function QuickCard({ task, facts }) {
+export default function QuickCard({ task, facts, onOpenFacts }) {
   const { module, args } = useMemo(() => getModuleArgs(task), [task])
   const { text, warning, docUrl } = useMemo(() => generateExplanation(task), [task])
   const loop = getLoopSource(task)
+  const loopVar = loop ? task.loop_control?.loop_var ?? 'item' : null
 
   const argEntries = useMemo(() => {
     if (args === undefined || args === null) return []
@@ -78,7 +83,7 @@ export default function QuickCard({ task, facts }) {
         {argEntries.length > 0 && (
           <Field label="Arguments (templates worked out with your facts)">
             <div className="rounded-md border border-line bg-panel2 px-3">
-              {argEntries.map(([k, v]) => <ArgRow key={k} name={k} value={v} facts={facts} />)}
+              {argEntries.map(([k, v]) => <ArgRow key={k} name={k} value={v} facts={facts} loopVar={loopVar} onOpenFacts={onOpenFacts} />)}
             </div>
           </Field>
         )}

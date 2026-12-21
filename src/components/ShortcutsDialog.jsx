@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
+import { useDialogFocus } from '../lib/useDialogFocus'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 const mod = isMac ? '⌘' : 'Ctrl'
@@ -20,9 +21,9 @@ const KEYS = [
 
 export default function ShortcutsDialog({ open, onClose }) {
   const ref = useRef(null)
+  useDialogFocus(ref, open)
   useEffect(() => {
     if (!open) return undefined
-    ref.current?.querySelector('button')?.focus()
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)

@@ -250,15 +250,18 @@ function boolFix(expr, type) {
 // ── the check ────────────────────────────────────────────────────────────
 
 /**
- * files: { path: text }. Returns { findings, scanned }. Each finding:
+ * files: { path: text }. Returns { findings, scanned, unparsed }: unparsed lists
+ * the files whose YAML can't be read ({ file, line }), which weren't checked. Each finding:
  * { rule, severity, file, line, key, expr, message, fix }.
  */
 export function checkUpgrade(files) {
   const ctx = collectContext(files)
   const findings = []
   let scanned = 0
+  const unparsed = []
   for (const [file, text] of Object.entries(files)) {
     if (!/\.ya?ml$/i.test(file)) continue
+    try { loadAllYaml(text ?? '', { json: true }) } catch (e) { unparsed.push({ file, line: (e.mark?.line ?? 0) + 1 }); continue }
     scanned += 1
     const lines = (text ?? '').split('\n')
     const cursor = new Map()
@@ -346,5 +349,5 @@ export function checkUpgrade(files) {
     }
   }
   findings.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'breaks' ? -1 : 1) || a.file.localeCompare(b.file) || (a.line ?? 0) - (b.line ?? 0))
-  return { findings, scanned }
+  return { findings, scanned, unparsed }
 }

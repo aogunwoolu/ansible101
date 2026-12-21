@@ -29,7 +29,10 @@
   --ok: 30 120 52;
   --changed: 196 66 0;
   --failed: 190 30 30;
-  --skipped: 120 120 114;
+  --skipped: 112 112 106;
+  --ok-fill: 30 120 52;
+  --changed-fill: 190 64 0;
+  --failed-fill: 190 30 30;
   --code-bg: 255 255 255;
   /* Edge under the top bar: the bar's own colour on light, a line on dark where the bar would merge with the ground. */
   --bar-edge: 18 18 18;
@@ -49,15 +52,18 @@
   --sign-2: 30 30 29;
   --sign-ink: 255 255 255;
   --sign-ink-2: 160 160 154;
-  --signal: 30 108 210;
-  --signal-hover: 46 124 226;
+  --signal: 24 94 188;
+  --signal-hover: 36 110 208;
   --on-signal: 255 255 255;
   --signal-soft: 22 44 78;
   --signal-ink: 132 180 246;
   --ok: 102 190 110;
   --changed: 255 140 70;
   --failed: 248 100 96;
-  --skipped: 140 140 134;
+  --skipped: 150 150 144;
+  --ok-fill: 34 124 58;
+  --changed-fill: 184 72 12;
+  --failed-fill: 192 44 42;
   --code-bg: 30 30 29;
   --bar-edge: 58 58 55;
   color-scheme: dark;

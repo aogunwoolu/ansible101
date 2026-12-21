@@ -11,6 +11,7 @@ import { renderJinja2, displayValue } from '../lib/jinja2Engine'
 import { countTasks } from '../lib/runModel'
 import { findRequirements, requirementForRole } from '../lib/requirements'
 import { STATUS_LABEL } from '../lib/runLog'
+import { explainYaml } from '../lib/explainErrors'
 import { Pictogram, StatusChip, Button, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, SourceLink, isMadeUpSource } from './ui'
 
 const VAR_REF_RE = /\{\{[\s-]*([a-zA-Z_]\w*)|(?:if|elif|when|for\s+\w+\s+in)\s+([a-zA-Z_]\w*)/g
@@ -183,26 +184,11 @@ export default function TaskPanel({
     )
   }
 
-  const crumbs = (entry.parents ?? []).filter((p) => p.kind === 'play' || p.kind === 'group')
-
   return (
     <div className="h-full overflow-y-auto">
       <div className="border-b border-line p-4">
-        {crumbs.length > 0 && (
-          <nav aria-label="Where this runs" className="mb-2 flex flex-wrap items-center gap-1 text-xs text-ink2">
-            {crumbs.map((c, i) => (
-              <React.Fragment key={c.key}>
-                {i > 0 && <ChevronRight size={11} className="text-ink3" />}
-                <button onClick={() => onSelect(c.key)} className="max-w-[180px] truncate hover:text-ink hover:underline">{c.label}</button>
-              </React.Fragment>
-            ))}
-          </nav>
-        )}
+        {/* Where it runs, its file:line and its number are in the location band above: not said twice. */}
         <Header item={item} />
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <JumpLink file={item.sourceFile} line={item.line} onJump={onJump} />
-          {item.n && <span className="text-xs text-ink3">task {item.n} of {model.taskCount}</span>}
-        </div>
         <Outcome item={item} statusByKey={statusByKey} logHosts={logHosts} />
       </div>
       <div className="p-4">
@@ -227,11 +213,11 @@ export default function TaskPanel({
 
 function Header({ item }) {
   const icon = item.kind === 'play' ? Layers3 : item.kind === 'group' ? GROUP_ICONS[item.groupKind] : item.kind === 'handler' ? Bell : item.kind === 'missing' ? FileQuestion : moduleIcon(item.module)
-  const kind = item.kind === 'group' ? item.groupKind : item.kind === 'task' ? item.module : item.kind
+  const kind = item.kind === 'group' ? item.groupKind : item.kind === 'task' ? item.module : item.broken ? 'file with a YAML error' : item.kind
   return (
     <div className="flex items-start gap-3">
-      <Pictogram icon={icon} size={36} tone={item.kind === 'missing' ? 'changed' : 'sign'} />
-      <div className="min-w-0">
+      <Pictogram icon={icon} size={36} tone={item.broken ? 'failed' : item.kind === 'missing' ? 'changed' : 'sign'} />
+      <div className="min-w-0 pr-8">
         <h2 className="text-lg font-bold leading-snug break-words">{item.label}</h2>
         {kind && <div className="text-xs text-ink2">{kind}</div>}
       </div>
@@ -248,7 +234,7 @@ function Outcome({ item, statusByKey, logHosts }) {
       <div className="mt-3 flex items-center gap-2 text-sm">
         <StatusChip status={st} />
         <span className="text-ink2">
-          {item.cond ? (item.skipped ? 'its condition is false for your facts' : 'its condition is true for your facts') : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
+          {item.broken ? 'Ansible stops when it reads this file' : item.cond ? (item.skipped ? 'its condition is false for your facts' : 'its condition is true for your facts') : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
         </span>
       </div>
     )
@@ -310,7 +296,7 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
     )
   }
 
-  if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} files={files} />
+  if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} onJump={onJump} files={files} />
 
   return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} madeUp={madeUp} />
 }
@@ -441,7 +427,22 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp
   )
 }
 
-function Missing({ item, onAddFile, files }) {
+function Missing({ item, onAddFile, onJump, files }) {
+  if (item.broken) {
+    const { path, line, message } = item.broken
+    const { hint, url } = explainYaml(message, String(files?.[path] ?? '').split('\n')[line - 1])
+    return (
+      <>
+        <p className="text-sm leading-relaxed"><code className="font-mono">{path}</code> is in the project, but its YAML doesn&apos;t parse, so its tasks can&apos;t be shown.</p>
+        {hint && <p className="mt-2 text-sm leading-relaxed">{hint}</p>}
+        <p className="mt-2 text-xs text-ink2">Line {line}. The parser says: {message}.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button size="sm" icon={MapPin} onClick={() => onJump(path, line)}>Show line {line}</Button>
+          {url && <a href={url} target="_blank" rel="noreferrer" className="text-xs text-signalink underline underline-offset-2">More about this error</a>}
+        </div>
+      </>
+    )
+  }
   const req = item.missingKind === 'role' && item.roleName && files ? requirementForRole(findRequirements(files), item.roleName) : null
   if (req && !item.dynamic && !item.cycle) {
     return (

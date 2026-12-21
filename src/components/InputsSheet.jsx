@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import { SlidersHorizontal, X } from 'lucide-react'
 import { extractRuntimeVars } from '../lib/precedence'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import ExtraVarsPanel from './ExtraVarsPanel'
 import RuntimeMocksPanel from './RuntimeMocksPanel'
 import MockContextPanel from './MockContextPanel'
@@ -24,9 +25,9 @@ export default function InputsSheet({
   playbookText, plays, userVars, setUserVars,
 }) {
   const ref = useRef(null)
+  useDialogFocus(ref, open, { trap: false })
   useEffect(() => {
     if (!open) return undefined
-    ref.current?.querySelector('button')?.focus({ preventScroll: true })
     const onKey = (e) => { if (e.key === 'Escape' && ref.current?.contains(document.activeElement)) onClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -49,7 +50,7 @@ export default function InputsSheet({
       <p className="shrink-0 px-3 pt-2 text-xs text-ink2">Values Ansible would only know when it runs. Run order, Variables and Checks all use them.</p>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         <ExtraVarsPanel candidateFiles={varsFiles} picked={picked} onTogglePick={togglePick} pairs={pairs} onPairsChange={setPairs} />
-        <RuntimeMocksPanel runtimeVars={runtimeVars} mocks={mocks} onMockChange={(name, value) => setMocks((m) => ({ ...m, [name]: value }))} />
+        <RuntimeMocksPanel runtimeVars={runtimeVars} mocks={mocks} onMockChange={(name, value) => setMocks((m) => { const { [name]: _was, ...rest } = m; return value === '' ? rest : { ...rest, [name]: value } })} />
         <MockContextPanel facts={facts} onFactsChange={setFacts} defaultCollapsed />
         <PlayVarsPanel yamlText={playbookText} plays={plays} userVars={userVars} onUserVarsChange={setUserVars} />
       </div>

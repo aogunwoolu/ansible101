@@ -39,8 +39,8 @@ export function Pictogram({ icon: Icon, size = 28, tone = 'sign', className = ''
     sign: 'bg-sign text-signink pictogram-sign',
     signal: 'bg-signal text-onsignal',
     muted: 'bg-line text-ink2',
-    failed: 'bg-failed text-white',
-    changed: 'bg-changed text-white',
+    failed: 'bg-failedfill text-white',
+    changed: 'bg-changedfill text-white',
   }
   return (
     <span className={`inline-grid shrink-0 place-items-center rounded-sm ${tones[tone]} ${className}`} style={{ width: size, height: size }} aria-hidden="true">
@@ -55,7 +55,7 @@ export function Button({ variant = 'outline', size = 'md', icon: Icon, children,
     outline: 'bg-panel text-ink border-ink hover:bg-panel2',
     quiet: 'bg-transparent text-ink2 border-transparent hover:text-ink hover:bg-panel2',
     onsign: 'bg-transparent text-signink border-signink2/60 hover:border-signink',
-    danger: 'bg-failed text-white border-failed',
+    danger: 'bg-failedfill text-white border-failedfill',
   }[variant]
   const s = size === 'sm' ? 'h-7 px-2 text-xs gap-1.5' : 'h-9 px-3 text-sm gap-2'
   return (
@@ -72,10 +72,10 @@ export function Button({ variant = 'outline', size = 'md', icon: Icon, children,
 
 const STATUS_STYLE = {
   // Observed (from a pasted run log): solid
-  ok: 'bg-ok text-white border-ok',
-  changed: 'bg-changed text-white border-changed',
-  failed: 'bg-failed text-white border-failed',
-  unreachable: 'bg-failed text-white border-failed',
+  ok: 'bg-okfill text-white border-okfill',
+  changed: 'bg-changedfill text-white border-changedfill',
+  failed: 'bg-failedfill text-white border-failedfill',
+  unreachable: 'bg-failedfill text-white border-failedfill',
   ignored: 'bg-panel text-failed border-failed',
   rescued: 'bg-panel text-changed border-changed',
   skipped: 'bg-panel text-skipped border-skipped line-through',
@@ -84,11 +84,12 @@ const STATUS_STYLE = {
   willrun: 'bg-panel text-ink border-ink',
   willskip: 'bg-panel text-skipped border-skipped border-dashed',
   missing: 'bg-panel text-changed border-changed border-dashed',
+  broken: 'bg-failedfill text-white border-failedfill',
 }
 
 const STATUS_TEXT = {
   ok: 'ok', changed: 'changed', failed: 'failed', unreachable: 'unreachable', ignored: 'failed, ignored',
-  rescued: 'rescued', skipped: 'skipped', notrun: 'did not run', willrun: 'will run', willskip: 'will skip', missing: 'missing',
+  rescued: 'rescued', skipped: 'skipped', notrun: 'did not run', willrun: 'will run', willskip: 'will skip', missing: 'missing', broken: 'YAML error',
 }
 
 export function StatusChip({ status, className = '', title }) {
@@ -96,7 +97,7 @@ export function StatusChip({ status, className = '', title }) {
   return (
     <span
       title={title}
-      className={`inline-flex h-[22px] min-w-[74px] items-center justify-center rounded-sm border-2 px-1.5 text-xs font-bold leading-none ${STATUS_STYLE[status] ?? STATUS_STYLE.willrun} ${className}`}
+      className={`inline-flex h-[22px] min-w-[74px] items-center justify-center whitespace-nowrap rounded-sm border-2 px-1 text-xs font-bold leading-none ${STATUS_STYLE[status] ?? STATUS_STYLE.willrun} ${className}`}
     >
       {STATUS_TEXT[status] ?? status}
     </span>
@@ -106,7 +107,7 @@ export function StatusChip({ status, className = '', title }) {
 /** Predicted state for an item when no run log is loaded. */
 export function predictedStatus(item) {
   if (!item) return null
-  if (item.kind === 'missing') return 'missing'
+  if (item.kind === 'missing') return item.broken ? 'broken' : 'missing'
   if (item.kind === 'handler') return item.notifiedBy?.length ? 'willrun' : 'willskip'
   return item.skipped ? 'willskip' : 'willrun'
 }
@@ -214,7 +215,7 @@ export function SourceLink({ files, source, name, onJump, madeUp = false, onSign
 /** What a role with nothing to run says, in Run order and Graph alike (item.emptyNote from runModel). */
 export const EMPTY_TITLE = {
   'vars only': 'This role has no tasks: it only sets defaults or vars',
-  'no tasks': 'This role has no tasks',
+  'no tasks': 'There are no tasks in it',
 }
 
 /**

@@ -84,6 +84,17 @@ export default function ResolveView({
   const [diffOnly, setDiffOnly] = useState(persisted.diffOnly ?? true)
   const [selectedVar, setSelectedVar] = useState(null)
 
+  // Esc closes the variable, as it closes a task. Menus, dialogs and text boxes use it first.
+  useEffect(() => {
+    if (!selectedVar) return undefined
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName) || document.querySelector('[role="listbox"], [role="menu"], [aria-modal="true"], [data-filter-menu]')) return
+      setSelectedVar(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selectedVar])
+
   const [isMobile, setIsMobile] = useState(() => globalThis.matchMedia?.('(max-width: 767px)').matches ?? false)
   useEffect(() => {
     const mq = globalThis.matchMedia('(max-width: 767px)')
@@ -675,7 +686,7 @@ function FilterMenu({ options }) {
         <SlidersHorizontal size={12} /> Filter{on ? ` (${on})` : ''}
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-30 mt-1 w-64 rounded-sm border-2 border-ink bg-panel p-1 shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
+        <div data-filter-menu className="absolute right-0 top-full z-30 mt-1 w-64 rounded-sm border-2 border-ink bg-panel p-1 shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
           {options.map((o) => (
             <button key={o.key} type="button" aria-pressed={o.checked} onClick={() => o.onChange(!o.checked)}
               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-ink hover:bg-panel2">

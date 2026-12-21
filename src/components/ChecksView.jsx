@@ -22,7 +22,7 @@ function Warning({ f, onJump, onSelect, onMute }) {
     <li className="border-t border-line px-4 py-3 first:border-t-0">
       <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
         {error ? (
-          <span className="inline-flex h-[22px] items-center gap-1 rounded-sm border-2 border-failed bg-failed px-1.5 text-xs font-bold leading-none text-white">
+          <span className="inline-flex h-[22px] items-center gap-1 rounded-sm border-2 border-failedfill bg-failedfill px-1.5 text-xs font-bold leading-none text-white">
             <CircleX size={12} strokeWidth={2.6} /> Will fail
           </span>
         ) : (
@@ -51,7 +51,7 @@ function Warning({ f, onJump, onSelect, onMute }) {
           <p className="min-w-0 max-w-[46em] flex-1 text-sm leading-relaxed text-ink"><b>Fix:</b> <Prose text={f.fix} needle={f.needle} /></p>
         </div>
       )}
-      {onMute && (
+      {onMute && f.rule !== 'yaml-error' && (
         <button type="button" onClick={() => onMute(f.rule)} className="mt-2 inline-flex items-center gap-1 text-xs text-ink3 underline decoration-1 underline-offset-2 hover:text-ink">
           <EyeOff size={11} /> Don&apos;t show this kind of warning
         </button>
@@ -61,7 +61,7 @@ function Warning({ f, onJump, onSelect, onMute }) {
 }
 
 const PAUSE_WHY = {
-  missing: 'some roles or files it uses aren’t loaded',
+  missing: 'some roles or files it uses aren’t loaded or can’t be read',
   'no-inventory': 'there’s no inventory',
   'no-vars': 'no group_vars, host_vars or role defaults are loaded',
   dynamic: 'a task loads variables from a file whose name depends on other variables',
@@ -75,7 +75,7 @@ const PAUSE_WHY = {
   templated: 'a task’s file name is built from other variables, so what that file reads can’t be seen',
 }
 const HOW_TO_RUN = {
-  missing: 'Add the missing files to run them.',
+  missing: 'Add or fix those files to run them.',
   'no-inventory': 'Add the inventory to run them.',
   'no-vars': 'Add group_vars or role defaults to run them.',
   dynamic: 'Give those variables test values in Inputs to run them.',
@@ -226,7 +226,7 @@ export default function ChecksView({ warnings, upgrade, dependencies = null, mut
   const shown = onlyErrors ? errors : findings
   const paused = warnings?.paused ?? []
   const missing = warnings?.missing ?? []
-  const anyBad = errors.length > 0 || (upgrade?.findings ?? []).some((f) => f.severity === 'breaks')
+  const anyBad = errors.length > 0 || (upgrade?.findings ?? []).some((f) => f.severity === 'breaks') || (upgrade?.unparsed?.length ?? 0) > 0
   const anything = findings.length > 0 || (upgrade?.findings.length ?? 0) > 0
 
   return (
@@ -236,7 +236,7 @@ export default function ChecksView({ warnings, upgrade, dependencies = null, mut
         {/* On a phone the switches drop to their own line instead of squeezing the answer. */}
         <div className="min-w-0 flex-1 basis-52">
           <h2 className="text-sm font-bold">
-            {warnings || upgrade ? [warnings && warningSummary(warnings), upgrade && upgradeSummary(upgrade)].filter(Boolean).join('. ') : 'Checks are off'}
+            {warnings || upgrade ? [warnings && warningSummary(warnings), upgrade && upgradeSummary(upgrade)].filter(Boolean).join('. ') : checks.warnings ? 'No playbook to check yet' : 'Checks are off'}
           </h2>
           {warnings && warnings.hostsTotal > 0 && !paused.some((p) => p.why === 'no-inventory' || p.why === 'dynamic-inventory') && (
             <p className="text-xs text-ink3">Read without running it, for {warnings.hostsChecked === warnings.hostsTotal ? `${warnings.hostsTotal} host${warnings.hostsTotal === 1 ? '' : 's'}` : `the first ${warnings.hostsChecked} of ${warnings.hostsTotal} hosts`}.</p>
@@ -272,13 +272,13 @@ export default function ChecksView({ warnings, upgrade, dependencies = null, mut
             <button type="button" onClick={onUnmuteAll} className="text-signalink underline decoration-1 underline-offset-2 hover:decoration-2">Show {muted.length === 1 ? 'it' : 'them'} again</button>
           </p>
         )}
-        {warnings && (
+        {warnings && !warnings.unread && (
           <p className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
             <span className="inline-block max-w-[46em]">What will fail is confirmed against real runs of ansible-core 2.17 and 2.22. Anything that depends on -e, gathered facts or a dynamic inventory is left alone unless you give it a value in Inputs.</span>
           </p>
         )}
         {upgrade && <UpgradeSection result={upgrade} onJump={onJump} />}
-        {!warnings && !upgrade && (
+        {!checks.warnings && !upgrade && (
           <div className="px-4 py-10 text-center text-sm text-ink2">
             Turn on <b>Warnings</b> to see what Ansible will stop on and what&apos;s probably a mistake, or <b>2.19 upgrade</b> to see what changes in ansible-core 2.19.
           </div>

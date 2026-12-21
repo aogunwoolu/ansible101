@@ -312,6 +312,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               value={newGroup}
               onChange={(e) => setNewGroup(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAddGroup()}
+              aria-label="New group name"
               placeholder="new group name…"
               className="h-9 flex-1 rounded-sm border-2 border-line2 bg-panel px-2.5 text-sm text-ink outline-none placeholder:text-ink3 focus:border-signal sm:h-8"
             />

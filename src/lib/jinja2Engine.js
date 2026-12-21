@@ -307,6 +307,7 @@ function getEnv() {
   })
 
   const add = (name, fn) => env.addFilter(name, (val, ...rest) => {
+    if (strict && val === undefined && !TAKES_UNDEFINED.has(name)) throw new Error(UNDEFINED_MARK)
     const { pos, kw } = splitArgs(rest)
     return fn(val, pos, kw)
   })
@@ -590,11 +591,32 @@ function getEnv() {
   }
 
   env.addFilter('__a101_capture', (v) => { captured.value = v; return '' })
-  env.addFilter('__a101_display', (v) => displayValue(v))
+  env.addFilter('__a101_display', (v) => {
+    if (strict && v === undefined) throw new Error(UNDEFINED_MARK)
+    return displayValue(v)
+  })
   return env
 }
 
 const captured = { value: undefined }
+
+// Strict: an undefined value reaching a filter or the output stops, as it does in
+// Ansible (checked in 2.18 and 2.22). The run model stays lenient: there, a value the
+// project doesn't show is a gap in what's loaded, not an error.
+let strict = false
+const UNDEFINED_MARK = '__a101_undefined'
+export const TAKES_UNDEFINED = new Set(['default', 'd', 'mandatory', 'type_debug'])
+const NOT_NAMES = new Set(['if', 'else', 'and', 'or', 'not', 'in', 'is', 'true', 'false', 'none', 'True', 'False', 'None', 'omit', 'for'])
+
+/** The first variable an expression reads that context doesn't have, or null. */
+export function undefinedName(expr, context = {}) {
+  const bare = String(expr).replace(/(["'])(?:\\.|(?!\1).)*\1/g, '""').replace(/\|\s*[\w.]+/g, '|').replace(/\bis\s+(not\s+)?\w+/g, 'is')
+  for (const m of bare.matchAll(/(?<![\w.])([A-Za-z_]\w*)(?!\s*=(?!=))/g)) if (!NOT_NAMES.has(m[1]) && !(m[1] in context)) return m[1]
+  return null
+}
+
+/** Every filter name the engine can run. */
+export const filterNames = () => Object.keys(getEnv().filters).filter((n) => !n.startsWith('__'))
 
 /** How Ansible would print a value inside a template. */
 export function displayValue(v) {
@@ -633,6 +655,19 @@ export function evaluateExpression(expr, context = {}) {
     return { value: undefined, error: cleanError(err) }
   }
 }
+
+/** undef: the result is undefined; stopped: an undefined value reached a filter or the output on the way. */
+function strictly(run) {
+  strict = true
+  try {
+    const r = run()
+    if (r.error?.includes(UNDEFINED_MARK)) return { ...r, error: null, undef: true, stopped: true }
+    return { ...r, undef: !r.error && r.value === undefined, stopped: false }
+  } finally { strict = false }
+}
+const withOmit = (context) => ('omit' in context ? context : { ...context, omit: OMIT })
+export const evaluateStrict = (expr, context = {}) => strictly(() => evaluateExpression(expr, withOmit(context)))
+export const renderStrict = (template, context = {}) => strictly(() => renderJinja2(template, context))
 
 /**
  * Render a template string. A bare expression (no braces) is treated as
@@ -681,6 +716,6 @@ function cleanError(err) {
   return msg
     .replace(/^\(unknown path\)\s*/, '')
     .replace(/\s*\[Line \d+, Column \d+\]\s*/g, ' ')
-    .replace(/__a101_(capture|display)/g, '')
+    .replace(/__a101_(capture|display)\b/g, '')
     .trim()
 }

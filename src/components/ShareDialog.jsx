@@ -9,8 +9,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import yaml from 'js-yaml'
 import { loadYaml } from '../lib/yamlSchema'
 import { Share2, X, Link2, Download, Lock, ShieldCheck, AlertTriangle, ChevronRight } from 'lucide-react'
-import { Button, FieldLabel } from './ui'
+import { Button, FieldLabel, PathLine } from './ui'
 import { encodeState, encodeLockedState, shareUrlFor, MAX_LINK_HASH, shareFileContent, SHARE_FILE_EXT } from '../lib/shareUrl'
+import { useDialogFocus } from '../lib/useDialogFocus'
 import { filesToShare, findSecrets, replaceSecrets, taskYaml, PLACEHOLDER, kb } from '../lib/shareKit'
 
 const VIEW_LABEL = { run: 'Run order', graph: 'Graph', resolve: 'Variables', checks: 'Checks', upgrade: 'Checks' }
@@ -46,8 +47,8 @@ export default function ShareDialog({
   const [showLeft, setShowLeft] = useState(false)
   const boxRef = useRef(null)
 
+  useDialogFocus(boxRef, true)
   useEffect(() => {
-    boxRef.current?.querySelector('button, input')?.focus()
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
@@ -67,7 +68,7 @@ export default function ShareDialog({
   const scanned = useMemo(() => [
     ...(mainName ? [{ name: mainName, content: mainContent ?? '' }] : []),
     ...keep,
-    ...(factsText ? [{ name: 'mock facts', content: factsText }] : []),
+    ...(factsText ? [{ name: 'facts', content: factsText }] : []),
   ], [mainName, mainContent, keep, factsText])
   const secrets = useMemo(() => (isLimits ? [] : findSecrets(scanned)), [isLimits, scanned])
   const [skip, setSkip] = useState(() => new Set()) // secrets the person chose to keep
@@ -79,8 +80,8 @@ export default function ShareDialog({
     const fixed = replaceSecrets(scanned, chosen)
     const get = (name) => fixed.find((f) => f.name === name)?.content
     let sharedFacts = facts
-    if (factsText && chosen.some((s) => s.file === 'mock facts')) {
-      try { sharedFacts = loadYaml(get('mock facts')) } catch { sharedFacts = facts }
+    if (factsText && chosen.some((s) => s.file === 'facts')) {
+      try { sharedFacts = loadYaml(get('facts')) } catch { sharedFacts = facts }
     }
     const files = isPlaybook && !taskOnly ? fixed.filter((f) => keep.some((k) => k.name === f.name)).map((f) => ({ ...keep.find((k) => k.name === f.name), content: f.content })) : []
     const view = withView && isPlaybook && !taskOnly ? viewState : null
@@ -208,11 +209,12 @@ export default function ShareDialog({
                 <ul className="max-h-40 overflow-y-auto">
                   {secrets.map((s) => (
                     <li key={s.id}>
-                      <label className="flex cursor-pointer items-center gap-2 py-1 text-xs">
+                      <label className="flex cursor-pointer items-start gap-2 py-1.5 text-xs">
                         <input type="checkbox" checked={!skip.has(s.id)} onChange={(e) => setSkip((prev) => { const n = new Set(prev); if (e.target.checked) n.delete(s.id); else n.add(s.id); return n })} className="h-4 w-4 shrink-0 accent-[rgb(var(--signal))]" />
-                        <span className="min-w-0 truncate font-mono text-ink">{s.key}</span>
-                        <span className="shrink-0 font-mono text-ink3">{s.preview}</span>
-                        <span className="ml-auto shrink-0 truncate font-mono text-ink3" title={`${s.file}:${s.line}`}>{s.file}:{s.line}</span>
+                        <span className="min-w-0 flex-1 font-mono">
+                          <span className="block break-all text-ink"><b>{s.key}</b> <span className="text-ink2">{s.preview}</span></span>
+                          <span className="flex text-ink2"><PathLine path={s.file} line={s.line} /></span>
+                        </span>
                       </label>
                     </li>
                   ))}

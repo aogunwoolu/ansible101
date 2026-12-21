@@ -32,7 +32,7 @@ const EXAMPLES = [
  * The start screen: the same shell as the rest of the app, with the input
  * as the main surface. No pitch; just ways in.
  */
-export default function Landing({ onText, onFiles, onSample, onMode, onResume, lastSession, onTour, onAbout, onFeedback, theme, onToggleTheme }) {
+export default function Landing({ onText, onFiles, onSample, onMode, sessions = [], onTour, onAbout, onFeedback, theme, onToggleTheme }) {
   const news = useWhatsNew()
   const [keysOpen, setKeysOpen] = useState(false)
   const closeKeys = useCallback(() => setKeysOpen(false), [])
@@ -88,20 +88,20 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
       onDragLeave={(e) => { if (!rootRef.current?.contains(e.relatedTarget)) setDragOver(false) }}
       onDrop={handleDrop}
     >
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink md:gap-4 md:px-4">
-        <h1 className="px-2 text-lg font-bold">Ansible101<span className="sr-only">: see what an Ansible playbook will do before you run it</span></h1>
-        <nav aria-label="Mode" className="flex h-full items-stretch">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-[rgb(var(--bar-edge))] bg-sign px-2 text-signink md:h-12 md:flex-nowrap md:gap-4 md:px-4">
+        <h1 className="px-2 text-lg font-bold leading-[48px]">Ansible101<span className="sr-only">: see what an Ansible playbook will do before you run it</span></h1>
+        <nav aria-label="Mode" className="order-last flex h-10 w-full items-stretch md:order-none md:h-full md:w-auto">
           {MODES.map(({ key, label, Icon }) => (
-            <button key={key} onClick={() => onMode(key)} title={label} className="flex items-center gap-2 px-2.5 text-sm text-signink2 hover:text-signink md:px-3.5">
-              <Icon size={16} />
-              <span className="hidden md:inline">{label}</span>
+            <button key={key} onClick={() => onMode(key)} className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap px-1 text-sm text-signink2 hover:text-signink md:flex-none md:px-3.5">
+              <Icon size={16} className="hidden md:block" />
+              {label}
             </button>
           ))}
         </nav>
         <div className="relative ml-auto" ref={menuRef}>
-          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-haspopup="menu" aria-expanded={menuOpen} className="relative grid h-8 w-8 place-items-center rounded-sm text-signink2 hover:text-signink">
+          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-label={news.unseen ? 'More (something new)' : 'More'} aria-haspopup="menu" aria-expanded={menuOpen} className="relative grid h-11 w-11 place-items-center rounded-sm text-signink2 hover:text-signink md:h-8 md:w-8">
             <MoreHorizontal size={18} />
-            {news.unseen && <NewDot className="right-1 top-1 text-signink" />}
+            {news.unseen && <NewDot className="right-2.5 top-2.5 text-signink md:right-1 md:top-1" />}
           </button>
           {menuOpen && (
             <MenuList label="More" onClose={closeMenu} className="absolute right-0 top-full z-50 mt-1 w-56 rounded-sm border-2 border-ink bg-panel p-1 text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
@@ -168,22 +168,24 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
         </section>
 
         <aside className="w-full shrink-0 overflow-y-auto md:w-[360px] lg:w-[400px]">
-          {lastSession && (
+          {sessions.length > 0 && (
             <section className="border-b border-line p-4">
-              <h2 className="mb-2 flex items-center gap-2 text-sm font-bold"><History size={15} /> Pick up where you left off</h2>
-              <button onClick={onResume} className="group flex w-full items-center gap-3 rounded-sm border-2 border-ink bg-panel p-3 text-left hover:bg-signalsoft">
+              <h2 className="mb-2 flex items-center gap-2 text-lg font-bold"><History size={16} /> Pick up where you left off</h2>
+              {sessions.map((s) => (
+              <button key={s.summary} onClick={s.open} className="group mb-2 flex w-full last:mb-0 items-center gap-3 rounded-sm border-2 border-ink bg-panel p-3 text-left hover:bg-signalsoft">
                 <Pictogram icon={Layers3} size={32} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-mono text-sm font-bold">{lastSession.mainPath}</span>
-                  <span className="block truncate text-xs text-ink2">{lastSession.summary}</span>
+                  <span className="block truncate font-mono text-sm font-bold">{s.mainPath}</span>
+                  <span className="block truncate text-xs text-ink2">{s.summary}</span>
                 </span>
                 <ArrowRight size={16} className="shrink-0" />
               </button>
+              ))}
             </section>
           )}
 
           <section className="border-b border-line p-4">
-            <h2 className="mb-1 text-sm font-bold">Examples</h2>
+            <h2 className="mb-1 text-lg font-bold">Examples</h2>
             <ul>
               {EXAMPLES.map((d) => (
                 <li key={d.key}>
@@ -200,7 +202,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
           </section>
 
           <section className="border-b border-line p-4 text-sm">
-            <h2 className="mb-2 font-bold">Shortcuts</h2>
+            <h2 className="mb-2 text-lg font-bold">Shortcuts</h2>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-ink2">
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">{MOD}+V</kbd></dt><dd>paste anywhere to open</dd>
               <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">↑ ↓</kbd></dt><dd>move through the run</dd>
@@ -212,7 +214,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, onResume, l
             </dl>
           </section>
 
-          <section className="p-4 text-xs leading-relaxed text-ink2">
+          <section className="p-4 text-xs leading-relaxed text-ink2 max-md:[&_a]:inline-block max-md:[&_a]:py-2.5">
             <p className="flex gap-2"><ShieldCheck size={15} className="mt-px shrink-0 text-ink" /> Runs entirely in this browser. Nothing you paste or open is uploaded. <a href="/about" className="underline underline-offset-2 hover:text-ink">Privacy</a></p>
             <p className="mt-3 text-ink3">
               Ansible® is a trademark of Red Hat, LLC. Not affiliated with Red Hat.{' '}

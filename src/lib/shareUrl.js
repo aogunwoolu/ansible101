@@ -310,6 +310,25 @@ export function loadLocalSession() {
   return loadLocal()
 }
 
+// The session before this one, kept when another project replaces it.
+const LS_PREVIOUS = 'ansible101:project-previous'
+
+/** Best effort: one too big for localStorage can still be reopened until the tab closes. */
+export function savePrevious(state) {
+  try { globalThis.localStorage.setItem(LS_PREVIOUS, JSON.stringify(compactState(state.yaml, state.facts, state.extraFiles, { mainPath: state.mainPath }))) } catch { /* too big, or storage blocked */ }
+}
+export function loadPrevious() {
+  try {
+    const payload = globalThis.localStorage.getItem(LS_PREVIOUS)
+    return payload ? expandState(JSON.parse(payload)) : null
+  } catch { return null }
+}
+/** Start over: forget the saved session and the one before it. */
+export function clearSessions() {
+  try { globalThis.localStorage.removeItem(LS_PROJECT); globalThis.localStorage.removeItem(LS_PREVIOUS) } catch { /* storage blocked */ }
+  idbDelete(IDB_FALLBACK_KEY)
+}
+
 function loadLocal() {
   try {
     const payload = globalThis.localStorage.getItem(LS_PROJECT)

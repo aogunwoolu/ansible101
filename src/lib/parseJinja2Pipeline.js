@@ -5,7 +5,9 @@
  * show the value after every filter.
  */
 import { describeFilter } from './filterTranslations'
-import { evaluateExpression, renderJinja2 } from './jinja2Engine'
+import { evaluateStrict, renderStrict, undefinedName, filterNames, TAKES_UNDEFINED } from './jinja2Engine'
+import { REFERENCE_FILTERS } from './referenceNames'
+import { closestName, explainJinja } from './explainErrors'
 
 const SINGLE_EXPR_RE = /^\s*\{\{-?([\s\S]*?)-?\}\}\s*$/
 
@@ -77,13 +79,32 @@ export function parseJinja2Pipeline(raw) {
   return steps
 }
 
+/** Why a step failed: a filter Ansible101 can't run, a mistyped one, or a syntax error. */
+function failure(error) {
+  const name = error.match(/filter not found:\s*(\S+)/)?.[1]
+  if (!name) { const { text, url } = explainJinja(error); return { error: text ?? error, detail: text ? error : null, helpUrl: url } }
+  // Real filters this engine doesn't have (json_query, a collection's own) work in Ansible.
+  if (name.includes('.') || REFERENCE_FILTERS.has(name)) return { unsupported: true, error: `Ansible101 can’t run ${name} here, so the value stops being known. Ansible can run it.` }
+  const near = closestName(name, new Set([...filterNames(), ...REFERENCE_FILTERS]))
+  return { error: `There’s no filter called ${name}${near ? `. Did you mean ${near}?` : ', unless a collection or filter plugin of yours has it.'}` }
+}
+
+/**
+ * Each step with its value. The first that can't give one ends the chain, as in
+ * Ansible: it gets error or undefinedStop, and the rest get notRun.
+ */
 export function evaluatePipeline(steps, context) {
-  return steps.map((step) => {
-    if (step.type === 'template') {
-      const { result, error } = renderJinja2(step.template, context)
-      return { ...step, result, error }
+  let stopped = false
+  return steps.map((step, i) => {
+    if (stopped) return { ...step, notRun: true }
+    const template = step.type === 'template'
+    const r = template ? renderStrict(step.template, context) : evaluateStrict(step.expr, context)
+    if (r.error) { stopped = true; return { ...step, ...failure(r.error) } }
+    // default() and the like are there to take an undefined value.
+    if (r.undef && (r.stopped || !TAKES_UNDEFINED.has(steps[i + 1]?.name))) {
+      stopped = true
+      return { ...step, undefinedStop: true, undefinedName: undefinedName(template ? (step.template.match(/\{\{([\s\S]*?)\}\}/g) ?? []).map((x) => x.slice(2, -2)).join(' + ') : step.expr, context) }
     }
-    const { value, error } = evaluateExpression(step.expr, context)
-    return { ...step, result: value, error }
+    return { ...step, result: template ? r.result : r.value }
   })
 }

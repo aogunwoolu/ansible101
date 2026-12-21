@@ -38,13 +38,14 @@ export default function RuntimeMocksPanel({ runtimeVars = [], mocks = {}, onMock
               <span className={`justify-self-start text-xs px-1 py-px rounded-sm bg-panel2 border border-line ${KIND_COLOR[rv.kind] ?? 'text-ink2'}`}>
                 {rv.kind}
               </span>
-              <label className="text-xs font-mono text-ink2 truncate" title={`${rv.name}: ${LEVEL_LABEL[rv.level]} (level ${rv.level})`}>
+              <label htmlFor={`mock-${rv.name}-${rv.level}`} className="text-xs font-mono text-ink2 truncate" title={`${rv.name}: ${LEVEL_LABEL[rv.level]} (level ${rv.level})`}>
                 {rv.name}
               </label>
               <input
+                id={`mock-${rv.name}-${rv.level}`}
                 value={mocks[rv.name] ?? ''}
                 onChange={(e) => onMockChange(rv.name, e.target.value)}
-                placeholder={rv.default !== undefined ? String(rv.default) : 'mock value…'}
+                placeholder={rv.default !== undefined ? String(rv.default) : 'a test value'}
                 className="flex-1 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs text-ink outline-none focus:border-signal placeholder:text-ink3"
               />
             </div>

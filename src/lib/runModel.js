@@ -247,6 +247,11 @@ function walkTasks(list, ctx, depth, parentSkipped) {
   return out
 }
 
+/** A file that's here but whose YAML can't be read (registry[path].parseError): not missing, broken. */
+function broken(base, path, registry, extra) {
+  return { ...base, ...extra, kind: 'missing', broken: { path, ...registry[path].parseError }, suggestedPath: null }
+}
+
 function walkOne(task, base, ctx, childCtx, depth, skipped) {
   const { registry, visited } = ctx
 
@@ -271,9 +276,10 @@ function walkOne(task, base, ctx, childCtx, depth, skipped) {
     const resolved = ref
       ? resolveFileRef(rendered && !isTemplated(rendered) ? rendered : ref, ctx.cur?.path, registry)
       : null
+    if (registry[resolved]?.parseError) return broken(base, resolved, registry, { missingKind: includeKey, label: task.name ? String(task.name) : resolved.split('/').pop() })
     if (resolved && !visited.has(resolved) && depth < MAX_DEPTH) {
       const kids = walkTasks(registry[resolved], childCtx({ cur: cursorFor(resolved, ctx.sources), visited: new Set(visited).add(resolved) }), depth + 1, skipped)
-      return { ...base, kind: 'group', groupKind: 'include', label: task.name ? String(task.name) : resolved.split('/').pop(), path: resolved, includeKey, templatedFrom: isTemplated(ref) ? ref : null, children: kids }
+      return { ...base, kind: 'group', groupKind: 'include', label: task.name ? String(task.name) : resolved.split('/').pop(), path: resolved, includeKey, templatedFrom: isTemplated(ref) ? ref : null, emptyNote: kids.length ? null : 'no tasks', children: kids }
     }
     const dir = dirnameOf(ctx.cur?.path)
     return {
@@ -311,6 +317,8 @@ function walkRole({ roleName, tasksFrom, base, ctx, depth, skipped, seenRoles = 
     const suggestedPath = found ? null : `${ctx.playbookDir ? `${ctx.playbookDir}/` : ''}roles/${short}/tasks/${tasksFrom ? String(tasksFrom).replace(/\.ya?ml$/, '') : 'main'}.yml`
     return { ...base, kind: 'missing', missingKind: 'role', roleName: label, label: `role ${label}`, suggestedPath, cycle: Boolean(found) }
   }
+
+  if (ctx.registry[found.tasks]?.parseError) return broken(base, found.tasks, ctx.registry, { missingKind: 'role', roleName: label, label: `role ${label}` })
 
   const children = []
   // meta/main.yml dependencies run first.
@@ -359,7 +367,7 @@ function walkRole({ roleName, tasksFrom, base, ctx, depth, skipped, seenRoles = 
   // One with handlers or meta as well isn't "vars only": it just has no tasks.
   const hasVars = (dir) => Boolean(firstExisting(ctx.registry, [`${found.base}/${dir}/main.yml`, `${found.base}/${dir}/main.yaml`]))
   const onlyVars = (hasVars('defaults') || hasVars('vars')) && !hasVars('handlers') && !hasVars('meta')
-  const emptyNote = !found.tasks && !children.length ? (onlyVars ? 'vars only' : 'no tasks') : null
+  const emptyNote = !children.length ? (!found.tasks && onlyVars ? 'vars only' : 'no tasks') : null
   return { ...base, kind: 'group', groupKind: 'role', label: `role ${label}`, roleName: label, path: found.tasks ?? found.base, noTasks: !found.tasks, emptyNote, children }
 }
 
@@ -369,6 +377,7 @@ function expandImports(plays, sourceFile, registry, visited = new Set(), depth =
     const imp = play?.import_playbook ?? play?.['ansible.builtin.import_playbook']
     if (!imp) { out.push({ play, file: sourceFile }); continue }
     const resolved = resolveFileRef(imp, sourceFile, registry)
+    if (registry[resolved]?.parseError) { out.push({ missingImport: String(imp), file: sourceFile, broken: { path: resolved, ...registry[resolved].parseError } }); continue }
     if (!resolved || visited.has(resolved) || depth > 8) { out.push({ missingImport: String(imp), file: sourceFile }); continue }
     out.push(...expandImports(asList(registry[resolved]), resolved, registry, new Set(visited).add(resolved), depth + 1))
   }
@@ -376,7 +385,8 @@ function expandImports(plays, sourceFile, registry, visited = new Set(), depth =
 }
 
 /**
- * plays: the parsed main playbook. registry: { path: parsed YAML }.
+ * plays: the parsed main playbook. registry: { path: parsed YAML as a list }; a file that
+ * doesn't parse is an empty list with parseError: { line, message }.
  * sources: { path: raw text } for line numbers. facts: values for `when:`.
  */
 export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, mainPath = 'playbook.yml' } = {}) {
@@ -388,7 +398,7 @@ export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, 
 
   expandImports(asList(plays), mainPath, fullRegistry).forEach((entry, pi) => {
     if (entry.missingImport) {
-      model.plays.push({ kind: 'missing', key: `p${pi}`, missingKind: 'import_playbook', label: entry.missingImport, sourceFile: entry.file, suggestedPath: isTemplated(entry.missingImport) ? null : entry.missingImport, dynamic: isTemplated(entry.missingImport), children: [] })
+      model.plays.push({ kind: 'missing', key: `p${pi}`, missingKind: 'import_playbook', label: entry.missingImport, sourceFile: entry.file, broken: entry.broken ?? null, suggestedPath: entry.broken || isTemplated(entry.missingImport) ? null : entry.missingImport, dynamic: isTemplated(entry.missingImport), children: [] })
       return
     }
     const { play, file } = entry

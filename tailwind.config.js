@@ -27,6 +27,10 @@ export default {
         changed: c('changed'),
         failed: c('failed'),
         skipped: c('skipped'),
+        // Solid chips and bands with white text on them: dark enough in both themes.
+        okfill: c('ok-fill'),
+        changedfill: c('changed-fill'),
+        failedfill: c('failed-fill'),
       },
       fontFamily: {
         sans: ['Atkinson Hyperlegible', 'system-ui', 'sans-serif'],

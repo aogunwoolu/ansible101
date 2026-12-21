@@ -26,6 +26,7 @@ export const WARNING_RULES = {
   'never-set': { severity: 'warning', title: 'Variable isn’t set anywhere in the project' },
   'register-order': { severity: 'error', title: 'Used before it’s registered' },
   'handler-unused': { severity: 'warning', title: 'Handler nothing notifies' },
+  'yaml-error': { severity: 'error', title: 'The YAML doesn’t parse' },
   'never-wins': { severity: 'warning', title: 'Set here, but never used: something else always wins' },
   'unused-var': { severity: 'warning', title: 'Variable set but never used' },
   'nested-item': { severity: 'warning', title: 'Inner loop hides the outer loop’s item' },
@@ -96,12 +97,22 @@ const hasLoop = (task) => task && (task.loop !== undefined || Object.keys(task).
 
 /**
  * opts: { model, projectModel, activePlaybook, inventoryData, invPath, facts,
- * mocks, extraVarsLayers, ignoredMissing }. Returns { findings, missing, paused,
+ * mocks, extraVarsLayers, ignoredMissing, yamlErrors: [{ file, line, message }] }. Returns { findings, missing, paused,
  * hostsChecked, hostsTotal }: missing lists files the project uses but doesn't
  * have (minus ignored ones), paused the checks skipped because of what's missing.
  */
+export function yamlErrorFinding({ file, line, message }, item = null, main = false) {
+  // "Will fail" only where the run is sure to read the file.
+  const sure = main || Boolean(item && !item.skipped)
+  return {
+    rule: 'yaml-error', severity: sure ? 'error' : 'warning', title: WARNING_RULES['yaml-error'].title, file, line, needle: null, key: item?.key ?? null,
+    message: `${sure ? 'Ansible stops when it reads this file' : 'Ansible stops if it reads this file, and nothing in it is used here'}. The parser says: ${message}.`,
+    fix: 'Open it at that line: the mistake is there or on the line above.',
+  }
+}
+
 export function computeWarnings(opts) {
-  const { model, projectModel, activePlaybook, inventoryData, invPath, facts = {}, mocks = {}, extraVarsLayers = [], ignoredMissing = [] } = opts
+  const { model, projectModel, activePlaybook, inventoryData, invPath, facts = {}, mocks = {}, extraVarsLayers = [], ignoredMissing = [], yamlErrors = [] } = opts
   if (!model) return { findings: [], missing: [], paused: [], hostsChecked: 0, hostsTotal: 0 }
   const files = projectModel?.files ?? {}
   const findings = []
@@ -111,6 +122,10 @@ export function computeWarnings(opts) {
     if (file && files[file] === undefined) { const l = locate(files, file, needle); file = l.file; line = l.line ?? line }
     findings.push({ rule, severity: WARNING_RULES[rule].severity, title: WARNING_RULES[rule].title, file, line: lineNear(files, file, line, needle), needle, key: at.key ?? null, message, fix, ...extra })
   }
+
+  const brokenItem = new Map()
+  for (const { item } of model.index.values()) if (item.broken && !brokenItem.has(item.broken.path)) brokenItem.set(item.broken.path, item)
+  for (const e of yamlErrors) findings.push(yamlErrorFinding(e, brokenItem.get(e.file)))
 
   // Hosts each play runs on, and what every variable is on each of them.
   const groups = inventoryData?.groups ?? {}
