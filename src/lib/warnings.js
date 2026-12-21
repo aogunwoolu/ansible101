@@ -411,8 +411,10 @@ export function computeWarnings(opts) {
   const unusedSeen = new Set()
   for (const d of defs.values()) {
     if (!d.wins && LOSER_LEVELS.has(d.level) && [...d.winners].every((w) => BEATEN_BY.has(Number(w.split('|')[0])))) {
-      const [, wPath, wLabel] = [...d.winners][0].split('|')
-      add('never-wins', { sourceFile: d.source.path, line: d.source.line }, d.name, `${d.name} is set here, but ${wLabel || wPath} always wins on every host (it’s higher in Ansible’s precedence), so changing it here does nothing.`, `Change it in ${wPath || 'the place that wins'}, or move that one to role defaults if it should be overridable.`)
+      const winners = [...d.winners].map((w) => w.split('|').slice(1))
+      const wPath = [...new Set(winners.map(([p]) => p).filter((p) => p && !p.startsWith('(')))].join(' or ')
+      const wLabel = [...new Set(winners.map(([, l]) => l).filter(Boolean))].join(' or ')
+      add('never-wins', { sourceFile: d.source.path, line: d.source.line }, d.name, `${d.name} is also set in ${wPath ? `${wPath}${wLabel ? ` (${wLabel})` : ''}` : wLabel}, which ranks higher in Ansible’s precedence and wins on every host. Changing it here does nothing.`, `Change it in ${wPath || 'the place that wins'}, or move that one to role defaults if it should be overridable.`)
     }
     // Set but never used anywhere: the name appears nowhere except where it's set.
     // Host and group variables from stand-in hosts or a generated inventory (ansible-inventory --list JSON)

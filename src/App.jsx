@@ -1250,7 +1250,7 @@ export default function App() {
               )}
               <div className="flex min-w-0 flex-1 flex-col md:min-h-0">
                 <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-sm">
-                  <span className="truncate font-mono text-xs font-bold" title={editorPath}>
+                  <span className={`truncate font-bold ${mode === 'playbook' ? 'font-mono text-xs' : 'text-sm'}`} title={mode === 'playbook' ? editorPath : undefined}>
                     {mode === 'playbook' ? editorPath : mode === 'jinja2' ? 'Jinja2 expression' : 'One task'}
                   </span>
                   {editorError && <span className="flex items-center gap-1 text-xs font-bold text-failed"><AlertCircle size={13} /> line {editorError.line + 1}</span>}
@@ -1374,12 +1374,13 @@ export default function App() {
         />
       )}
             <span id="main-view" tabIndex={-1} className="sr-only">Current view</span>
+            {/* Phone: Variables and Checks fill what's left under the bar (48px) and the tabs (40px). */}
             {activeView === 'checks' ? (
-              <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
+              <div className="flex h-[calc(100dvh-88px)] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                 <ChecksView warnings={warnings} upgrade={upgrade} dependencies={dependencies} checks={checks} onToggle={(k) => setChecks((c) => ({ ...c, [k]: !c[k] }))} muted={muted} onMute={muteRule} onUnmuteAll={unmuteAll} onJump={jumpTo} onSelect={(k) => { select(k); setView('run') }} onOpenInputs={() => setInputsOpen(true)} />
               </div>
             ) : activeView === 'resolve' ? (
-              <div className="flex h-[80vh] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
+              <div className="flex h-[calc(100dvh-88px)] w-full flex-col overflow-hidden md:h-auto md:min-h-0 md:flex-1">
                 <ResolveView
                   initialCompareHost={sharedCompareHost}
                   projectModel={projectModel}
@@ -1447,6 +1448,7 @@ export default function App() {
                         onSelect={select}
                         onToggleGroup={toggleGroup}
                         fitKey={docSig}
+                        coveredPct={selectedKey && !isMobile && sourceOpen && !roomy ? panelWidthPct : 0}
                       />
                     </Suspense>
                   )}

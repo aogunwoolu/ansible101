@@ -76,10 +76,10 @@ export default function PipelineView({ expression, facts }) {
     return (
       <div className="h-full flex items-center justify-center p-6">
         <div className="max-w-sm text-sm text-ink2 leading-relaxed">
-          <p className="text-ink mb-2">Type a Jinja2 expression on the left.</p>
+          <p className="text-ink mb-2">Type a Jinja2 expression in the editor.</p>
           <p className="mb-2">Each filter becomes a step here, showing the value after it runs. For example:</p>
           <code className="block text-ink text-xs break-all">{'{{ groups["web_servers"] | map("upper") | sort | join(", ") }}'}</code>
-          <p className="mt-3 text-xs text-ink3">Variables come from Mock facts in the top bar.</p>
+          <p className="mt-3 text-xs text-ink3">Its variables come from Facts, under the editor.</p>
         </div>
       </div>
     )

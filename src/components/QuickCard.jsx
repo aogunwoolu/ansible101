@@ -76,7 +76,7 @@ export default function QuickCard({ task, facts }) {
         )}
 
         {argEntries.length > 0 && (
-          <Field label="Arguments (with templates rendered against your mock facts)">
+          <Field label="Arguments (templates worked out with your facts)">
             <div className="rounded-md border border-line bg-panel2 px-3">
               {argEntries.map(([k, v]) => <ArgRow key={k} name={k} value={v} facts={facts} />)}
             </div>

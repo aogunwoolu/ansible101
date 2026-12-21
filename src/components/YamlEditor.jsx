@@ -23,12 +23,18 @@ loader.config({ monaco })
 const LIGHT = 'a101-light'
 const DARK = 'a101-dark'
 
+// Tokens the base themes colour (Jinja2, scripts and templates use them): all ink here, strings a step quieter.
+const INK_TOKENS = ['variable', 'variable.predefined', 'variable.parameter', 'constant', 'regexp', 'annotation', 'delimiter', 'delimiter.html', 'delimiter.xml', 'tag', 'metatag', 'metatag.html', 'metatag.content.html', 'key', 'attribute.name', 'keyword.flow', 'keyword.json', 'number.hex']
+const STRING_TOKENS = ['string.html', 'string.sql', 'string.key.json', 'string.value.json', 'attribute.value', 'attribute.value.html', 'attribute.value.number', 'attribute.value.unit']
+const monochrome = (ink, quiet) => [...INK_TOKENS.map((token) => ({ token, foreground: ink })), ...STRING_TOKENS.map((token) => ({ token, foreground: quiet }))]
+
 function defineThemes(m) {
   m.editor.defineTheme(LIGHT, {
     base: 'vs',
     inherit: true,
     rules: [
       // Monochrome: green, orange and red mean state everywhere else, so code doesn't use them.
+      ...monochrome('121212', '42423E'),
       { token: 'type', foreground: '121212', fontStyle: 'bold' },
       { token: 'string', foreground: '42423E' },
       { token: 'string.yaml', foreground: '42423E' },
@@ -66,6 +72,7 @@ function defineThemes(m) {
     base: 'vs-dark',
     inherit: true,
     rules: [
+      ...monochrome('ECECE7', 'C4C4BE'),
       { token: 'type', foreground: 'ECECE7', fontStyle: 'bold' },
       { token: 'string', foreground: 'C4C4BE' },
       { token: 'string.yaml', foreground: 'C4C4BE' },

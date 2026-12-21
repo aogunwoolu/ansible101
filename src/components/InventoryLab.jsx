@@ -462,12 +462,13 @@ function HostDetailSidebar({ host, hostvars, inventory, onClose, onGroupClick })
 
 // ── Limit autocomplete input ───────────────────────────────────────────────────
 
-function LimitInput({ value, onChange, inventory, dataTour }) {
+function LimitInput({ value, onChange, inventory, dataTour, onListOpen }) {
   const [showSugg, setShowSugg] = useState(false)
   const [activeIdx, setActiveIdx] = useState(0)
   // Down arrow reopens the list after an exact name closed it.
   const [forceOpen, setForceOpen] = useState(false)
   const inputRef = useRef(null)
+  const wrapRef = useRef(null)
 
   const allGroups = useMemo(() => Object.keys(inventory).sort(), [inventory])
   const allHosts  = useMemo(() => [...new Set(Object.values(inventory).flat())].sort(), [inventory])
@@ -493,6 +494,14 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
   // Once the name is typed in full, the list would only cover the answer below.
   const exact = suggestions.some((s) => s.name === currentToken)
   const listOpen = showSugg && suggestions.length > 0 && (!exact || forceOpen)
+  useEffect(() => { onListOpen?.(listOpen) }, [listOpen, onListOpen])
+  // A tap elsewhere closes it, even where the tap doesn't take the focus (a phone with its keyboard put away).
+  useEffect(() => {
+    if (!listOpen) return undefined
+    const onDown = (e) => { if (!wrapRef.current?.contains(e.target)) { setShowSugg(false); setForceOpen(false) } }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [listOpen])
 
   const apply = useCallback((name) => {
     const next = value.replace(/([^:|!&,]*)$/, name)
@@ -513,7 +522,7 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
   }
 
   return (
-    <div data-tour={dataTour} className="relative flex-1">
+    <div ref={wrapRef} data-tour={dataTour} className="relative flex-1">
       <input
         ref={inputRef}
         type="text"
@@ -522,29 +531,38 @@ function LimitInput({ value, onChange, inventory, dataTour }) {
         onKeyDown={handleKeyDown}
         onFocus={() => { setShowSugg(true); setActiveIdx(0) }}
         onBlur={() => setTimeout(() => setShowSugg(false), 150)}
+        role="combobox"
         aria-label="--limit pattern"
-        placeholder="e.g. web:&production  or  web-0*  or  all:!staging"
-        className="w-full bg-panel2 border border-line focus:border-signal
+        aria-autocomplete="list"
+        aria-expanded={listOpen}
+        aria-controls="limit-suggestions"
+        aria-activedescendant={listOpen ? `limit-suggestion-${activeIdx}` : undefined}
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder="web:&production, web-0*, all:!staging"
+        className="w-full font-mono bg-panel2 border border-line focus:border-signal
           rounded px-3 py-1.5 text-xs text-ink
           outline-none transition-colors placeholder:text-ink3"
       />
       {listOpen && (
-        <div className="absolute top-full left-0 right-0 z-30 mt-1 rounded border border-line bg-panel shadow-lg overflow-hidden">
+        <div id="limit-suggestions" role="listbox" aria-label="Groups and hosts" className="absolute top-full left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-sm border-2 border-ink bg-panel shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
           {suggestions.map((s, i) => (
             <button
               key={s.name}
               type="button"
+              id={`limit-suggestion-${i}`}
+              role="option"
+              aria-selected={i === activeIdx}
               tabIndex={-1}
               onMouseDown={(e) => { e.preventDefault(); apply(s.name) }}
               onMouseMove={() => { if (i !== activeIdx) setActiveIdx(i) }}
               className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left
                 ${i === activeIdx ? 'bg-signal text-onsignal' : 'text-ink2'}`}
             >
-              <span className={`text-xs px-1.5 py-px rounded font-bold
-                ${s.kind === 'group' ? 'bg-sign text-signink' : 'bg-panel2 text-ink3'}`}>
-                {s.kind === 'group' ? 'G' : 'H'}
-              </span>
-              {s.name}
+              <span className="min-w-0 flex-1 truncate font-mono" title={s.name}>{s.name}</span>
+              <span className={i === activeIdx ? 'text-onsignal' : 'text-ink3'}>{s.kind}</span>
             </button>
           ))}
         </div>
@@ -563,7 +581,7 @@ function MatchedHostBadge({ name, matched, hasHostvars, onClick, style, neutral 
       onClick={onClick}
       style={style}
       title={hasHostvars ? 'Click to view host attributes' : name}
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-xs border transition-colors
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm font-mono text-xs border transition-colors
         min-h-[34px] sm:min-h-7
         ${neutral
           ? 'bg-panel border-line text-ink hover:border-line2'
@@ -663,7 +681,12 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
   const unknownParts = useMemo(() => [...new Set(normalisedLimit.split(':').map((p) => p.trim().replace(/^[&!]/, '')).filter(Boolean))]
     .filter((term) => !Object.hasOwn(inventory, term) && matchHostPattern(term, inventory).size === 0), [normalisedLimit, inventory])
 
-  const totalMatched = matchedSet ? matchedSet.size : allHosts.length
+  // Half a name with suggestions showing isn't a mistake yet: no answer until it's picked, finished or left.
+  const [listOpen, setListOpen] = useState(false)
+  const pending = listOpen && unknownParts.length > 0
+  const shownSet = pending ? null : matchedSet
+
+  const totalMatched = shownSet ? shownSet.size : allHosts.length
 
   const groupOrder = ['all', ...Object.keys(inventory).filter((g) => g !== 'all').sort()]
 
@@ -690,6 +713,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
               onChange={onLimitChange}
               inventory={inventory}
               dataTour="limit-input"
+              onListOpen={setListOpen}
             />
             {limit && (
               <button
@@ -702,25 +726,25 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
           </div>
 
           {/* The answer first: how many, and which. */}
-          {matchedSet && totalMatched > 0 && (
+          {shownSet && totalMatched > 0 && (
             <div className="mt-3" aria-live="polite">
               <div className="mb-1.5 text-sm"><span className="text-lg font-bold tabular-nums">{totalMatched}</span> <span className="text-ink2">of {allHosts.length} host{allHosts.length === 1 ? '' : 's'} match</span></div>
               <div className="flex flex-wrap gap-1.5">
-                {allHosts.filter((h) => matchedSet.has(h)).map((h) => (
+                {allHosts.filter((h) => shownSet.has(h)).map((h) => (
                   <MatchedHostBadge key={h} name={h} matched hasHostvars={!!(hostvars?.[h] && Object.keys(hostvars[h]).length > 0)} onClick={() => onHostClick?.(h)} />
                 ))}
               </div>
             </div>
           )}
           {/* A part Ansible ignores: orange (needs attention), the words in ink. */}
-          {unknownParts.length > 0 && (
+          {!pending && unknownParts.length > 0 && (
             <p className="mt-2 flex items-start gap-1.5 rounded-sm border border-changed px-2 py-1.5 text-xs text-ink">
               <AlertTriangle size={12} className="mt-0.5 shrink-0 text-changed" />
               <span>{unknownParts.map((u, i) => <React.Fragment key={u}>{i ? ', ' : ''}<code className="font-mono">{u}</code></React.Fragment>)} {unknownParts.length === 1 ? 'isn’t a group or host' : 'aren’t groups or hosts'}. Ansible warns &quot;Could not match supplied host pattern, ignoring&quot; and leaves {unknownParts.length === 1 ? 'it' : 'them'} out.</span>
             </p>
           )}
           {/* No hosts at all: ansible-playbook stops (red icon and border, the words in ink). */}
-          {matchedSet && totalMatched === 0 && (
+          {shownSet && totalMatched === 0 && (
             <p className="mt-2 flex items-start gap-1.5 rounded-sm border border-failed px-2 py-1.5 text-xs text-ink">
               <XCircle size={12} className="mt-0.5 shrink-0 text-failed" />
               <span>No hosts match. ansible-playbook stops before the first play: &quot;Specified inventory, host pattern and/or --limit leaves us with no hosts to target.&quot;</span>
@@ -752,8 +776,8 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
                         : 'border-line bg-panel2 text-ink2 hover:border-line2 hover:text-ink'
                       }`}
                   >
-                    <span>{pattern}</span>
-                    <span className="text-ink3 text-xs">{desc}</span>
+                    <span className="font-mono">{pattern}</span>
+                    <span className={limit === pattern ? 'text-onsignal' : 'text-ink3'}>{desc}</span>
                   </button>
                 ))}
               </div>
@@ -764,9 +788,9 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
 
         {/* With a pattern: what it hits, group by group. Without one: just the hosts, since the groups are on the left. */}
         <div data-tour="limit-results">
-        {!matchedSet ? (
+        {!shownSet ? (
           <>
-            <div className="mb-2 text-xs text-ink2">Type a pattern to see which of these {allHosts.length} hosts it hits. Click a host for its variables.</div>
+            <div className="mb-2 text-xs text-ink2">{pending ? 'Finish the name, or pick one from the list, to see which hosts it hits.' : `Type a pattern to see which of these ${allHosts.length} hosts it hits. Click a host for its variables.`}</div>
             <div className="flex flex-wrap gap-1.5">
               {allHosts.map((h) => (
                 <MatchedHostBadge key={h} name={h} matched neutral hasHostvars={!!(hostvars?.[h] && Object.keys(hostvars[h]).length > 0)} onClick={() => onHostClick?.(h)} />
@@ -784,7 +808,7 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
               key={group}
               groupName={group}
               groupHosts={inventory[group]}
-              matchedSet={matchedSet ?? new Set(allHosts)}
+              matchedSet={shownSet}
               limit={limit}
               hostvars={hostvars}
               onHostClick={onHostClick}

@@ -225,14 +225,14 @@ export default function ResolveView({
 
   // One precedence stack, or one per host when comparing.
   const Stacks = ({ hideHeader = false }) => (!resolution2 ? (
-    <StackBody selectedVar={selectedVar} selInfo={selInfo} renderCtx={renderCtx} onJump={onJump} hideHeader={hideHeader} />
+    <StackBody selectedVar={selectedVar} selInfo={selInfo} renderCtx={renderCtx} onJump={onJump} hideHeader={hideHeader} files={projectModel.files} isMadeUp={isMadeUp} />
   ) : (
     <>
       {[[host, selInfo, renderCtx], [compareHost, selInfo2, renderCtx2]].map(([h, info, ctx], i) => (
         <section key={h} className={i ? 'border-t-2 border-ink' : ''}>
           <h3 className="px-3 pt-3 text-xs font-bold text-ink3">On <span className="font-mono text-ink">{h}</span></h3>
           {info
-            ? <StackBody selectedVar={selectedVar} selInfo={info} renderCtx={ctx} onJump={onJump} hideHeader={hideHeader || i > 0} />
+            ? <StackBody selectedVar={selectedVar} selInfo={info} renderCtx={ctx} onJump={onJump} hideHeader={hideHeader || i > 0} files={projectModel.files} isMadeUp={isMadeUp} />
             : <p className="px-3 py-2 text-xs text-ink3">Not set on this host.</p>}
         </section>
       ))}
@@ -480,8 +480,8 @@ export default function ResolveView({
           />
           <div className="fixed inset-x-0 bottom-0 z-50 max-h-[72vh] rounded-t-sm border border-line bg-panel flex flex-col overflow-hidden animate-drawer">
             <div className="flex items-center gap-2 px-3 py-2.5 border-b border-line shrink-0 bg-panel2">
-              <Variable size={13} className="text-signalink shrink-0" />
-              <span className="text-xs font-mono font-semibold text-signalink break-all flex-1">{selectedVar}</span>
+              <Variable size={14} className="shrink-0 text-ink2" />
+              <span className="flex-1 break-all font-mono text-sm font-bold text-ink">{selectedVar}</span>
               <button onClick={() => setSelectedVar(null)} className="text-ink3 hover:text-ink p-1 rounded hover:bg-panel2" title="Close">
                 <X size={15} />
               </button>
@@ -542,18 +542,18 @@ function SourceLine({ winner, onJump, files = {}, name, madeUp = false }) {
 }
 
 /** Shared precedence-stack body used by the desktop side panel and mobile drawer. */
-function StackBody({ selectedVar, selInfo, renderCtx, onJump, hideHeader = false }) {
+function StackBody({ selectedVar, selInfo, renderCtx, onJump, hideHeader = false, files = {}, isMadeUp = () => false }) {
   return (
     <div className="p-3">
       {!hideHeader && (
         <div className="flex items-center gap-2 mb-3">
-          <Variable size={13} className="text-signalink" />
-          <span className="text-xs font-mono font-semibold text-signalink break-all">{selectedVar}</span>
+          <Variable size={14} className="shrink-0 text-ink2" />
+          <h3 className="break-all pr-9 font-mono text-sm font-bold text-ink">{selectedVar}</h3>
         </div>
       )}
       <p className="text-xs text-ink2 mb-2 flex items-center gap-1.5">
         <span>
-          Set in {selInfo.stack.length} place{selInfo.stack.length !== 1 ? 's' : ''}, highest priority first
+          {selInfo.stack.length === 1 ? 'Set in 1 place' : `Set in ${selInfo.stack.length} places, highest priority first`}
         </span>
         <a
           href="https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_variables.html#variable-precedence-where-should-i-put-a-variable"
@@ -586,7 +586,8 @@ function StackBody({ selectedVar, selInfo, renderCtx, onJump, hideHeader = false
                   <span className="text-xs font-mono break-all font-bold">= {v.rendered || '(empty)'}</span>
                 )}
                 {v.error && <span className="text-xs text-changed flex items-center gap-1"><AlertTriangle size={10} />{v.error}</span>}
-                {s.source?.path && !s.source.path.startsWith('(') && <button onClick={() => onJump?.(s.source.path, s.source.line)} className="text-left text-xs font-mono underline underline-offset-2 break-all opacity-90">{s.source.path}{s.source.line ? `:${s.source.line}` : ''}</button>}
+                {/* The same link as the table: a folder resolves to its file and line, and a stand-in host's value says it's made up. */}
+                <span className="flex min-w-0"><SourceLink files={files} source={s.source} name={selectedVar} onJump={onJump} madeUp={isMadeUp(s)} onSignal={isWinner} showLabel={false} /></span>
               </div>
             </div>
           )

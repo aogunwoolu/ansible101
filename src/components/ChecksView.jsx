@@ -9,6 +9,13 @@ import { Check, CircleCheck, CircleX, EyeOff, FileQuestion, ListOrdered, MapPin,
 import { Pictogram } from './ui'
 import UpgradeSection, { upgradeSummary } from './UpgradeView'
 
+/** A finding's sentence, with file paths and the variable it's about set as code. */
+function Prose({ text, needle }) {
+  const name = /^\w*_\w*$/.test(needle ?? '') ? `|\\b${needle}\\b` : ''
+  const parts = String(text).split(new RegExp(`((?:[\\w.-]+/)*[\\w.-]+\\.(?:ya?ml|json|j2|ini|cfg)\\b${name})`))
+  return parts.map((p, i) => (i % 2 ? <code key={i} className="break-words font-mono text-[13px] text-ink">{p}</code> : p))
+}
+
 function Warning({ f, onJump, onSelect, onMute }) {
   const error = f.severity === 'error'
   return (
@@ -38,10 +45,10 @@ function Warning({ f, onJump, onSelect, onMute }) {
           </button>
         </span>
       </div>
-      <p className="mb-1.5 max-w-[46em] text-sm leading-relaxed text-ink2">{f.message}</p>
+      <p className="mb-1.5 max-w-[46em] text-sm leading-relaxed text-ink2"><Prose text={f.message} needle={f.needle} /></p>
       {f.fix && (
         <div className="flex items-start gap-2 text-xs">
-          <p className="min-w-0 max-w-[46em] flex-1 text-sm leading-relaxed text-ink"><b>Fix:</b> {f.fix}</p>
+          <p className="min-w-0 max-w-[46em] flex-1 text-sm leading-relaxed text-ink"><b>Fix:</b> <Prose text={f.fix} needle={f.needle} /></p>
         </div>
       )}
       {onMute && (
@@ -226,7 +233,8 @@ export default function ChecksView({ warnings, upgrade, dependencies = null, mut
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-panel">
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3">
         <Pictogram icon={anyBad ? CircleX : anything ? TriangleAlert : CircleCheck} size={32} />
-        <div className="min-w-0 flex-1">
+        {/* On a phone the switches drop to their own line instead of squeezing the answer. */}
+        <div className="min-w-0 flex-1 basis-52">
           <h2 className="text-sm font-bold">
             {warnings || upgrade ? [warnings && warningSummary(warnings), upgrade && upgradeSummary(upgrade)].filter(Boolean).join('. ') : 'Checks are off'}
           </h2>

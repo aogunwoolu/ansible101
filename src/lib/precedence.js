@@ -363,16 +363,18 @@ export function resolveHostVars(host, opts = {}) {
     if (dir.entries[host]) pushObj(dir.entries[host], adj === 'inventory' ? 9 : 10, { label: `${adj} host_vars/${host}`, path: `${prefix}host_vars/${host}` })
   }
 
-  // L11 host facts / cached set_fact
-  pushObj(facts, 11, { label: 'host facts', path: '(facts)' })
-  // Magic variables come from the inventory itself, so they beat mocked facts.
-  if (Object.keys(groups).length) {
-    pushObj({
-      inventory_hostname: host,
-      inventory_hostname_short: String(host).split('.')[0],
-      group_names: hostGroups,
-      groups: { ...groups, ungrouped: groups.ungrouped ?? [] },
-    }, 11, { label: 'magic variable (from the inventory)', path: inventoryPath })
+  // L11 host facts / cached set_fact. Magic variables come from the inventory itself, so the
+  // example facts' own groups and inventory_hostname don't apply: left out, not "overridden",
+  // since nothing in the project set them.
+  const magic = Object.keys(groups).length ? {
+    inventory_hostname: host,
+    inventory_hostname_short: String(host).split('.')[0],
+    group_names: hostGroups,
+    groups: { ...groups, ungrouped: groups.ungrouped ?? [] },
+  } : null
+  pushObj(magic ? Object.fromEntries(Object.entries(facts ?? {}).filter(([k]) => !Object.hasOwn(magic, k))) : facts, 11, { label: 'host facts', path: '(facts)' })
+  if (magic) {
+    pushObj(magic, 11, { label: 'magic variable (from the inventory)', path: inventoryPath })
   }
 
   // L22 extra vars (applied in order; later wins; all beat every other level)

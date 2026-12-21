@@ -248,7 +248,7 @@ function Outcome({ item, statusByKey, logHosts }) {
       <div className="mt-3 flex items-center gap-2 text-sm">
         <StatusChip status={st} />
         <span className="text-ink2">
-          {item.cond ? (item.skipped ? 'its condition is false for your mock facts' : 'its condition is true for your mock facts') : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
+          {item.cond ? (item.skipped ? 'its condition is false for your facts' : 'its condition is true for your facts') : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
         </span>
       </div>
     )
@@ -295,7 +295,7 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
     const isCollapsed = collapsed?.has(item.key)
     const what = {
       role: `A role. Its ${n} task${n === 1 ? '' : 's'} run here, after any roles listed in its meta/main.yml dependencies.`,
-      include: `Tasks from ${item.path}, ${item.includeKey === 'include_tasks' ? 'loaded while the play runs (include_tasks)' : 'inlined before the play starts (import_tasks)'}.${item.templatedFrom ? ` The file name is ${item.templatedFrom}, which gives this file with your mock facts; other hosts may load a different one.` : ''}`,
+      include: `Tasks from ${item.path}, ${item.includeKey === 'include_tasks' ? 'loaded while the play runs (include_tasks)' : 'inlined before the play starts (import_tasks)'}.${item.templatedFrom ? ` The file name is ${item.templatedFrom}, which gives this file with your facts; other hosts may load a different one.` : ''}`,
       block: 'A block groups tasks so they share a condition, variables and error handling. If a task in it fails, rescue runs; always runs either way.',
     }[item.groupKind]
     return (
