@@ -107,7 +107,8 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-              placeholder="hostname…"
+              aria-label={`Host to add to ${groupName}`}
+              placeholder="Host name"
               list={`hosts-datalist-${groupName}`}
               className="flex-1 bg-panel border border-line focus:border-signal
                 rounded px-2 py-0.5 text-xs text-ink
@@ -126,7 +127,7 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
                 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
               <Plus size={10} />
-              add
+              Add
             </button>
           </div>
         </div>
@@ -301,7 +302,7 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
               onChange={(e) => setNewGroup(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAddGroup()}
               aria-label="New group name"
-              placeholder="new group name…"
+              placeholder="New group name"
               className="h-9 flex-1 rounded-sm border-2 border-line2 bg-panel px-2.5 text-sm text-ink outline-none placeholder:text-ink3 focus:border-signal sm:h-8"
             />
             <button

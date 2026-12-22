@@ -296,7 +296,11 @@ export default function ResolveView({
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (filter) setFilter(''); else e.currentTarget.blur() } }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (filter) setFilter(''); else e.currentTarget.blur(); return }
+              // Down goes to the first match, Enter opens it.
+              const first = document.querySelector('[data-tour="resolver-table"] tbody tr')
+              if ((e.key === 'ArrowDown' || e.key === 'Enter') && first) { e.preventDefault(); first.focus(); if (e.key === 'Enter') first.click() }
+            }}
             placeholder="Find a variable"
             aria-label="Find a variable"
             data-find
@@ -338,7 +342,13 @@ export default function ResolveView({
       {/* Body: table (+ desktop stack panel; mobile uses a bottom drawer) */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Var table */}
-        <div className="flex-1 min-w-0 overflow-auto" data-tour="resolver-table">
+        <div className="flex-1 min-w-0 overflow-auto" data-tour="resolver-table"
+          onKeyDown={(e) => {
+            if (e.target.tagName !== 'TR' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+            const to = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling
+            e.preventDefault()
+            if (to) { to.focus(); if (selectedVar) to.click() }
+          }}>
           {!host ? (
             <div className="h-full flex items-center justify-center text-ink3 text-xs px-6 text-center">
               This inventory has no hosts.

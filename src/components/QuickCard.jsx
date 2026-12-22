@@ -6,6 +6,7 @@ import { generateExplanation } from '../lib/humanSpeak'
 import { Pictogram, StatusChip, moduleIcon } from './ui'
 import { renderStrict, conditionValue, undefinedName, displayValue } from '../lib/jinja2Engine'
 import { UndefinedNote } from './PipelineView'
+import { annotate } from './TaskPanel'
 
 function Field({ label, children }) {
   return (
@@ -71,7 +72,7 @@ export default function QuickCard({ task, facts, onOpenFacts }) {
       </div>
       <div className="max-w-2xl p-4 space-y-4">
 
-        <p className="text-ink text-sm leading-relaxed">{text}</p>
+        <p className="text-base leading-relaxed text-ink">{annotate(text, facts, null, loopVar, 'each item', 'not set here')}</p>
 
         {warning && (
           <div className="rounded-md border border-changed bg-changed/10 p-3 flex items-start gap-2">

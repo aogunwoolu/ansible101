@@ -60,10 +60,17 @@ function lookupRole(name, pm) {
   return null
 }
 
-function playTargetsHost(play, host, groups) {
+/** localhost named in hosts: works without being in the inventory. */
+export function namesLocalhost(play) {
+  const pattern = play?.hosts
+  return pattern != null && [].concat(pattern).flatMap((p) => String(p).split(/[:,]/)).some((p) => p.trim() === 'localhost')
+}
+
+export function playTargetsHost(play, host, groups) {
   const pattern = play?.hosts
   if (pattern === undefined || pattern === null) return false
   const pat = Array.isArray(pattern) ? pattern.join(':') : String(pattern)
+  if (host === 'localhost' && namesLocalhost(play)) return true
   try { return matchHostPattern(pat.replace(/,/g, ':'), groups).has(host) } catch { return false }
 }
 
@@ -466,13 +473,13 @@ export function resolveHostVars(host, opts = {}) {
 
   // Line numbers: the first `name:` (YAML) or `name=` (INI) in the source file.
   const lineCache = new Map()
-  const lineOf = (path, name, prompt = false) => {
+  const lineOf = (path, name, prompt = false, registered = false) => {
     if (!path || files[path] === undefined) return null
     if (!lineCache.has(path)) lineCache.set(path, files[path].split('\n'))
     const lines = lineCache.get(path)
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     // vars_prompt names its variable as a value: "- name: admin_password".
-    const re = new RegExp(prompt ? `^\\s*(?:-\\s*)?name\\s*:\\s*["']?${esc}["']?\\s*(#.*)?$` : `^\\s*(?:-\\s*)?["']?${esc}["']?\\s*[:=]`)
+    const re = new RegExp(registered ? `^\\s*(?:-\\s*)?register\\s*:\\s*["']?${esc}["']?\\s*(#.*)?$` : prompt ? `^\\s*(?:-\\s*)?name\\s*:\\s*["']?${esc}["']?\\s*(#.*)?$` : `^\\s*(?:-\\s*)?["']?${esc}["']?\\s*[:=]`)
     const i = lines.findIndex((l) => re.test(l))
     return i === -1 ? null : i + 1
   }
@@ -487,7 +494,7 @@ export function resolveHostVars(host, opts = {}) {
     list.sort((a, b) => (a.level - b.level) || (a.order - b.order))
     const stack = list.map((e) => {
       const path = resolvedPath(e.source?.path)
-      return { value: e.value, level: e.level, source: { ...e.source, path, line: lineOf(path, name, e.level === 13) } }
+      return { value: e.value, level: e.level, source: { ...e.source, path, line: lineOf(path, name, e.level === 13, e.level === 19 && /^register\b/.test(e.source?.label ?? '')) } }
     })
     vars[name] = { winner: stack[stack.length - 1], stack }
   }

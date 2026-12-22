@@ -5,6 +5,7 @@
  * compares what each task did on each host with what Run order says:
  *   will skip   it must have been skipped
  *   will run    it must have run
+ *   not here    the play isn't for this host: it must not be in its part of the log
  *   depends     either; but only the tasks marked "depends" may say it
  *
  *   npm run verify:conditions
@@ -17,7 +18,7 @@ import { buildProjectModel } from '../src/lib/projectModel.js'
 import { buildRunModel, forEachTask } from '../src/lib/runModel.js'
 import { parseInventoryText } from '../src/lib/parseInventory.js'
 import { parseRunLog, matchRunLog } from '../src/lib/runLog.js'
-import { planFacts } from '../src/lib/planFacts.js'
+import { planFacts, playReaches } from '../src/lib/planFacts.js'
 import { CORE_VERSIONS } from '../seo/versions.js'
 import { sh, toWsl, onWindows, coreEnv } from './core.mjs'
 
@@ -64,9 +65,25 @@ ${when('depends set_fact', "made == 'a'")}    - name: outer
       block:
         - name: inside a block
           ansible.builtin.debug: { msg: x }
+- name: Databases only
+  hosts: db
+  gather_facts: false
+  tasks:
+    - { name: for db, ansible.builtin.debug: { msg: x } }
+- name: Not staging
+  hosts: "{{ chosen }}:!db"
+  gather_facts: false
+  tasks:
+    - { name: for chosen, ansible.builtin.debug: { msg: x } }
+- name: Here
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - { name: for localhost, ansible.builtin.debug: { msg: x } }
 `,
 }
-const EXTRA = { cli_wins: 'from_cli' }
+const EXTRA = { cli_wins: 'from_cli', chosen: 'web' }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dir = path.join(root, 'node_modules', '.cache', 'verify-conditions')
@@ -82,8 +99,9 @@ const projectModel = buildProjectModel([{ id: '__main__', name: 'site.yml', cont
 const registry = Object.fromEntries(extra.filter((f) => /\.yml$/.test(f.name)).map((f) => { const d = loadYaml(f.content); return [f.name, Array.isArray(d) ? d : [d]] }))
 const activePlaybook = projectModel.playbookCandidates.find((p) => p.path === 'site.yml')
 const inventoryData = parseInventoryText(files['inventory.ini'])
+const factsFor = (host) => planFacts(host, { projectModel, inventoryData, inventoryPath: 'inventory.ini', activePlaybook, facts: {}, extraVarsLayers: [{ label: '-e', path: '(command line)', vars: EXTRA }] })
 const modelFor = (host) => buildRunModel(loadYaml(files['site.yml']), {
-  facts: planFacts(host, { projectModel, inventoryData, inventoryPath: 'inventory.ini', activePlaybook, facts: {}, extraVarsLayers: [{ label: '-e', path: '(command line)', vars: EXTRA }] }),
+  facts: factsFor(host), host, reaches: (play) => playReaches(play, host, inventoryData.groups, factsFor(host)),
   extraVars: EXTRA, registry, sources: projectModel.files, mainPath: 'site.yml',
 })
 
@@ -92,19 +110,20 @@ let compared = 0
 const versions = [CORE_VERSIONS[CORE_VERSIONS.length - 1], CORE_VERSIONS[0]]
 const say = (m) => { problems += 1; console.log(m) }
 for (const v of versions) {
-  const out = sh(`cd '${onWindows ? toWsl(dir) : dir}' && ${coreEnv(v)} ANSIBLE_NOCOLOR=1 ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook -i inventory.ini site.yml -e cli_wins=from_cli 2>&1`)
+  const out = sh(`cd '${onWindows ? toWsl(dir) : dir}' && ${coreEnv(v)} ANSIBLE_NOCOLOR=1 ANSIBLE_PYTHON_INTERPRETER=auto_silent ansible-playbook -i inventory.ini site.yml -e cli_wins=from_cli -e chosen=web 2>&1`)
   const log = parseRunLog(out)
   if (/^fatal:|^ERROR/m.test(out) || !log.tasks.length) { say(`ansible-core ${v}: the project didn't run\n${out.slice(0, 1500)}`); continue }
-  for (const host of ['web01', 'web02', 'db01']) {
+  for (const host of ['web01', 'web02', 'db01', 'localhost']) {
     const model = modelFor(host)
     const { byKey } = matchRunLog(log, model, forEachTask)
-    forEachTask(model.plays[0].children, (t, isGroup) => {
+    for (const play of model.plays) forEachTask(play.children, (t, isGroup) => {
       if (isGroup || t.kind !== 'task') return
-      const says = t.skipped ? 'will skip' : t.cond?.unknown ? 'depends' : 'will run'
+      const says = t.offHost ? 'not here' : t.skipped ? 'will skip' : t.cond?.unknown ? 'depends' : 'will run'
       const did = byKey[t.key]?.[host]
       compared += 1
       // An include that another host needed isn't in this host's part of the log.
-      if (did === undefined) { if (says !== 'will skip') say(`ansible-core ${v}, ${host}: "${t.label}" ${says}, but it isn't in the log`); return }
+      if (did === undefined) { if (says !== 'will skip' && says !== 'not here') say(`ansible-core ${v}, ${host}: "${t.label}" ${says}, but it isn't in the log`); return }
+      if (says === 'not here') say(`ansible-core ${v}, ${host}: "${t.label}" says its play isn't for this host, Ansible: ${did}`)
       if (says === 'will skip' && did !== 'skipped') say(`ansible-core ${v}, ${host}: "${t.label}" says will skip, Ansible: ${did}`)
       if (says === 'will run' && did === 'skipped') say(`ansible-core ${v}, ${host}: "${t.label}" says will run, Ansible skipped it`)
       if (says === 'depends' && !t.label.startsWith('depends')) say(`ansible-core ${v}, ${host}: "${t.label}" says depends (${t.cond.needs}), but it can be known`)

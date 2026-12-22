@@ -167,7 +167,7 @@ export function ImportModal({ parsed, format, question, actions, onCancel }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-sign/50 ">
       <div ref={boxRef} role="dialog" aria-modal="true" aria-label="Import inventory"
-        className="rounded-sm border border-line bg-panel2 shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)] p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4">
+        className="rounded-sm border-2 border-ink bg-panel shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)] p-6 w-[calc(100%-2rem)] max-w-[380px] flex flex-col gap-4">
         <div className="flex items-center gap-2">
           <FileInput size={16} className="text-ink2" />
           <span className="text-ink font-bold">Import inventory</span>

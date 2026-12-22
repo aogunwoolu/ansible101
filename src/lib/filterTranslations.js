@@ -86,6 +86,6 @@ export const FILTER_TRANSLATIONS = {
  */
 export function describeFilter(filterName, args = []) {
   const entry = FILTER_TRANSLATIONS[filterName]
-  if (!entry) return { label: filterName, desc: `Applies the ${filterName} filter.` }
+  if (!entry) return { label: filterName, desc: null }
   return { label: entry.label, desc: entry.desc }
 }

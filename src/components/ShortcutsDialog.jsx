@@ -32,7 +32,7 @@ export default function ShortcutsDialog({ open, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-sign/50 p-4 pt-16" onClick={onClose}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[80vh] w-full max-w-[480px] flex-col rounded-sm border border-line bg-panel text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
+        className="flex max-h-[80vh] w-full max-w-[480px] flex-col rounded-sm border-2 border-ink bg-panel text-ink shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
         <div className="flex items-center gap-3 border-b border-line px-4 py-3">
           <h2 id="shortcuts-title" className="flex-1 font-bold">Keyboard shortcuts</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-sm text-ink2 hover:bg-panel2 hover:text-ink"><X size={16} /></button>

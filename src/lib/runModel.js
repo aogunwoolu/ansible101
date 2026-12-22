@@ -387,9 +387,10 @@ function expandImports(plays, sourceFile, registry, visited = new Set(), depth =
  * plays: the parsed main playbook. registry: { path: parsed YAML as a list }; a file that
  * doesn't parse is an empty list with parseError: { line, message }.
  * sources: { path: raw text } for line numbers. facts: values for `when:`;
- * extraVars (-e) beat play and role vars too.
+ * extraVars (-e) beat play and role vars too. host and reaches(play): the host
+ * this is for, and whether a play runs on it; plays that don't get offHost = host.
  */
-export function buildRunModel(plays, { facts = {}, extraVars = {}, registry = {}, sources = {}, mainPath = 'playbook.yml' } = {}) {
+export function buildRunModel(plays, { facts = {}, extraVars = {}, registry = {}, sources = {}, mainPath = 'playbook.yml', host = null, reaches = null } = {}) {
   const fullRegistry = { ...registry, [mainPath]: plays }
   const stageRef = { value: 0 }
   const playbookDir = dirnameOf(mainPath)
@@ -510,9 +511,12 @@ export function buildRunModel(plays, { facts = {}, extraVars = {}, registry = {}
       sourceFile: file,
       line: playLine,
       from: file !== mainPath ? file : null,
+      offHost: reaches?.(play) === false ? host : null,
       children: sections,
     })
   })
+
+  for (const p of model.plays) if (p.offHost) forEachTask(p.children, (t) => { t.offHost = p.offHost }, true)
 
   // Number every runnable item in run order.
   let n = 0

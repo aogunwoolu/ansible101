@@ -16,7 +16,8 @@ import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession,
 import ShareDialog from './components/ShareDialog'
 import ChecksView from './components/ChecksView'
 import { computeWarnings, yamlErrorFinding } from './lib/warnings'
-import { planFacts as planFactsFor, withAnsibleFacts } from './lib/planFacts'
+import { planFacts as planFactsFor, playReaches, withAnsibleFacts } from './lib/planFacts'
+import { namesLocalhost } from './lib/precedence'
 import { checkUpgrade } from './lib/upgradeCheck'
 import { findRequirements, usedDependencies, vendoredCollections } from './lib/requirements'
 import { parsePluginConfig, simulate } from './lib/dynamicInventory'
@@ -492,7 +493,10 @@ export default function App() {
       const pat = (Array.isArray(p.hosts) ? p.hosts.join(':') : String(p.hosts)).replace(/,/g, ':')
       try { matchHostPattern(pat, inventoryData.groups).forEach((h) => hit.add(h)) } catch { /* bad pattern */ }
     }
-    return { hosts: [...all.filter((h) => hit.has(h)), ...all.filter((h) => !hit.has(h))], targeted: hit }
+    // localhost needs no inventory entry: a play that names it still runs there.
+    const local = !all.includes('localhost') && (activePlaybook?.plays ?? []).some(namesLocalhost)
+    if (local) hit.add('localhost')
+    return { hosts: [...all.filter((h) => hit.has(h)), ...(local ? ['localhost'] : []), ...all.filter((h) => !hit.has(h))], targeted: hit }
   }, [inventoryData, activePlaybook])
   useEffect(() => {
     setHost((h) => {
@@ -515,12 +519,15 @@ export default function App() {
   const model = useMemo(() => {
     if (!plays.length) return null
     try {
-      return buildRunModel(plays, { facts: planFacts, extraVars, registry: fileRegistry, sources: projectModel.files, mainPath })
+      return buildRunModel(plays, { facts: planFacts, extraVars, host, reaches: host ? (play) => playReaches(play, host, inventoryData.groups, planFacts) : null, registry: fileRegistry, sources: projectModel.files, mainPath })
     } catch (e) {
       console.error(e)
       return null
     }
-  }, [plays, planFacts, extraVars, fileRegistry, projectModel.files, mainPath])
+  }, [plays, planFacts, extraVars, host, inventoryData.groups, fileRegistry, projectModel.files, mainPath])
+  // In the host pickers, hosts nothing runs on are grouped apart.
+  const hostGroup = useMemo(() => (hosts.some((h) => !targeted.has(h)) ? (h) => (targeted.has(h) ? 'A play runs on these' : 'No play runs on these') : null), [hosts, targeted])
+  const plan = useMemo(() => ({ hosts, host, onChange: setHost, group: hostGroup }), [hosts, host, hostGroup])
 
   // A new document: big repos open collapsed and in the run list.
   const docSig = `${mainPath}|${debouncedExtraFiles.length}`
@@ -628,8 +635,6 @@ export default function App() {
         setView(VIEW_ORDER[Number(e.key) - 1])
         return
       }
-      // The run list handles its own keys.
-      if (e.target?.closest?.('[role="grid"]')) return
       if (e.key === 'Escape') {
         if (menuOpen || exportOpen) {
           const owner = menuOpen ? menuRef.current : exportRef.current
@@ -651,7 +656,9 @@ export default function App() {
         if (find) { e.preventDefault(); find.focus(); find.select?.() }
         return
       }
-      // Step through the run from anywhere on Run order or Graph (the run list handles its own keys).
+      // The run list moves through its own rows.
+      if (e.target?.closest?.('[role="grid"]')) return
+      // Step through the run from anywhere on Run order or Graph.
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k') && mode === 'playbook' && (activeView === 'run' || activeView === 'graph') && allTasks.length && !document.querySelector('.driver-active')) {
         const i = allTasks.findIndex((t) => t.key === selectedKey)
         const forward = e.key === 'ArrowDown' || e.key === 'j'
@@ -978,11 +985,11 @@ export default function App() {
   }, [goTo])
 
   // ── checks: warnings and the 2.19 upgrade check, each only when turned on ──
-  const yamlErrors = useMemo(() => debouncedExtraFiles.filter((f) => fileErrors[f.id]).map((f) => ({ file: f.name, line: fileErrors[f.id].line + 1, message: fileErrors[f.id].message })), [debouncedExtraFiles, fileErrors])
+  const yamlErrors = useMemo(() => debouncedExtraFiles.filter((f) => fileErrors[f.id]).map((f) => ({ file: f.name, line: fileErrors[f.id].line + 1, message: fileErrors[f.id].message, text: f.content })), [debouncedExtraFiles, fileErrors])
   const allWarnings = useMemo(() => {
     if (!checks.warnings || mode !== 'playbook') return null
     // Nothing else can be checked until the playbook itself can be read.
-    if (parseError) return { findings: [yamlErrorFinding({ file: mainPath, line: parseError.line + 1, message: parseError.message }, null, true)], missing: [], paused: [], hostsChecked: 0, hostsTotal: 0, unread: true }
+    if (parseError) return { findings: [yamlErrorFinding({ file: mainPath, line: parseError.line + 1, message: parseError.message, text: debouncedPlaybook }, null, true)], missing: [], paused: [], hostsChecked: 0, hostsTotal: 0, unread: true }
     if (!model) return null
     try {
       return computeWarnings({ model, projectModel, activePlaybook, inventoryData, invPath, facts: { ...facts, ...userVars }, mocks, extraVarsLayers, ignoredMissing: ignoredMissingRefs, yamlErrors })
@@ -990,7 +997,7 @@ export default function App() {
       console.warn('[ansible101] warnings failed', e)
       return null
     }
-  }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers, ignoredMissingRefs, parseError, mainPath, yamlErrors])
+  }, [checks.warnings, mode, model, projectModel, activePlaybook, inventoryData, invPath, facts, userVars, mocks, extraVarsLayers, ignoredMissingRefs, parseError, mainPath, yamlErrors, debouncedPlaybook])
   // Roles and collections: requirements.yml against what the playbook uses.
   const dependencies = useMemo(() => {
     if (!checks.warnings || mode !== 'playbook' || !model) return null
@@ -1307,8 +1314,16 @@ export default function App() {
           <RunLogPanel
             open={logOpen}
             onClose={() => setLogOpen(false)}
-            onLoad={(t) => { setLogText(t); return parseRunLog(t) }}
-            onClear={() => setLogText(null)}
+            onLoad={(t) => {
+              const res = parseRunLog(t)
+              // Text that isn't a log leaves the loaded one alone.
+              if (res.tasks.length) {
+                if (logText && logText !== t) setUndo({ text: 'Replaced the run log', action: 'Undo', only: 'playbook', run: () => setLogText(logText) })
+                setLogText(t)
+              }
+              return res
+            }}
+            onClear={() => { setUndo({ text: 'Removed the run log', action: 'Undo', only: 'playbook', run: () => setLogText(logText) }); setLogText(null) }}
             log={runLog}
             match={logMatch}
           />
@@ -1413,8 +1428,8 @@ export default function App() {
           <div className="order-1 flex w-full min-w-0 shrink-0 grow flex-col overflow-hidden md:order-none md:min-h-0 md:flex-1">
             <div data-tour="view-tabs" className="flex h-11 shrink-0 items-stretch gap-1 border-b border-line bg-panel px-2">
               {!sourceOpen && (
-                <button type="button" data-tour="btn-source" onClick={() => { setSourcePref(true); if (isMobile) setSelectedKey(null) }} title="Show the source (Ctrl+B)" className="mr-1 inline-flex h-11 min-w-10 shrink-0 items-center justify-center gap-1.5 self-center rounded-sm px-2 text-sm sm:h-8 text-ink2 hover:bg-panel2 hover:text-ink">
-                  <PanelLeftOpen size={15} /><span className="sr-only sm:not-sr-only">Source</span>
+                <button type="button" data-tour="btn-source" onClick={() => { setSourcePref(true); if (isMobile) setSelectedKey(null) }} title="Show the source (Ctrl+B)" className="mr-1 inline-flex h-11 min-w-10 border-line max-sm:rounded-none max-sm:border-r shrink-0 items-center justify-center gap-1.5 self-center rounded-sm px-2 text-sm sm:h-8 text-ink2 hover:bg-panel2 hover:text-ink">
+                  <PanelLeftOpen size={15} className="hidden sm:block" />Source
                 </button>
               )}
               {/* Left and right arrows move between the tabs, as tabs do elsewhere. */}
@@ -1447,7 +1462,7 @@ export default function App() {
                   title={`${label} (${VIEW_ORDER.indexOf(key) + 1})`}
                   aria-keyshortcuts={String(VIEW_ORDER.indexOf(key) + 1)}
                   onClick={() => setView(key)}
-                  className={`relative flex min-w-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-2 text-sm sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
+                  className={`relative flex min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap px-1.5 text-sm sm:gap-2 sm:px-3 ${activeView === key ? 'font-bold text-ink' : 'text-ink2 hover:text-ink'}`}
                 >
                   <Icon size={15} className="hidden shrink-0 sm:block" />
                   {/* On a phone, short labels so all four tabs fit without scrolling. */}
@@ -1457,10 +1472,10 @@ export default function App() {
                 </button>
               ))}
               </div>
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-2 border-line max-sm:border-l">
                 <button type="button" data-tour="btn-inputs" onClick={() => setInputsOpen((o) => !o)} aria-expanded={inputsOpen} title="Values Ansible would only know when it runs: -e, registered results, facts"
                   className={`inline-flex h-11 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-sm px-2 text-sm sm:h-8 ${inputsOpen ? 'bg-panel2 font-bold text-ink' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}>
-                  <SlidersHorizontal size={15} /><span className="sr-only sm:not-sr-only">Inputs</span>
+                  <SlidersHorizontal size={15} className="hidden sm:block" />Inputs
                   {inputsTotal > 0 && <span className="rounded-sm bg-panel2 px-1 font-mono text-xs text-ink2"><span className="sr-only">, </span>{inputsTotal}<span className="sr-only"> set</span></span>}
                 </button>
               </div>
@@ -1550,9 +1565,7 @@ export default function App() {
                       onSelect={select}
                       statusByKey={statusByKey}
                       warningsByKey={warningsByKey}
-                      planHosts={hosts}
-                      planHost={host}
-                      onPlanHostChange={setHost}
+                      plan={plan}
                       forceBare={Boolean(selectedKey) && sourceOpen && !roomy}
                       hosts={runLog?.hosts ?? []}
                       host={logHost}
@@ -1567,6 +1580,8 @@ export default function App() {
                         onSelect={select}
                         onToggleGroup={toggleGroup}
                         fitKey={docSig}
+                        plan={plan}
+                        log={runLog && statusByKey ? { hosts: runLog.hosts, host: logHost, onChange: setLogHost } : null}
                         coveredPct={selectedKey && !isMobile && sourceOpen && !roomy ? panelWidthPct : 0}
                       />
                     </Suspense>
@@ -1601,6 +1616,7 @@ export default function App() {
                     activePlaybook={activePlaybook}
                     host={host}
                     hosts={hosts}
+                    hostGroup={hostGroup}
                     onHostChange={setHost}
                     inventoryData={inventoryData}
                     invPath={invPath}

@@ -20,7 +20,7 @@ const MIN_PASSPHRASE = 8
 function Check({ id, checked, onChange, children, note }) {
   return (
     <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 py-1.5">
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[rgb(var(--signal))]" />
+      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[rgb(var(--ink))]" />
       <span className="min-w-0 text-sm">
         <span className="block text-ink">{children}</span>
         {note && <span className="mt-0.5 block text-xs leading-relaxed text-ink3">{note}</span>}
@@ -159,7 +159,7 @@ export default function ShareDialog({
             <div className="flex flex-wrap gap-2">
               {[['project', 'This project'], ['task', `Just "${selectedItem.label}"`]].map(([v, l]) => (
                 <label key={v} className={`flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-sm border-2 px-2.5 text-sm ${scope === v ? 'border-signal bg-signalsoft' : 'border-line2'}`}>
-                  <input type="radio" name="share-scope" value={v} checked={scope === v} onChange={() => setScope(v)} className="accent-[rgb(var(--signal))]" />
+                  <input type="radio" name="share-scope" value={v} checked={scope === v} onChange={() => setScope(v)} className="accent-[rgb(var(--ink))]" />
                   <span className="truncate">{l}</span>
                 </label>
               ))}
@@ -210,7 +210,7 @@ export default function ShareDialog({
                   {secrets.map((s) => (
                     <li key={s.id}>
                       <label className="flex cursor-pointer items-start gap-2 py-1.5 text-xs">
-                        <input type="checkbox" checked={!skip.has(s.id)} onChange={(e) => setSkip((prev) => { const n = new Set(prev); if (e.target.checked) n.delete(s.id); else n.add(s.id); return n })} className="h-4 w-4 shrink-0 accent-[rgb(var(--signal))]" />
+                        <input type="checkbox" checked={!skip.has(s.id)} onChange={(e) => setSkip((prev) => { const n = new Set(prev); if (e.target.checked) n.delete(s.id); else n.add(s.id); return n })} className="h-4 w-4 shrink-0 accent-[rgb(var(--ink))]" />
                         <span className="min-w-0 flex-1 font-mono">
                           <span className="block break-all text-ink"><b>{s.key}</b> <span className="text-ink2">{s.preview}</span></span>
                           <span className="flex text-ink2"><PathLine path={s.file} line={s.line} /></span>

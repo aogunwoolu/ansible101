@@ -16,6 +16,7 @@ import { forEachTask } from './runModel.js'
 import { resolveHostVars } from './precedence.js'
 import { matchHostPattern } from './ansibleLimit.js'
 import { evaluateWhen } from './jinja2Engine.js'
+import { explainYaml } from './explainErrors.js'
 import { isVaultFile } from './yamlSchema.js'
 import { vaultConventionNames } from './precedence.js'
 import { findRequirements, usedDependencies, vendoredCollections, requirementForRole } from './requirements.js'
@@ -101,13 +102,13 @@ const hasLoop = (task) => task && (task.loop !== undefined || Object.keys(task).
  * hostsChecked, hostsTotal }: missing lists files the project uses but doesn't
  * have (minus ignored ones), paused the checks skipped because of what's missing.
  */
-export function yamlErrorFinding({ file, line, message }, item = null, main = false) {
+export function yamlErrorFinding({ file, line, message, text = '' }, item = null, main = false) {
   // "Will fail" only where the run is sure to read the file.
   const sure = main || Boolean(item && !item.skipped && !item.cond?.unknown)
   return {
     rule: 'yaml-error', severity: sure ? 'error' : 'warning', title: WARNING_RULES['yaml-error'].title, file, line, needle: null, key: item?.key ?? null,
     message: `${sure ? 'Ansible stops when it reads this file' : 'Ansible stops if it reads this file, and nothing in it is used here'}. The parser says: ${message}.`,
-    fix: 'Open it at that line: the mistake is there or on the line above.',
+    fix: explainYaml(message, String(text).split('\n')[line - 1]).hint ?? 'The mistake is on that line or the one above.',
   }
 }
 

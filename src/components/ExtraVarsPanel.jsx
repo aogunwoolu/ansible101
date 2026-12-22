@@ -48,13 +48,13 @@ export default function ExtraVarsPanel({
               {available.length > 0 && (
                 <div className="flex items-center gap-1.5">
                   <Select icon={FileText} value={fileToAdd} onChange={setFileToAdd} options={available}
-                    placeholder="select a vars file…" ariaLabel="Vars file to add" />
+                    placeholder="Pick a vars file" ariaLabel="Vars file to add" />
                   <button
                     onClick={() => { if (fileToAdd) { onTogglePick(fileToAdd); setFileToAdd('') } }}
                     disabled={!fileToAdd}
                     className="flex items-center gap-1 px-2 py-1 rounded border border-line text-xs text-ink2 hover:text-ink hover:border-ink disabled:opacity-30 transition-all"
                   >
-                    <Plus size={10} /> add
+                    <Plus size={10} /> Add
                   </button>
                 </div>
               )}
@@ -70,6 +70,7 @@ export default function ExtraVarsPanel({
                   <input
                     value={p.key}
                     onChange={(e) => updatePair(i, { key: e.target.value })}
+                    aria-label={`Extra var ${i + 1} name`}
                     placeholder="key"
                     className="w-1/3 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs text-ink outline-none focus:border-signal placeholder:text-ink3"
                   />
@@ -77,6 +78,7 @@ export default function ExtraVarsPanel({
                   <input
                     value={p.value}
                     onChange={(e) => updatePair(i, { value: e.target.value })}
+                    aria-label={`Extra var ${i + 1} value`}
                     placeholder="value"
                     className="flex-1 min-w-0 bg-panel2 border border-line rounded px-2 py-1 text-xs text-ink outline-none focus:border-signal placeholder:text-ink3"
                   />
@@ -89,7 +91,7 @@ export default function ExtraVarsPanel({
                 onClick={addPair}
                 className="self-start flex items-center gap-1 px-2 py-1 rounded border border-line text-xs text-ink2 hover:text-ink hover:border-ink transition-all"
               >
-                <Plus size={10} /> add pair
+                <Plus size={10} /> Add key=value
               </button>
             </div>
           </div>

@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
-import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert, Server } from 'lucide-react'
-import Select from './Select'
+import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert } from 'lucide-react'
+import HostPicker from './HostPicker'
 import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, EMPTY_TITLE } from './ui'
 import { flattenModel, forEachTask } from '../lib/runModel'
 import { ALL_HOSTS, isFailure, statusAt } from '../lib/runLog'
@@ -20,7 +20,8 @@ function statusFor(item, statusByKey, host) {
 // In the table, only exceptions get a chip when there's no run log; "will run" everywhere is noise.
 function rowStatus(item, statusByKey, host) {
   const s = statusFor(item, statusByKey, host)
-  return !statusByKey && s === 'willrun' ? null : s
+  // A play that isn't for this host says so once, on its own row.
+  return !statusByKey && (s === 'willrun' || s === 'elsewhere') ? null : s
 }
 
 function observedStatus(item, statusByKey, host) {
@@ -32,7 +33,7 @@ function observedStatus(item, statusByKey, host) {
 const STRIP_COLOR = {
   ok: 'rgb(var(--ok))', changed: 'rgb(var(--changed))', failed: 'rgb(var(--failed))', unreachable: 'rgb(var(--failed))',
   ignored: 'rgb(var(--failed) / .5)', skipped: 'rgb(var(--line))', notrun: 'rgb(var(--line))', willskip: 'rgb(var(--line))',
-  willrun: 'rgb(var(--ink-3))', depends: 'rgb(var(--ink-3))', missing: 'rgb(var(--changed))', broken: 'rgb(var(--failed))', rescued: 'rgb(var(--changed))',
+  willrun: 'rgb(var(--ink-3))', elsewhere: 'rgb(var(--line))', depends: 'rgb(var(--ink-3))', missing: 'rgb(var(--changed))', broken: 'rgb(var(--failed))', rescued: 'rgb(var(--changed))',
 }
 
 /**
@@ -42,7 +43,7 @@ const STRIP_COLOR = {
 export default function RunList({
   model, collapsed, onToggleGroup, onExpandAll, onCollapseAll, selectedKey, onSelect,
   statusByKey = null, hosts = [], host = null, onHostChange, warningsByKey = null, forceBare = false,
-  planHosts = [], planHost = null, onPlanHostChange,
+  plan = null,
 }) {
   const scrollRef = useRef(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -119,8 +120,8 @@ export default function RunList({
       do { i += d } while (rows[i] && rows[i].item.kind === 'section')
       if (rows[i]) { e.preventDefault(); onSelect(rows[i].item.key) }
     }
-    if (e.key === 'ArrowDown') go(1)
-    else if (e.key === 'ArrowUp') go(-1)
+    if (e.key === 'ArrowDown' || e.key === 'j') go(1)
+    else if (e.key === 'ArrowUp' || e.key === 'k') go(-1)
     else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Enter') && cur?.kind === 'group') {
       const isCollapsed = collapsed.has(cur.key)
       if ((e.key === 'ArrowRight' && isCollapsed) || (e.key === 'ArrowLeft' && !isCollapsed) || e.key === 'Enter') { e.preventDefault(); onToggleGroup(cur.key) }
@@ -138,7 +139,11 @@ export default function RunList({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (query) setQuery(''); else e.currentTarget.blur() } }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (query) setQuery(''); else e.currentTarget.blur(); return }
+              // Down or Enter goes from what you typed to the first match.
+              const first = rows.find((r) => r.item.kind !== 'section' && r.item.kind !== 'play')
+              if ((e.key === 'ArrowDown' || e.key === 'Enter') && first) { e.preventDefault(); onSelect(first.item.key); scrollRef.current?.focus() }
+            }}
             placeholder={`Find among ${model.taskCount} task${model.taskCount === 1 ? '' : 's'}`}
             aria-label="Find a task by name, module or file"
             data-find
@@ -152,15 +157,7 @@ export default function RunList({
           </button>
         )}
         {/* What will run or skip depends on the host, so it's named and picked here. */}
-        {!statusByKey && planHosts.length > 1 && (
-          <span className="flex items-center gap-1.5 text-xs text-ink2">On <Select icon={Server} value={planHost} onChange={onPlanHostChange} options={planHosts} ariaLabel="Host" /></span>
-        )}
-        {statusByKey && hosts.length > 1 && !showHosts && (
-          <select value={host ?? ''} onChange={(e) => onHostChange?.(e.target.value)} aria-label="Host from run log" className="h-10 min-w-0 max-w-full rounded-sm border-2 border-line2 bg-panel px-2 text-sm md:h-8">
-            <option value={ALL_HOSTS}>All hosts (worst)</option>
-            {hosts.map((h) => <option key={h} value={h}>{h}</option>)}
-          </select>
-        )}
+        {!showHosts && <HostPicker plan={plan} log={statusByKey ? { hosts, host, onChange: onHostChange } : null} />}
         <div className="flex items-center gap-1 text-xs">
           {model.taskCount > 20 && !narrow && (
             <button onClick={toggleOutline} aria-pressed={outlinePref} className={`rounded-sm px-2 py-1 font-bold ${outlinePref ? 'bg-sign text-signink' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}>Outline</button>
@@ -234,7 +231,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
       <div role="row" style={style} onClick={() => onSelect(item.key)}
         className={`grid cursor-pointer items-center gap-3 px-3 ${selected ? 'bg-signal text-onsignal' : 'bg-sign text-signink'}`}>
         <Layers3 size={15} className="justify-self-end" />
-        <span className="col-[2/-1] truncate text-sm font-bold">{item.label}<span className={`ml-2 font-normal ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>hosts: {Array.isArray(item.hosts) ? item.hosts.join(', ') : String(item.hosts ?? 'all')}{item.from ? ` · from ${item.from}` : ''}</span></span>
+        <span className="col-[2/-1] truncate text-sm font-bold">{item.label}<span className={`ml-2 font-normal ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>hosts: {Array.isArray(item.hosts) ? item.hosts.join(', ') : String(item.hosts ?? 'all')}{item.from ? ` · from ${item.from}` : ''}{item.offHost && !statusByKey ? ` · doesn’t run on ${item.offHost}` : ''}</span></span>
       </div>
     )
   }
@@ -249,7 +246,8 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
 
   const isGroup = item.kind === 'group'
   const Icon = isGroup ? GROUP_ICONS[item.groupKind] : item.kind === 'handler' ? Bell : item.kind === 'missing' ? GROUP_ICONS.missing : moduleIcon(item.module)
-  const muted = !statusByKey && item.skipped
+  const struck = !statusByKey && item.skipped && !item.offHost
+  const muted = !statusByKey && (item.skipped || Boolean(item.offHost))
   const st = isGroup ? null : rowStatus(item, statusByKey, host)
   const base = selected ? 'bg-signal text-onsignal' : isGroup ? 'bg-panel2 hover:bg-signalsoft/60' : 'hover:bg-signalsoft/60'
 
@@ -277,7 +275,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-sm ${selected ? 'bg-sign text-signink' : muted ? 'bg-line text-ink2' : 'bg-sign text-signink'}`}>
           <Icon size={12} strokeWidth={2.4} />
         </span>
-        <span className={`min-w-0 truncate text-sm ${isGroup ? 'font-bold' : ''} ${muted && !selected ? 'line-through decoration-1' : ''}`} title={item.label}>{item.label}</span>
+        <span className={`min-w-0 truncate text-sm ${isGroup ? 'font-bold' : ''} ${struck && !selected ? 'line-through decoration-1' : ''}`} title={item.label}>{item.label}</span>
         {item.loop && <RefreshCw size={12} className="shrink-0 opacity-70" aria-label="loops" />}
         {warning && (() => {
           const W = warning.severity === 'error' ? CircleX : TriangleAlert

@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import ReactFlow, { Background, Controls, MiniMap, BackgroundVariant, ReactFlowProvider, useReactFlow } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { nodeTypes, FlowActions } from './FlowNodes'
+import HostPicker from './HostPicker'
 
 const MINIMAP = {
   playNode: 'rgb(var(--sign))',
@@ -110,7 +111,17 @@ export default function FlowCanvas(props) {
   const wrapRef = useRef(null)
   return (
     // On phones the pane has only a minimum height, so a 100% height resolves to 0; the canvas fills it absolutely instead.
-    <div ref={wrapRef} className="relative min-h-0 w-full flex-1">
+    <div
+      ref={wrapRef}
+      className="relative min-h-0 w-full flex-1"
+      // Enter or Space opens the node that has the focus, as a click does.
+      onKeyDown={(e) => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.classList?.contains('react-flow__node')) return
+        e.preventDefault()
+        props.onSelect?.(e.target.dataset.id)
+      }}
+    >
+      <HostPicker plan={props.plan} log={props.log} className="absolute left-3 top-3 z-10 rounded-sm border border-line bg-panel px-2 py-1" />
       <div className="absolute inset-0">
         <ReactFlowProvider>
           <Canvas {...props} wrapRef={wrapRef} />

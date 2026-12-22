@@ -55,7 +55,7 @@ export default function UpgradeSection({ result, onJump }) {
     <section aria-labelledby="upgrade-heading">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-line bg-panel2 px-4 py-2">
         <h3 id="upgrade-heading" className="text-sm font-bold">Upgrading to ansible-core 2.19</h3>
-        <p className="text-xs text-ink3">{findings.length || !unparsed.length ? `${upgradeSummary(result)}. ` : ''}{scanned} YAML file{scanned === 1 ? '' : 's'} checked for what changes from 2.19 on (also 2.20 to 2.22).</p>
+        <p className="text-xs text-ink3">{scanned} YAML file{scanned === 1 ? '' : 's'} checked for what changes from 2.19 on (also 2.20 to 2.22).</p>
         {breaks.length > 0 && checks.length > 0 && (
           <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-ink2">
             <input type="checkbox" checked={onlyBreaks} onChange={(e) => setOnlyBreaks(e.target.checked)} />
@@ -74,7 +74,6 @@ export default function UpgradeSection({ result, onJump }) {
         {conditionIssues && (
           <p className="mb-2 max-w-[46em]">While you fix conditions, <code className="font-mono">ANSIBLE_ALLOW_BROKEN_CONDITIONALS=true</code> (or <code className="font-mono">allow_broken_conditionals = True</code> under <code className="font-mono">[defaults]</code> in ansible.cfg) turns that error back into a warning. Treat it as temporary.</p>
         )}
-        <p className="mb-2 max-w-[46em]">Each rule is checked against real runs of ansible-core 2.18 and 2.19. This reads your YAML without running it, so it can&apos;t see values passed with -e (always strings), gathered facts or registered results it doesn&apos;t recognise; where a condition depends on those, it says to check it.</p>
         <p><a href="/guides/ansible-core-2-19-upgrade" className="text-signalink underline underline-offset-2 hover:decoration-2">What changed in 2.19, with the error messages</a></p>
       </div>
     </section>

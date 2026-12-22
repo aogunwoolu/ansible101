@@ -63,7 +63,7 @@ function Step({ step, last, onOpenFacts }) {
             </a>
           )}
         </div>
-        {step.type !== 'input' && <p className="text-ink2 text-xs leading-relaxed mb-2">{step.desc}</p>}
+        {step.type !== 'input' && step.desc && <p className="text-ink2 text-xs leading-relaxed mb-2">{step.desc}</p>}
         <div className={`-mx-3 -mb-3 border-t px-3 py-2 text-xs ${failed ? 'border-failed/40' : attention ? 'border-changed/40' : last && !step.notRun ? 'border-signal/40' : 'border-line'}`}>
           {step.notRun ? <span className="text-ink3">Not run: the step above has no value to pass on.</span> : step.undefinedStop ? <UndefinedNote name={step.undefinedName} onOpenFacts={onOpenFacts} /> : step.error ? (
             <span className="block break-words text-ink">

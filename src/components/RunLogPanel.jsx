@@ -89,7 +89,7 @@ export default function RunLogPanel({ open, onClose, onLoad, onClear, log, match
                 </ul>
               </details>
             )}
-            {match && (
+            {match?.notRun.length > 0 && (
               <p className="flex items-center gap-1.5 text-xs text-ink2"><StatusChip status="notrun" /> {match.notRun.length} task{match.notRun.length === 1 ? '' : 's'} in the YAML never appear in the log</p>
             )}
           </div>

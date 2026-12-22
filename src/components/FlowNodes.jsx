@@ -12,7 +12,7 @@ const Out = () => <Handle type="source" position={Position.Bottom} />
 const where = (item) => (item.sourceFile ? `${item.sourceFile.split('/').slice(-2).join('/')}${item.line ? `:${item.line}` : ''}` : '')
 
 function PlayNode({ data }) {
-  const { item, selected } = data
+  const { item, selected, logged } = data
   return (
     <div className={`flex items-center gap-3 rounded-sm px-3 py-2.5 ${selected ? 'bg-signal text-onsignal' : 'bg-sign text-signink'}`}>
       <Out />
@@ -22,6 +22,7 @@ function PlayNode({ data }) {
         <div className={`truncate text-xs ${selected ? 'text-onsignal/80' : 'text-signink2'}`}>
           hosts: {Array.isArray(item.hosts) ? item.hosts.join(', ') : String(item.hosts ?? 'all')}
           {item.from ? ` · from ${item.from}` : ''}
+          {item.offHost && !logged ? ` · doesn’t run on ${item.offHost}` : ''}
         </div>
       </div>
     </div>
@@ -73,9 +74,12 @@ function GroupBgNode({ data }) {
 }
 
 function TaskNode({ data }) {
-  const { item, selected, status } = data
-  const shown = status ?? predictedStatus(item)
-  const muted = !status && item.skipped
+  const { item, selected, status, logged } = data
+  // With a run log, what isn't in it didn't run: no predictions mixed in with results.
+  const shown = status ?? (logged ? 'notrun' : predictedStatus(item))
+  const muted = !status && (logged || item.skipped || Boolean(item.offHost))
+  // "Will run" is the default and would only take room; skips, conditions and run results are worth a chip.
+  const chip = status || !['willrun', 'elsewhere'].includes(shown) || (item.cond && !item.offHost)
   return (
     <div
       className={`flex h-[58px] items-center gap-2.5 rounded-sm border-2 px-2.5 ${
@@ -89,10 +93,9 @@ function TaskNode({ data }) {
         <div className={`flex items-center gap-1.5 truncate text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`}>
           {item.loop && <RefreshCw size={11} className="shrink-0" />}
           <span className="truncate">{item.module ?? 'task'}{where(item) ? ` · ${where(item)}` : ''}</span>
+          {chip && <StatusChip className="ml-auto shrink-0" status={shown} title={item.cond ? `when: ${item.cond.label}` : undefined} />}
         </div>
       </div>
-      {/* "Will run" is the default and would only take room from the name; skips, conditions and run results are worth a chip. */}
-      {!selected && (status || shown !== 'willrun' || item.cond) && <StatusChip status={shown} title={item.cond ? `when: ${item.cond.label}` : undefined} />}
     </div>
   )
 }
@@ -112,7 +115,7 @@ function HandlerNode({ data }) {
           {item.role ? ` · role ${item.role}` : ''}
         </div>
       </div>
-      {status && !selected && <StatusChip status={status} />}
+      {status && <StatusChip status={status} />}
     </div>
   )
 }

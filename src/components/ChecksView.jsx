@@ -272,12 +272,14 @@ export default function ChecksView({ warnings, upgrade, dependencies = null, mut
             <button type="button" onClick={onUnmuteAll} className="text-signalink underline decoration-1 underline-offset-2 hover:decoration-2">Show {muted.length === 1 ? 'it' : 'them'} again</button>
           </p>
         )}
-        {warnings && !warnings.unread && (
-          <p className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
-            <span className="inline-block max-w-[46em]">What will fail is confirmed against real runs of ansible-core 2.17 and 2.22. Anything that depends on -e, gathered facts or a dynamic inventory is left alone unless you give it a value in Inputs.</span>
-          </p>
-        )}
         {upgrade && <UpgradeSection result={upgrade} onJump={onJump} />}
+        {((warnings && !warnings.unread) || upgrade) && (
+          <details className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink2">
+            <summary className="w-fit cursor-pointer font-bold hover:text-ink">How this is checked</summary>
+            {warnings && <p className="mt-2 max-w-[46em]">What will fail is confirmed against real runs of ansible-core 2.17 and 2.22. Anything that depends on -e, gathered facts or a dynamic inventory is left alone unless you give it a value in Inputs.</p>}
+            {upgrade && <p className="mt-2 max-w-[46em]">Each 2.19 rule is checked against real runs of ansible-core 2.18 and 2.19. Values passed with -e (always strings), gathered facts and registered results it doesn&apos;t recognise can&apos;t be seen; where a condition depends on those, it says to check it.</p>}
+          </details>
+        )}
         {!checks.warnings && !upgrade && (
           <div className="px-4 py-10 text-center text-sm text-ink2">
             Turn on <b>Warnings</b> to see what Ansible will stop on and what&apos;s probably a mistake, or <b>2.19 upgrade</b> to see what changes in ansible-core 2.19.

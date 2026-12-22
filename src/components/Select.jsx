@@ -156,7 +156,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
               aria-controls={`${uid}-list`}
               aria-activedescendant={filtered[activeIndex] ? optionId(activeIndex) : undefined}
               aria-label={`Search ${ariaLabel ?? 'options'}`}
-              placeholder={`search ${options.length} option${options.length === 1 ? '' : 's'}…`}
+              placeholder={`Search ${options.length} option${options.length === 1 ? '' : 's'}…`}
               className="bg-transparent text-xs text-ink outline-none w-full placeholder:text-ink3"
             />
           </div>

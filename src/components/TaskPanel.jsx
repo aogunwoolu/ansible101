@@ -57,7 +57,8 @@ const isTemplate = (v) => typeof v === 'string' && /\{\{|\{%/.test(v)
 /** Names Ansible sets itself: not in the project, and not missing either. */
 export const provided = (name) => BUILTIN.has(name) || /^ansible_/.test(name)
 
-function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
+/** A sentence with each {{ }} as code and what it comes to. unset: what to say when nothing sets it. */
+export function annotate(text, stageCtx, fullCtx, loopVar, loopPreview, unset = 'never set for this host') {
   const out = []
   let last = 0
   let m
@@ -77,7 +78,7 @@ function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
             : now.state === 'ok' ? <span className="font-bold text-ink"> = {now.value || '(empty)'}</span>
               : later?.state === 'ok' ? <span className="text-changed"> (set later in the play)</span>
                 : now.state === 'runtime' || (now.state === 'undef' && provided(now.name)) ? <span className="text-ink3"> (known when it runs)</span>
-                  : now.state === 'undef' ? <span className="text-failed"> ({now.name === root ? 'never set for this host' : `needs ${now.name}, never set for this host`})</span> : null}
+                  : now.state === 'undef' ? <span className="text-failed"> ({now.name === root ? unset : `needs ${now.name}, ${unset}`})</span> : null}
       </span>,
     )
     last = TEMPLATE_RE.lastIndex
@@ -148,7 +149,7 @@ function VarTrace({ name, info, laterInfo, onJump, files = {}, madeUp = () => fa
 
 export default function TaskPanel({
   model, selectedKey, onSelect, onJump, onAddFile, onToggleGroup, collapsed,
-  statusByKey, logHosts, projectModel, activePlaybook, host, hosts = [], onHostChange, inventoryData, invPath, facts, extraVarsLayers, mocks,
+  statusByKey, logHosts, projectModel, activePlaybook, host, hosts = [], hostGroup = null, onHostChange, inventoryData, invPath, facts, extraVarsLayers, mocks,
 }) {
   const entry = selectedKey ? model?.index.get(selectedKey) : null
   const item = entry?.item ?? null
@@ -207,6 +208,7 @@ export default function TaskPanel({
           collapsed={collapsed}
           host={host}
           hosts={hosts}
+          hostGroup={hostGroup}
           onHostChange={onHostChange}
           files={projectModel?.files}
           madeUp={(w) => isMadeUpSource(w, inventoryData, invPath)}
@@ -239,7 +241,7 @@ function Outcome({ item, statusByKey, logHosts, host }) {
       <div className="mt-3 flex items-center gap-2 text-sm">
         <StatusChip status={st} />
         <span className="text-ink2">
-          {item.broken ? 'Ansible stops when it reads this file' : item.skipped && !(item.cond && !item.cond.value) ? 'something around it is skipped' : item.cond ? (item.skipped ? <>its condition is false on <span className="font-mono">{host}</span></> : item.cond.unknown ? 'its condition is only known when it runs' : <>its condition is true on <span className="font-mono">{host}</span></>) : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
+          {item.broken ? 'Ansible stops when it reads this file' : item.offHost && item.kind !== 'missing' ? <>this play doesn&apos;t run on <span className="font-mono">{host}</span></> : item.skipped && !(item.cond && !item.cond.value) ? 'something around it is skipped' : item.cond ? (item.skipped ? <>its condition is false on <span className="font-mono">{host}</span></> : item.cond.unknown ? 'its condition is only known when it runs' : <>its condition is true on <span className="font-mono">{host}</span></>) : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
         </span>
       </div>
     )
@@ -279,7 +281,7 @@ function Outcome({ item, statusByKey, logHosts, host }) {
   )
 }
 
-function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host, hosts, onHostChange, files, madeUp }) {
+function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host, hosts, hostGroup, onHostChange, files, madeUp }) {
   if (item.kind === 'play') {
     const { stats, summary } = generatePlaySummary(item.play, item)
     return (
@@ -313,7 +315,7 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
 
   if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} onJump={onJump} files={files} />
 
-  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} madeUp={madeUp} host={host} hosts={hosts} onHostChange={onHostChange} />
+  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} madeUp={madeUp} host={host} hosts={hosts} hostGroup={hostGroup} onHostChange={onHostChange} />
 }
 
 function Condition({ item, host }) {
@@ -333,7 +335,7 @@ function Condition({ item, host }) {
   )
 }
 
-function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp, host, hosts, onHostChange }) {
+function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp, host, hosts, hostGroup, onHostChange }) {
   const [showYaml, setShowYaml] = useState(false)
   const task = item.task
   const { text, warning, docUrl, generic, moduleKey, collection } = useMemo(() => generateExplanation(task), [task])
@@ -432,7 +434,7 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp
         <>
           <div className="mb-1.5 mt-5 flex flex-wrap items-center gap-2">
             <h4 className="text-xs font-bold text-ink2">Where its values come from on</h4>
-            {hosts.length > 1 ? <Select icon={Server} value={host} onChange={onHostChange} options={hosts} ariaLabel="Host" /> : <code className="text-xs font-bold text-ink">{host}</code>}
+            {hosts.length > 1 ? <Select icon={Server} value={host} onChange={onHostChange} options={hosts} getGroup={hostGroup} ariaLabel="Host" /> : <code className="text-xs font-bold text-ink">{host}</code>}
           </div>
           <div>
             {names.map((n) => <VarTrace key={n} name={n} info={stageRes.vars[n]} laterInfo={full?.vars[n]} onJump={onJump} files={files} madeUp={madeUp} ctx={stageCtx ?? {}} />)}

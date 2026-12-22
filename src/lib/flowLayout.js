@@ -30,8 +30,11 @@ export function layoutFlow(model, { collapsed = new Set(), selectedKey = null, s
       type,
       position: { x, y },
       style: { width },
-      data: { item, depth, status: status(item.key), selected: item.key === selectedKey, ...data },
+      data: { item, depth, status: status(item.key), logged: Boolean(statusByKey), selected: item.key === selectedKey, ...data },
       selectable: true,
+      // Labels aren't stops for the keyboard; everything that opens something is, by name.
+      focusable: !['sectionNode', 'endNode'].includes(type),
+      ariaLabel: item.label,
     })
     y += height + GAP
     return item.key
@@ -63,6 +66,7 @@ export function layoutFlow(model, { collapsed = new Set(), selectedKey = null, s
             style: { width: Math.max(220, W - depth * INDENT * 2), height: Math.max(20, y - top - H.groupHeader - GAP + 10), zIndex: -1, pointerEvents: 'none' },
             data: { kind: it.groupKind, skipped: it.skipped },
             selectable: false,
+            focusable: false,
             draggable: false,
           })
           y += 6
