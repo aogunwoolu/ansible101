@@ -701,8 +701,22 @@ export function resolveTemplate(template, context = {}) {
 /** Ansible's `omit`: a module option whose value is this is not sent at all. */
 export const OMIT = '__omit_place_holder__a101'
 
+/** Braces that open and never close (or the other way round), in plain words; null when they pair up. */
+function unpaired(src) {
+  const bare = src.replace(/\{%-?\s*raw[\s\S]*?endraw\s*-?%\}|\{#[\s\S]*?#\}/g, '')
+  for (const [open, close] of [['{{', '}}'], ['{%', '%}']]) {
+    const o = bare.split(open).length - 1
+    const c = bare.split(close).length - 1
+    if (o > c) return `A ${open} is never closed. Add ${close} where it ends.`
+    if (c > o && !(close === '}}' && /\}\}\}/.test(bare))) return `There’s a ${close} with no ${open} before it.`
+  }
+  return null
+}
+
 export function renderJinja2(template, context = {}) {
   const src = String(template ?? '')
+  const loose = unpaired(src)
+  if (loose) return { result: null, value: undefined, error: loose }
   const whole = src.match(WHOLE_EXPR_RE)
   const bare = !/\{\{|\{%/.test(src)
   if (context && typeof context === 'object' && !('omit' in context)) context = { ...context, omit: OMIT }
@@ -796,6 +810,8 @@ export function evaluateWhen(condition, context = {}) {
 
 function cleanError(err) {
   const msg = String(err?.message ?? err)
+  // The engine tripping over itself says nothing about the expression.
+  if (/TypeError|ReferenceError|Cannot read propert|is not a function/.test(msg) && !/filter|test/i.test(msg)) return 'This can’t be read as Jinja2. Check the brackets, quotes and commas.'
   return msg
     .replace(/^\(unknown path\)\s*/, '')
     .replace(/\s*\[Line \d+, Column \d+\]\s*/g, ' ')

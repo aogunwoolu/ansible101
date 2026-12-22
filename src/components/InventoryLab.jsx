@@ -533,9 +533,14 @@ function LimitInput({ value, onChange, inventory, dataTour, onListOpen }) {
         spellCheck={false}
         placeholder="web:&production, web-0*, all:!staging"
         className="w-full font-mono bg-panel2 border border-line focus:border-signal
-          rounded px-3 py-1.5 text-xs text-ink min-h-10 md:min-h-0
+          rounded pl-3 pr-10 py-1.5 text-xs text-ink min-h-10 md:min-h-0
           outline-none transition-colors placeholder:text-ink3"
       />
+      {value && (
+        <button type="button" onClick={() => { onChange(''); inputRef.current?.focus() }} aria-label="Clear the pattern" title="Clear" className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-sm text-ink3 hover:text-ink md:w-8">
+          <X size={14} />
+        </button>
+      )}
       {listOpen && (
         <div id="limit-suggestions" role="listbox" aria-label="Groups and hosts" className="absolute top-full left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-sm border-2 border-ink bg-panel shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]">
           {suggestions.map((s, i) => (
@@ -705,14 +710,6 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
               dataTour="limit-input"
               onListOpen={setListOpen}
             />
-            {limit && (
-              <button
-                onClick={() => onLimitChange('')}
-                className="min-h-10 rounded-sm px-2 text-xs text-ink2 transition-colors hover:text-ink md:min-h-0"
-              >
-                Clear
-              </button>
-            )}
           </div>
 
           {/* The answer first: how many, and which. */}

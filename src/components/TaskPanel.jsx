@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react'
 import {
   AlertTriangle, Bell, ExternalLink, ChevronDown, ChevronRight, Code2, FilePlus, RefreshCw,
-  Layers3, FileQuestion, CornerDownRight, MapPin, Server,
+  Layers3, FileQuestion, CornerDownRight, MapPin, Server, Info,
 } from 'lucide-react'
 import jsyaml from 'js-yaml'
 import { generateExplanation, generatePlaySummary, moduleOrigin } from '../lib/humanSpeak'
@@ -364,8 +364,9 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp
       {generic && moduleKey && <ModuleOrigin task={task} moduleKey={moduleKey} collection={collection} files={files} onJump={onJump} />}
 
       {warning && (
-        <div className="mt-3 flex items-start gap-2 rounded-sm border-2 border-changed bg-panel p-2.5 text-sm">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-changed" />
+        // Advice, not a problem: orange is for things in Checks.
+        <div className="mt-3 flex items-start gap-2 rounded-sm border border-line bg-panel2 p-2.5 text-sm text-ink2">
+          <Info size={16} className="mt-0.5 shrink-0 text-ink3" />
           <p>{warning}</p>
         </div>
       )}

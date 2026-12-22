@@ -3,7 +3,8 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import ReactFlow, { Background, Controls, MiniMap, BackgroundVariant, ReactFlowProvider, useReactFlow } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { nodeTypes, FlowActions } from './FlowNodes'
-import HostPicker from './HostPicker'
+import HostPicker, { NextFailed } from './HostPicker'
+import { hiddenBelow } from './RunList'
 
 const MINIMAP = {
   playNode: 'rgb(var(--sign))',
@@ -15,7 +16,7 @@ const MINIMAP = {
 
 const SPINE_WIDTH = 320
 
-function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wrapRef, coveredPct = 0 }) {
+function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wrapRef, coveredPct = 0, coveredBelow = 0 }) {
   const rf = useReactFlow()
   const lastFit = useRef(null)
   const coveredRef = useRef(coveredPct)
@@ -63,18 +64,20 @@ function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wr
     const full = wrapRef.current?.clientWidth ?? 800
     const covered = coveredPct ? Math.max(280, (full * coveredPct) / 100) : 0
     const w = full - covered
-    const h = wrapRef.current?.clientHeight ?? 600
+    // On a phone the task sheet covers the bottom.
+    const below = wrapRef.current ? hiddenBelow(wrapRef.current, coveredBelow) : 0
+    const h = (wrapRef.current?.clientHeight ?? 600) - below
     const sx = n.position.x * zoom + x
     const sy = n.position.y * zoom + y
     if (sx < 0 || sy < 0 || sx > w - 100 || sy > h - 60) {
       const z = Math.max(zoom, 0.8)
-      rf.setCenter(n.position.x + 160 + covered / 2 / z, n.position.y + 30, { zoom: z, duration: 250 })
+      rf.setCenter(n.position.x + 160 + covered / 2 / z, n.position.y + 30 + below / 2 / z, { zoom: z, duration: 250 })
     } else if (covered) {
       // On screen but partly under the panel: slide sideways just enough.
       const over = sx + (n.width ?? SPINE_WIDTH) * zoom + 16 - w
       if (over > 0) rf.setViewport({ x: x - Math.min(over, Math.max(0, sx - 8)), y, zoom }, { duration: 250 })
     }
-  }, [selectedKey, rf, wrapRef, coveredPct])
+  }, [selectedKey, rf, wrapRef, coveredPct, coveredBelow])
 
   const actions = useMemo(() => ({ toggleGroup: onToggleGroup }), [onToggleGroup])
 
@@ -111,6 +114,12 @@ export default function FlowCanvas(props) {
   const wrapRef = useRef(null)
   return (
     // On phones the pane has only a minimum height, so a 100% height resolves to 0; the canvas fills it absolutely instead.
+    <div className="relative flex min-h-0 w-full flex-1 flex-col">
+      {/* A row of its own on a phone; over the empty corner where there's room beside the spine. */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 bg-panel px-3 py-2 empty:hidden max-sm:border-b max-sm:border-line sm:absolute sm:left-3 sm:top-3 sm:z-10 sm:flex-col sm:items-start sm:bg-transparent sm:p-0">
+        <HostPicker plan={props.plan} log={props.log} className="sm:rounded-sm sm:border sm:border-line sm:bg-panel sm:px-2 sm:py-1" />
+        <NextFailed count={props.failed} onClick={props.onNextFailed} />
+      </div>
     <div
       ref={wrapRef}
       className="relative min-h-0 w-full flex-1"
@@ -121,12 +130,13 @@ export default function FlowCanvas(props) {
         props.onSelect?.(e.target.dataset.id)
       }}
     >
-      <HostPicker plan={props.plan} log={props.log} className="absolute left-3 top-3 z-10 rounded-sm border border-line bg-panel px-2 py-1" />
+
       <div className="absolute inset-0">
         <ReactFlowProvider>
           <Canvas {...props} wrapRef={wrapRef} />
         </ReactFlowProvider>
       </div>
+    </div>
     </div>
   )
 }

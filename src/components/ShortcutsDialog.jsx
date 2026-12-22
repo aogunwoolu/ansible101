@@ -14,7 +14,10 @@ const KEYS = [
   [['↓', '↑'], 'Next or previous task, on Run order and Graph (j and k too)'],
   [['→', '←'], 'Expand or collapse the group in the Run order list'],
   [['1', '2', '3', '4'], 'Run order, Graph, Variables, Checks'],
-  [['/'], 'Find a task or variable (Esc clears it, then leaves it)'],
+  [['/'], 'Find a task, or a variable on Variables (Down or Enter goes to it)'],
+  [['h'], 'Change the host'],
+  [['i'], 'Inputs'],
+  [['n'], 'Next failed task, with a run log loaded'],
   [[`${mod}+B`], 'Show or hide the source'],
   [['Esc'], 'Close, or clear the selection'],
 ]

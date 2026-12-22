@@ -39,6 +39,12 @@ function awsDoc(slug)     { return `${COLLECTION_DOCS}/amazon/aws/${slug}_module
  * Checks short name first, then any number of FQCNs.
  * Returns undefined when the module is not present.
  */
+/** Advice for modules that can't tell whether they changed anything. Nothing to say once changed_when decides it. */
+function everyTime(task) {
+  if (task.changed_when !== undefined) return null
+  return 'Runs every time and reports a change every time. If a module does this, use that; if it only reads, add changed_when: false; otherwise creates: or removes: lets Ansible skip it.'
+}
+
 function getModule(task, shortName, ...fqcns) {
   if (task[shortName] !== undefined) return { args: task[shortName], key: shortName }
   for (const fqcn of fqcns) {
@@ -1000,7 +1006,7 @@ function explainModuleTask(task) {
     const creates = typeof m.args === 'object' && m.args.creates
     const removes = typeof m.args === 'object' && m.args.removes
     const guard   = creates ? ` Skipped if "${creates}" already exists.` : removes ? ` Skipped if "${removes}" does not exist.` : ''
-    const warn    = guard ? null : 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes: so Ansible can skip it.'
+    const warn    = guard ? null : everyTime(task)
     const explained = cmd ? explainShellCmd(cmd) : null
     const text = explained ? `${explained}${guard}` : `Runs shell command: ${cmd ? `"${cmd}"` : '(see args)'}.${guard}`
     return { text, warning: warn, icon: 'terminal', docUrl: moduleDoc('shell') }
@@ -1012,7 +1018,7 @@ function explainModuleTask(task) {
     const creates = typeof m.args === 'object' && m.args.creates
     const removes = typeof m.args === 'object' && m.args.removes
     const guard   = creates ? ` Skipped if "${creates}" already exists.` : removes ? ` Skipped if "${removes}" does not exist.` : ''
-    const warn    = guard ? null : 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes: so Ansible can skip it.'
+    const warn    = guard ? null : everyTime(task)
     const explained = cmd ? explainShellCmd(cmd) : null
     const text = explained ? `${explained}${guard}` : `Executes command: ${cmd ? `"${cmd}"` : '(see args)'}.${guard}`
     return { text, warning: warn, icon: 'terminal', docUrl: moduleDoc('command') }
@@ -1730,13 +1736,13 @@ function explainModuleTask(task) {
   m = getModule(task, 'win_command', 'ansible.windows.win_command')
   if (m) {
     const cmd = typeof m.args === 'string' ? m.args : extractArg(m.args, ['_raw_params', 'cmd'])
-    return { text: `Executes Windows command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes:.', icon: 'terminal', docUrl: winDoc('win_command') }
+    return { text: `Executes Windows command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: everyTime(task), icon: 'terminal', docUrl: winDoc('win_command') }
   }
 
   m = getModule(task, 'win_shell', 'ansible.windows.win_shell')
   if (m) {
     const cmd = typeof m.args === 'string' ? m.args : extractArg(m.args, ['_raw_params', 'cmd'])
-    return { text: `Runs Windows shell command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: 'Runs every time and always reports a change. Use a module for this if one exists, or add creates: or removes:.', icon: 'terminal', docUrl: winDoc('win_shell') }
+    return { text: `Runs Windows shell command: ${cmd ? `"${cmd}"` : '(see args)'}.`, warning: everyTime(task), icon: 'terminal', docUrl: winDoc('win_shell') }
   }
 
   m = getModule(task, 'win_copy', 'ansible.windows.win_copy')

@@ -59,6 +59,8 @@ import PlayVarsPanel from './components/PlayVarsPanel'
 import FileExplorer from './components/FileExplorer'
 import QuickCard from './components/QuickCard'
 import ParseError from './components/ParseError'
+import UndoLine from './components/UndoLine'
+import { idbGet, idbSet, idbDelete } from './lib/idbStore'
 import PipelineView from './components/PipelineView'
 import ResolveView from './components/ResolveView'
 import ResizeHandle from './components/ResizeHandle'
@@ -93,6 +95,7 @@ const LS = {
   source: 'ansible101:sourceOpen',
   buffers: 'ansible101:buffers',
 }
+const RUN_LOG = 'run-log'
 const SAMPLE_BUFFERS = { snippet: SAMPLE_SNIPPET, jinja2: SAMPLE_JINJA2 }
 
 /** Is this one of the examples, untouched? Those are never saved over someone's own work. */
@@ -443,7 +446,7 @@ export default function App() {
   const [mocks, setMocks] = useState(savedResolver.mocks ?? {})
   useEffect(() => writeLS(LS.resolverHost, { invPath, host, picked, pairs, mocks }), [invPath, host, picked, pairs, mocks])
   const inputsRef = useRef(null)
-  inputsRef.current = { picked, pairs, mocks }
+  inputsRef.current = { picked, pairs, mocks, userVars, logText }
 
   const extraVarsLayers = useMemo(() => {
     const layers = picked.map((p) => {
@@ -586,6 +589,26 @@ export default function App() {
   const logMatch = useMemo(() => (runLog && model ? matchRunLog(runLog, model, forEachTask) : null), [runLog, model])
   useEffect(() => { if (runLog && logHost !== ALL_HOSTS && !runLog.hosts.includes(logHost)) setLogHost(runLog.hosts.length > 1 ? ALL_HOSTS : runLog.hosts[0] ?? null) }, [runLog, logHost])
   const statusByKey = logMatch?.byKey ?? null
+  // The log is kept in this browser with the playbook it was loaded for, so a reload doesn't lose it.
+  const keptLog = useRef(null)
+  const [logReady, setLogReady] = useState(false)
+  useEffect(() => {
+    let live = true
+    idbGet(RUN_LOG).then((kept) => {
+      if (!live) return
+      keptLog.current = kept
+      if (kept && !urlState?.fromHash && workRef.current.mainPath === kept.mainPath && isOwnWork(workRef.current)) setLogText((t) => t ?? kept.text)
+      setLogReady(true)
+    })
+    return () => { live = false }
+  }, [urlState])
+  useEffect(() => {
+    if (!logReady || !logText) return
+    keptLog.current = { text: logText, mainPath: workRef.current.mainPath }
+    idbSet(RUN_LOG, keptLog.current)
+  }, [logText, logReady])
+  const forgetLog = useCallback(() => { keptLog.current = null; idbDelete(RUN_LOG); setLogText(null) }, [])
+  const failures = useMemo(() => (statusByKey ? allTasks.filter((t) => isFailure(statusAt(statusByKey, t.key, logHost))) : []), [allTasks, statusByKey, logHost])
   const logSummary = useMemo(() => (logMatch ? {
     failed: allTasks.filter((t) => isFailure(statusAt(logMatch.byKey, t.key, ALL_HOSTS))).length,
     unmatched: logMatch.unmatched.length,
@@ -624,6 +647,27 @@ export default function App() {
     setCollapsed((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n })
   }, [])
 
+  const nextFailure = useCallback(() => {
+    const at = allTasks.findIndex((t) => t.key === selectedKey)
+    const next = failures.find((t) => allTasks.indexOf(t) > at) ?? failures[0]
+    if (next) select(next.key)
+  }, [allTasks, failures, selectedKey, select])
+
+  // Two sheets over the same work would cover each other: opening one closes the other.
+  useEffect(() => { if (inputsOpen) setLogOpen(false) }, [inputsOpen])
+  useEffect(() => { if (logOpen) setInputsOpen(false) }, [logOpen])
+
+  // How tall the task sheet is on a phone, so the list and the graph keep the selected task above it.
+  const sheetRef = useRef(null)
+  const [sheetHeight, setSheetHeight] = useState(0)
+  useEffect(() => {
+    const el = sheetRef.current
+    if (!isMobile || !selectedKey || !el) { setSheetHeight(0); return undefined }
+    const ro = new ResizeObserver(() => setSheetHeight(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [isMobile, selectedKey, activeView, mode])
+
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target?.tagName
@@ -652,9 +696,20 @@ export default function App() {
       if (modal) return
       // "/" goes to the view's Find box, as in most tools with a search field.
       if (e.key === '/' && mode === 'playbook' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const find = document.querySelector('[data-find]')
-        if (find) { e.preventDefault(); find.focus(); find.select?.() }
+        e.preventDefault()
+        const go = () => { const find = document.querySelector('[data-find]'); find?.focus(); find?.select?.(); return Boolean(find) }
+        // Graph and Checks have no Find of their own: tasks are found in Run order.
+        if (!go()) { setView('run'); setTimeout(go, 80) }
         return
+      }
+      if (mode === 'playbook' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.driver-active')) {
+        if (e.key === 'n' && failures.length) { e.preventDefault(); nextFailure(); return }
+        if (e.key === 'i') { e.preventDefault(); setInputsOpen((o) => !o); return }
+        if (e.key === 'h') {
+          const pick = document.querySelector('[data-host-picker] button, [data-tour="resolver-pickers"] button[aria-label^="Host"]')
+          if (pick) { e.preventDefault(); pick.focus(); pick.click() }
+          return
+        }
       }
       // The run list moves through its own rows.
       if (e.target?.closest?.('[role="grid"]')) return
@@ -668,7 +723,7 @@ export default function App() {
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select, activeView, isMobile])
+  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select, activeView, isMobile, failures, nextFailure])
 
   const flow = useMemo(
     () => (model && activeView === 'graph' ? layoutFlow(model, { collapsed, selectedKey, statusByKey, host: logHost }) : { nodes: [], edges: [] }),
@@ -678,13 +733,15 @@ export default function App() {
   // ── loading content ──────────────────────────────────────────────────
   // Values given for one project don't follow you into the next.
   const resetInputs = useCallback(() => { setPicked([]); setPairs([]); setMocks({}); setUserVars({}) }, [])
-  const openSession = useCallback((s) => {
+  /** inputs and log: put back with it, when it's reopened rather than opened. */
+  const openSession = useCallback((s, { inputs = null, log = null } = {}) => {
+    if (inputs) { setPicked(inputs.picked); setPairs(inputs.pairs); setMocks(inputs.mocks); setUserVars(inputs.userVars) }
     setTexts((prev) => ({ ...prev, playbook: s.yaml ?? '' }))
     setFacts(s.facts ?? DEFAULT_FACTS)
     setExtraFiles(normaliseExtraFiles(s.extraFiles))
     setMainPath(s.mainPath ?? 'playbook.yml')
     setActiveFileId('main')
-    setLogText(null)
+    setLogText(log ?? (keptLog.current?.mainPath === (s.mainPath ?? 'playbook.yml') ? keptLog.current.text : null))
     lastDocSig.current = null
     goTo('playbook')
   }, [goTo])
@@ -694,13 +751,28 @@ export default function App() {
   const replaceWork = useCallback((forSample = false) => {
     const open = workRef.current
     const work = isOwnWork(open) ? open : loadLocalSession()
+    const inputs = inputsRef.current
+    const log = work === open ? inputs.logText : null
     resetInputs()
+    // Behind an example the log stays with the saved session.
+    if (forSample) setLogText(null)
+    else forgetLog()
     if (!isOwnWork(work)) return
     // Behind an example it's still the saved session.
     if (!forSample) putAside(work)
     else if (work === open) persistState(work.yaml, work.facts, work.extraFiles, { mainPath: work.mainPath })
-    setUndo({ text: 'Closed', code: work.mainPath ?? 'playbook.yml', action: 'Reopen', run: () => { if (!forSample) putAside(workRef.current); openSession(work) } })
-  }, [resetInputs, putAside, openSession])
+    setUndo({ text: 'Closed', code: work.mainPath ?? 'playbook.yml', action: 'Reopen', run: () => { if (!forSample) putAside(workRef.current); openSession(work, { inputs, log }) } })
+  }, [resetInputs, putAside, openSession, forgetLog])
+  /** Inventory's own replacement: what was there is kept to go back to. */
+  const replaceInventory = useCallback((inventory, hostvars) => {
+    const was = { inventory: readLS(LS.inventory, null), hostvars: readLS(LS.hostvars, {}) }
+    const put = (inv, vars) => { writeLS(LS.inventory, inv); writeLS(LS.hostvars, vars); setLimitsShareState({ inventory: inv, hostvars: vars, limit: '' }) }
+    put(inventory, hostvars)
+    const same = (a, b) => stableStringify(a ?? {}) === stableStringify(b ?? {})
+    if (was.inventory && !same(was.inventory, SAMPLE_INVENTORY) && !same(was.inventory, inventory)) {
+      setUndo({ text: 'Replaced your inventory', action: 'Undo', long: true, run: () => { put(was.inventory, was.hostvars); goTo('limits') } })
+    }
+  }, [goTo])
   /** The same for One task and Jinja2, which hold one text each. */
   const replaceBuffer = useCallback((which, text) => {
     const before = texts[which]
@@ -721,9 +793,7 @@ export default function App() {
     if (detected === 'unknown') {
       const inv = parseInventoryText(text)
       if (inv.groups && Object.values(inv.groups).some((h) => h.length > 0)) {
-        setLimitsShareState({ inventory: inv.groups, hostvars: inv.hostvars ?? {}, limit: '' })
-        writeLS(LS.inventory, inv.groups)
-        writeLS(LS.hostvars, inv.hostvars ?? {})
+        replaceInventory(inv.groups, inv.hostvars ?? {})
         goTo('limits')
         return
       }
@@ -732,7 +802,7 @@ export default function App() {
     if (target === 'playbook') { replaceWork(); setTexts((prev) => ({ ...prev, playbook: text })); setExtraFiles([]); setMainPath('playbook.yml'); setActiveFileId('main') }
     else replaceBuffer(target, text)
     goTo(target)
-  }, [goTo, replaceWork, replaceBuffer])
+  }, [goTo, replaceWork, replaceBuffer, replaceInventory])
 
   // Opens what a share link or share file holds, on the page it was shared from.
   const openShared = useCallback((state, page) => {
@@ -823,14 +893,20 @@ export default function App() {
   const handleReset = useCallback(() => {
     if (!confirmReset) { setConfirmReset(true); return }
     setConfirmReset(false)
-    const was = { texts, facts, extraFiles, extraFolders, userVars, logText, mainPath, previous, picked: inputsRef.current.picked, pairs: inputsRef.current.pairs, mocks: inputsRef.current.mocks }
-    setUndo({ text: 'Everything cleared', action: 'Undo', run: () => {
+    const was = { texts, facts, extraFiles, extraFolders, userVars, logText, mainPath, previous, picked: inputsRef.current.picked, pairs: inputsRef.current.pairs, mocks: inputsRef.current.mocks, standIns, inventory: readLS(LS.inventory, null), hostvars: readLS(LS.hostvars, null) }
+    setUndo({ text: 'Everything cleared', action: 'Undo', long: true, run: () => {
+      setStandIns(was.standIns)
+      if (was.inventory) { writeLS(LS.inventory, was.inventory); writeLS(LS.hostvars, was.hostvars ?? {}); setLimitsShareState({ inventory: was.inventory, hostvars: was.hostvars ?? {}, limit: '' }) }
       setTexts(was.texts); setFacts(was.facts); setExtraFiles(was.extraFiles); setExtraFolders(was.extraFolders); setUserVars(was.userVars); setLogText(was.logText); setMainPath(was.mainPath)
       setPicked(was.picked); setPairs(was.pairs); setMocks(was.mocks)
       setPrevious(was.previous); if (was.previous) savePrevious(was.previous)
       lastDocSig.current = null
     } })
     clearSessions()
+    forgetLog()
+    setStandIns({})
+    setLimitsShareState(null)
+    try { globalThis.localStorage.removeItem(LS.inventory); globalThis.localStorage.removeItem(LS.hostvars) } catch { /* storage blocked */ }
     setPrevious(null)
     resetInputs()
     setTexts({ playbook: SAMPLE_YAML, ...SAMPLE_BUFFERS })
@@ -842,13 +918,11 @@ export default function App() {
     setActiveFileId('main')
     lastDocSig.current = null
     goTo('playbook')
-  }, [confirmReset, goTo, texts, facts, extraFiles, extraFolders, userVars, logText, mainPath, previous, resetInputs])
+  }, [confirmReset, goTo, texts, facts, extraFiles, extraFolders, userVars, logText, mainPath, previous, resetInputs, standIns, forgetLog])
 
   const loadSample = useCallback((which) => {
     if (which === 'limits') {
-      writeLS(LS.inventory, SAMPLE_INVENTORY)
-      writeLS(LS.hostvars, SAMPLE_HOSTVARS)
-      setLimitsShareState({ inventory: SAMPLE_INVENTORY, hostvars: SAMPLE_HOSTVARS, limit: '' })
+      replaceInventory(SAMPLE_INVENTORY, SAMPLE_HOSTVARS)
       goTo('limits')
       return
     }
@@ -861,7 +935,7 @@ export default function App() {
     if (which !== 'playbook') replaceBuffer(which, sample)
     else { replaceWork(true); setTexts((prev) => ({ ...prev, playbook: sample })); setFacts(DEFAULT_FACTS); setExtraFiles([]); setMainPath('playbook.yml'); setActiveFileId('main'); setLogText(null); lastDocSig.current = null }
     goTo(which)
-  }, [goTo, openFiles, replaceWork, replaceBuffer])
+  }, [goTo, openFiles, replaceWork, replaceBuffer, replaceInventory])
 
   // The tour selects the first task to show its details, so it uses the latest run without re-creating itself.
   const firstTaskRef = useRef(null)
@@ -914,11 +988,7 @@ export default function App() {
     setExtraFiles((prev) => prev.filter((f) => f.id !== id))
     setActiveFileId((prev) => (prev === id ? 'main' : prev))
   }, [extraFiles, activeFileId])
-  useEffect(() => {
-    if (!undo) return undefined
-    const t = setTimeout(() => setUndo(null), 12000)
-    return () => clearTimeout(t)
-  }, [undo])
+  const closeUndo = useCallback(() => setUndo(null), [])
   const renameFile = useCallback((id, name) => {
     if (!isValidRelativePath(name) || pathCollides(name, extraFiles, mainPath, id)) return
     setExtraFiles((prev) => prev.map((f) => (f.id === id ? { ...f, name } : f)))
@@ -1247,7 +1317,7 @@ export default function App() {
                 <button role="menuitem" className={`${menuItem} relative`} onClick={() => { news.show(); setMenuOpen(false) }}><Newspaper size={15} /> What&apos;s new{news.unseen && <NewDot className="right-3 top-1/2 -translate-y-1/2" />}</button>
                 <button role="menuitem" className={menuItem} onClick={() => runTour(mode)}><HelpCircle size={15} /> Show me around</button>
                 <button role="menuitem" className={menuItem} onClick={() => { setKeysOpen(true); setMenuOpen(false) }}><Keyboard size={15} /> Keyboard shortcuts</button>
-                <button role="menuitem" className={menuItem} onClick={() => { toggleTheme(); setMenuOpen(false) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
+                <button role="menuitem" className={menuItem} onClick={() => { toggleTheme(); closeMenu(true) }}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
                 {mode === 'playbook' && model && (
                   <div role="group" aria-label="Export the run" className="my-1 border-t border-line pt-1">
                     <button role="menuitem" className={menuItem} onClick={() => { download('playbook-flow.mmd', toMermaidFlow(model)); setMenuOpen(false) }}><Download size={15} /> Export as Mermaid</button>
@@ -1272,13 +1342,7 @@ export default function App() {
       </header>
       {feedbackDialog}
       {shareDialog}
-      {undo && (
-        <div role="status" className="fixed bottom-4 left-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-sm border border-line bg-panel px-3 py-2 text-sm text-ink shadow-lg">
-          <span className="min-w-0 truncate">{undo.text}{undo.code && <> <code className="font-mono text-xs">{undo.code}</code></>}</span>
-          <button type="button" onClick={() => { const { run } = undo; setUndo(null); run() }} className="min-h-9 shrink-0 rounded-sm border-2 border-ink px-2.5 py-0.5 text-sm font-bold hover:bg-panel2 md:min-h-0">{undo.action}</button>
-          <button type="button" onClick={() => setUndo(null)} aria-label="Dismiss" className="grid h-6 w-6 shrink-0 place-items-center rounded-sm text-ink3 hover:bg-panel2 hover:text-ink"><X size={14} /></button>
-        </div>
-      )}
+      {undo && <UndoLine undo={undo} onDone={closeUndo} />}
 
       <h1 className="sr-only">{MODES[mode]?.label}{mode === 'playbook' ? `: ${viewName}` : ''}</h1>
       <WhatsNewDialog open={news.open} onClose={news.close} />
@@ -1323,7 +1387,7 @@ export default function App() {
               }
               return res
             }}
-            onClear={() => { setUndo({ text: 'Removed the run log', action: 'Undo', only: 'playbook', run: () => setLogText(logText) }); setLogText(null) }}
+            onClear={() => { setUndo({ text: 'Removed the run log', action: 'Undo', only: 'playbook', run: () => setLogText(logText) }); forgetLog() }}
             log={runLog}
             match={logMatch}
           />
@@ -1392,7 +1456,7 @@ export default function App() {
                     )
                   )}
                 </div>
-                <div className={phoneSource ? 'min-h-0 flex-1 overflow-hidden' : 'h-[44vh] min-h-[260px] shrink-0 overflow-hidden md:h-auto md:min-h-0 md:flex-1'}>
+                <div className={phoneSource ? 'min-h-0 flex-1 overflow-hidden' : `${mode === 'jinja2' ? 'h-[20vh] min-h-[130px]' : 'h-[44vh] min-h-[260px]'} shrink-0 overflow-hidden md:h-auto md:min-h-0 md:flex-1`}>
                   <Suspense fallback={<PaneLoading />}>
                     <YamlEditor
                       value={editorValue}
@@ -1566,6 +1630,9 @@ export default function App() {
                       statusByKey={statusByKey}
                       warningsByKey={warningsByKey}
                       plan={plan}
+                      failed={failures.length}
+                      onNextFailed={nextFailure}
+                      coveredBelow={sheetHeight}
                       forceBare={Boolean(selectedKey) && sourceOpen && !roomy}
                       hosts={runLog?.hosts ?? []}
                       host={logHost}
@@ -1581,6 +1648,9 @@ export default function App() {
                         onToggleGroup={toggleGroup}
                         fitKey={docSig}
                         plan={plan}
+                        failed={failures.length}
+                        onNextFailed={nextFailure}
+                        coveredBelow={sheetHeight}
                         log={runLog && statusByKey ? { hosts: runLog.hosts, host: logHost, onChange: setLogHost } : null}
                         coveredPct={selectedKey && !isMobile && sourceOpen && !roomy ? panelWidthPct : 0}
                       />
@@ -1590,8 +1660,9 @@ export default function App() {
                 {selectedKey && !isMobile && !(sourceOpen && !roomy) && <ResizeHandle containerRef={viewRowRef} value={panelWidthPct} min={PANEL_WIDTH.min} max={PANEL_WIDTH.max} onChange={setPanelWidthPct} label="Resize the task panel" reverse />}
                 {selectedKey && (
                 <aside
+                  ref={sheetRef}
                   className={isMobile
-                    ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[72vh] flex-col overflow-hidden border-t-2 border-ink bg-panel shadow-[0_-12px_28px_-10px_rgb(0_0_0/0.4)]'
+                    ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[50dvh] flex-col overflow-hidden border-t-2 border-ink bg-panel shadow-[0_-12px_28px_-10px_rgb(0_0_0/0.4)]'
                     : sourceOpen && !roomy
                       ? 'absolute inset-y-0 right-0 z-30 flex flex-col overflow-hidden border-l-2 border-ink bg-panel shadow-[0_12px_28px_-10px_rgb(0_0_0/0.4)]'
                       : 'relative flex shrink-0 flex-col overflow-hidden border-l border-line bg-panel md:min-h-0'}

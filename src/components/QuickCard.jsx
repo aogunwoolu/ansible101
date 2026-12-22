@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import React, { useMemo } from 'react'
-import { RefreshCw, Bell, AlertTriangle, Info, ExternalLink } from 'lucide-react'
+import { RefreshCw, Bell, Info, ExternalLink } from 'lucide-react'
 import { getModuleArgs, getTaskLabel, getLoopSource } from '../lib/runModel'
 import { generateExplanation } from '../lib/humanSpeak'
 import { Pictogram, StatusChip, moduleIcon } from './ui'
@@ -75,9 +75,9 @@ export default function QuickCard({ task, facts, onOpenFacts }) {
         <p className="text-base leading-relaxed text-ink">{annotate(text, facts, null, loopVar, 'each item', 'not set here')}</p>
 
         {warning && (
-          <div className="rounded-md border border-changed bg-changed/10 p-3 flex items-start gap-2">
-            <AlertTriangle size={14} className="text-changed mt-0.5 shrink-0" />
-            <p className="text-ink text-xs leading-relaxed">{warning}</p>
+          <div className="flex items-start gap-2 rounded-sm border border-line bg-panel2 p-2.5 text-sm text-ink2">
+            <Info size={16} className="mt-0.5 shrink-0 text-ink3" />
+            <p>{warning}</p>
           </div>
         )}
 

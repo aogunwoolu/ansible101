@@ -1,12 +1,14 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert } from 'lucide-react'
-import HostPicker from './HostPicker'
+import HostPicker, { NextFailed } from './HostPicker'
 import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, EMPTY_TITLE } from './ui'
 import { flattenModel, forEachTask } from '../lib/runModel'
 import { ALL_HOSTS, isFailure, statusAt } from '../lib/runLog'
 
 const ROW = 36
+/** How much of an element the sheet at the bottom of the screen (height px) covers. */
+export const hiddenBelow = (el, height) => (height ? Math.max(0, el.getBoundingClientRect().bottom - (globalThis.innerHeight - height)) : 0)
 const OVERSCAN = 12
 
 const shortPath = (p) => (p ? p.split('/').slice(-2).join('/') : '')
@@ -43,7 +45,7 @@ const STRIP_COLOR = {
 export default function RunList({
   model, collapsed, onToggleGroup, onExpandAll, onCollapseAll, selectedKey, onSelect,
   statusByKey = null, hosts = [], host = null, onHostChange, warningsByKey = null, forceBare = false,
-  plan = null,
+  plan = null, failed = 0, onNextFailed, coveredBelow = 0,
 }) {
   const scrollRef = useRef(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -86,12 +88,6 @@ export default function RunList({
 
   // A column per host only where they all fit; otherwise one column, for every host at once or the one picked.
   const showHosts = statusByKey && hosts.length > 1 && hosts.length <= 4 && !forceBare && width - (showOutline ? 240 : 0) >= 500 + hosts.length * 104 ? hosts : null
-  const failures = useMemo(() => (statusByKey ? allTasks.filter((t) => isFailure(statusAt(statusByKey, t.key, showHosts ? ALL_HOSTS : host))) : []), [allTasks, statusByKey, host, showHosts])
-  const nextFailure = () => {
-    const at = allTasks.findIndex((t) => t.key === selectedKey)
-    const next = failures.find((t) => allTasks.indexOf(t) > at) ?? failures[0]
-    if (next) onSelect(next.key)
-  }
   // With the outline open the table is narrow: drop the module column (the icon shows it).
   const compact = showOutline
   // Phone width: just the task and its state. The task details show module and file:line.
@@ -105,12 +101,20 @@ export default function RunList({
     const el = scrollRef.current
     if (idx === -1 || !el) return
     const top = idx * ROW
-    const far = top < el.scrollTop - ROW * 4 || top > el.scrollTop + el.clientHeight + ROW * 4
+    // On a phone the task sheet covers the bottom of the list: only what shows above it counts.
+    const seen = Math.max(ROW * 3, el.clientHeight - hiddenBelow(el, coveredBelow))
+    const far = top < el.scrollTop - ROW * 4 || top > el.scrollTop + seen + ROW * 4
     // A jump lands in the middle with context above; stepping keeps a small margin.
-    if (far) el.scrollTop = Math.max(0, top - el.clientHeight / 3)
+    if (far) el.scrollTop = Math.max(0, top - seen / 3)
     else if (top < el.scrollTop + ROW) el.scrollTop = Math.max(0, top - ROW * 2)
-    else if (top > el.scrollTop + el.clientHeight - ROW * 2) el.scrollTop = top - el.clientHeight + ROW * 3
-  }, [selectedKey, rows])
+    else if (top > el.scrollTop + seen - ROW * 2) el.scrollTop = top - seen + ROW * 3
+    // On a phone the page scrolls, not the list: bring the row above the sheet there too.
+    if (!coveredBelow) return
+    const row = el.querySelector('[role="row"][aria-selected="true"]')
+    if (!row) return
+    row.style.scrollMargin = `12px 0 ${coveredBelow + 12}px`
+    row.scrollIntoView({ block: 'nearest' })
+  }, [selectedKey, rows, coveredBelow])
 
   const onKeyDown = useCallback((e) => {
     const idx = rows.findIndex((r) => r.item.key === selectedKey)
@@ -151,11 +155,7 @@ export default function RunList({
           />
           {query ? <button onClick={() => setQuery('')} aria-label="Clear search" className="text-ink3 hover:text-ink"><X size={14} /></button> : <kbd className="hidden rounded-sm border border-line px-1 font-mono text-xs text-ink3 sm:inline" title="Press / to find">/</kbd>}
         </label>
-        {failures.length > 0 && (
-          <button type="button" onClick={nextFailure} className="inline-flex h-10 items-center gap-1.5 rounded-sm border-2 border-failed px-2.5 text-xs font-bold text-ink hover:bg-panel2 md:h-8">
-            <CircleX size={14} className="text-failed" /> Next failed ({failures.length})
-          </button>
-        )}
+        <NextFailed count={failed} onClick={onNextFailed} />
         {/* What will run or skip depends on the host, so it's named and picked here. */}
         {!showHosts && <HostPicker plan={plan} log={statusByKey ? { hosts, host, onChange: onHostChange } : null} />}
         <div className="flex items-center gap-1 text-xs">
@@ -191,7 +191,7 @@ export default function RunList({
           {rows.length === 0 && (
             <p className="p-6 text-sm text-ink2">{query ? `No task matches "${query}".` : 'No tasks yet.'}</p>
           )}
-          <div style={{ height: rows.length * ROW, position: 'relative' }}>
+          <div style={{ height: rows.length * ROW, position: 'relative', marginBottom: coveredBelow || undefined }}>
             {rows.slice(start, end).map((r, i) => (
               <Row
                 key={r.item.key}
