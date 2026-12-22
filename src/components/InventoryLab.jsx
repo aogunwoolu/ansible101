@@ -675,6 +675,8 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
   // "Could not match supplied host pattern, ignoring: prod" and leaves them out.
   const unknownParts = useMemo(() => [...new Set(normalisedLimit.split(':').map((p) => p.trim().replace(/^[&!]/, '')).filter(Boolean))]
     .filter((term) => !Object.hasOwn(inventory, term) && matchHostPattern(term, inventory).size === 0), [normalisedLimit, inventory])
+  // An unknown "&term" isn't left out: intersecting with nothing leaves nothing.
+  const unknownAnd = useMemo(() => new Set(normalisedLimit.split(':').map((p) => p.trim()).filter((p) => p.startsWith('&')).map((p) => p.slice(1)).filter((t) => unknownParts.includes(t))), [normalisedLimit, unknownParts])
 
   // Half a name with suggestions showing isn't a mistake yet: no answer until it's picked, finished or left.
   const [listOpen, setListOpen] = useState(false)
@@ -727,7 +729,9 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
           {!pending && unknownParts.length > 0 && (
             <p className="mt-2 flex items-start gap-1.5 rounded-sm border border-changed px-2 py-1.5 text-xs text-ink">
               <AlertTriangle size={12} className="mt-0.5 shrink-0 text-changed" />
-              <span>{unknownParts.map((u, i) => <React.Fragment key={u}>{i ? ', ' : ''}<code className="font-mono">{u}</code></React.Fragment>)} {unknownParts.length === 1 ? 'isn’t a group or host' : 'aren’t groups or hosts'}. Ansible warns &quot;Could not match supplied host pattern, ignoring&quot; and leaves {unknownParts.length === 1 ? 'it' : 'them'} out.</span>
+              <span>{unknownParts.map((u, i) => <React.Fragment key={u}>{i ? ', ' : ''}<code className="font-mono">{u}</code></React.Fragment>)} {unknownParts.length === 1 ? 'isn’t a group or host' : 'aren’t groups or hosts'}. Ansible warns &quot;Could not match supplied host pattern, ignoring&quot;{unknownAnd.size > 0
+                ? <>. <code className="font-mono">&amp;{[...unknownAnd][0]}</code> keeps only hosts that are also in it, so it matches nothing and no host is left.</>
+                : <> and leaves {unknownParts.length === 1 ? 'it' : 'them'} out.</>}</span>
             </p>
           )}
           {/* No hosts at all: ansible-playbook stops (red icon and border, the words in ink). */}

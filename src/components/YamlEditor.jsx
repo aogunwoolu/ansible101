@@ -128,7 +128,7 @@ export default function YamlEditor({ value, onChange, highlightLine, language = 
       options: { isWholeLine: true, className: 'a101-line', linesDecorationsClassName: 'a101-line-marker' },
     }])
     editor.revealLineInCenterIfOutsideViewport(highlightLine)
-  }, [highlightLine, path])
+  }, [highlightLine, path, mounted])
 
   useEffect(() => {
     const model = editorRef.current?.getModel()

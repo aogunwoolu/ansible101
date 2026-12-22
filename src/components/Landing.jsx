@@ -211,6 +211,7 @@ export default function Landing({ onText, onFiles, onSample, onMode, sessions = 
             <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">1–4</kbd></dt><dd>Run order, Graph, Variables, Checks</dd>
             <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">/</kbd></dt><dd>find a task or variable</dd>
             <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">{MOD}+B</kbd></dt><dd>show or hide the source</dd>
+            <dt><kbd className="rounded-sm border border-line2 bg-panel px-1.5 font-mono text-xs text-ink">?</kbd></dt><dd>every shortcut, including h, i and n</dd>
             </dl>
           </section>
 

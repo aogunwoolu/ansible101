@@ -687,6 +687,7 @@ export default function App() {
           return
         }
         if (logOpen) { setLogOpen(false); return }
+        if (inputsOpen) { setInputsOpen(false); return }
         if (isMobile && mode === 'playbook' && sourceOpenRef.current) { setSourcePref(false); return }
         setSelectedKey(null)
         setHighlight(null)
@@ -694,6 +695,7 @@ export default function App() {
       }
       // Nothing below runs while a menu or a dialog is open: its own keys come first.
       if (modal) return
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setKeysOpen(true); return }
       // "/" goes to the view's Find box, as in most tools with a search field.
       if (e.key === '/' && mode === 'playbook' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault()
@@ -723,7 +725,7 @@ export default function App() {
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [logOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select, activeView, isMobile, failures, nextFailure])
+  }, [logOpen, inputsOpen, menuOpen, exportOpen, mode, allTasks, selectedKey, select, activeView, isMobile, failures, nextFailure])
 
   const flow = useMemo(
     () => (model && activeView === 'graph' ? layoutFlow(model, { collapsed, selectedKey, statusByKey, host: logHost }) : { nodes: [], edges: [] }),
@@ -1240,6 +1242,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
         />
+        <ShortcutsDialog open={keysOpen} onClose={closeKeys} />
         {feedbackDialog}
       </>
     )
@@ -1261,7 +1264,9 @@ export default function App() {
   const inputsTotal = inputsCount({ picked, pairs, mocks, userVars })
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-ground text-ink md:h-screen md:overflow-hidden">
+    // Phone Run order and Graph: the shell stays one screen tall so opening a task's sheet
+    // scrolls the list, not the page, and the top bar stays put.
+    <div className={`flex flex-col overflow-x-hidden bg-ground text-ink md:h-screen md:overflow-hidden ${isMobile && mode === 'playbook' && model && !phoneSource && (activeView === 'run' || activeView === 'graph') ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'}`}>
       <a href="#main-view" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[60] focus:rounded-sm focus:bg-panel focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-ink">Skip to the view</a>
       {/* Screen readers hear where the selection moved as you step through the run. */}
       <p className="sr-only" aria-live="polite">{mode === 'playbook' && selectedEntry && model ? `${selectedEntry.item.n ? `Task ${selectedEntry.item.n} of ${model.taskCount}: ` : ''}${selectedEntry.item.label}` : ''}</p>

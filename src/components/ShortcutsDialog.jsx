@@ -20,6 +20,7 @@ const KEYS = [
   [['n'], 'Next failed task, with a run log loaded'],
   [[`${mod}+B`], 'Show or hide the source'],
   [['Esc'], 'Close, or clear the selection'],
+  [['?'], 'This list'],
 ]
 
 export default function ShortcutsDialog({ open, onClose }) {

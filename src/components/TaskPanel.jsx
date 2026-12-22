@@ -241,7 +241,7 @@ function Outcome({ item, statusByKey, logHosts, host }) {
       <div className="mt-3 flex items-center gap-2 text-sm">
         <StatusChip status={st} />
         <span className="text-ink2">
-          {item.broken ? 'Ansible stops when it reads this file' : item.offHost && item.kind !== 'missing' ? <>this play doesn&apos;t run on <span className="font-mono">{host}</span></> : item.skipped && !(item.cond && !item.cond.value) ? 'something around it is skipped' : item.cond ? (item.skipped ? <>its condition is false on <span className="font-mono">{host}</span></> : item.cond.unknown ? 'its condition is only known when it runs' : <>its condition is true on <span className="font-mono">{host}</span></>) : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
+          {item.broken ? 'Ansible stops when it reads this file' : item.offHost && item.kind !== 'missing' ? <>this play doesn&apos;t run on <span className="font-mono">{host}</span></> : item.skipped && !(item.cond && !item.cond.value) ? 'something around it is skipped' : item.cond ? (item.skipped ? <>its condition is false on <span className="font-mono">{host}</span></> : item.cond.unknown ? 'its condition is only known when it runs' : <>its condition is true on <span className="font-mono">{host}</span></>) : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : host ? <>on <span className="font-mono">{host}</span>, expected from reading the YAML</> : 'expected from reading the YAML'}
         </span>
       </div>
     )

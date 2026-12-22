@@ -170,8 +170,8 @@ export default function ResolveView({
     }
   }, [resolution, resolution2, renderCtx, renderCtx2])
 
-  const rows = useMemo(() => {
-    if (!resolution) return []
+  const { rows, sameHidden } = useMemo(() => {
+    if (!resolution) return { rows: [], sameHidden: [] }
     const all = { ...(resolution2?.vars ?? {}), ...resolution.vars }
     let names = Object.keys(all).sort()
     if (filter) names = names.filter((n) => n.toLowerCase().includes(filter.toLowerCase()))
@@ -184,8 +184,13 @@ export default function ResolveView({
       })
     }
     // A host's own name and address always differ, so they'd bury the real differences.
-    if (resolution2 && diffOnly) names = names.filter((n) => { const d = diffOf(n); return !HOST_IDENTITY.has(n) && (d.source || d.value) })
-    return names
+    // Keep what "Only differences" hid, so an empty search can say why.
+    if (resolution2 && diffOnly) {
+      const shown = names.filter((n) => { const d = diffOf(n); return !HOST_IDENTITY.has(n) && (d.source || d.value) })
+      const kept = new Set(shown)
+      return { rows: shown, sameHidden: names.filter((n) => !kept.has(n)) }
+    }
+    return { rows: names, sameHidden: [] }
   }, [resolution, resolution2, diffOnly, diffOf, filter, referencedOnly, showFacts, referenced])
 
   const onMockChange = useCallback((name, value) => setMocks((m) => ({ ...m, [name]: value })), [setMocks])
@@ -356,7 +361,11 @@ export default function ResolveView({
           ) : rows.length === 0 ? (
             <div className="h-full flex items-center justify-center text-ink3 text-xs px-6 text-center">
               {/* Say what was searched for and where, with the way back. */}
-              {filter.trim()
+              {filter.trim() && sameHidden.length > 0
+                ? <p>{sameHidden.length === 1
+                    ? <><span className="font-mono text-ink2">{sameHidden[0]}</span> is the same on</>
+                    : <>{sameHidden.length} variables matching &quot;{filter.trim()}&quot; are the same on</>} <span className="font-mono text-ink2">{host}</span> and <span className="font-mono text-ink2">{compareHost}</span>. <button type="button" onClick={() => setDiffOnly(false)} className="ml-1 rounded-sm border-2 border-ink px-2 py-0.5 font-bold text-ink hover:bg-panel2">Show {sameHidden.length === 1 ? 'it' : 'them'}</button></p>
+                : filter.trim()
                 ? <p>No variable matches &quot;{filter.trim()}&quot; for <span className="font-mono text-ink2">{host}</span>{referencedOnly ? ' among those the playbook uses' : ''}. <button type="button" onClick={() => setFilter('')} className="ml-1 rounded-sm border-2 border-ink px-2 py-0.5 font-bold text-ink hover:bg-panel2">Clear</button></p>
                 : resolution2 && diffOnly
                 ? `Every variable gets its value from the same place on ${host} and ${compareHost}.`
