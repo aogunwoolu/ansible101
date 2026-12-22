@@ -670,6 +670,30 @@ export const evaluateStrict = (expr, context = {}) => strictly(() => evaluateExp
 export const renderStrict = (template, context = {}) => strictly(() => renderJinja2(template, context))
 
 /**
+ * A template worked all the way out, as Ansible does: a variable's value can be a
+ * template too. Returns { state, value, name }:
+ *   ok       value is the final text, native the real value (a list, a number, a boolean)
+ *   runtime  it needs name, which is only known when it runs (in context, but undefined)
+ *   undef    it needs name, which nothing sets
+ *   unknown  it can't be worked out here
+ */
+export function resolveTemplate(template, context = {}) {
+  const known = Object.fromEntries(Object.entries(context).filter(([, v]) => v !== undefined))
+  let out = String(template)
+  for (let i = 0; i < 8; i += 1) {
+    const r = renderStrict(out, known)
+    if (r.error) return { state: 'unknown' }
+    if (r.undef) {
+      const name = undefinedName((out.match(/\{\{[\s\S]*?\}\}/g) ?? []).map((x) => x.slice(2, -2)).join(' + '), known)
+      return { state: name && name in context ? 'runtime' : name ? 'undef' : 'unknown', name }
+    }
+    out = r.result
+    if (!/\{\{|\{%/.test(out)) return { state: 'ok', value: out, native: r.value }
+  }
+  return { state: 'unknown' }
+}
+
+/**
  * Render a template string. A bare expression (no braces) is treated as
  * `{{ expr }}`, the same way Ansible treats `when:` and `that:` values.
  * Returns { result: string|null, value, error }.
@@ -695,6 +719,65 @@ export function renderJinja2(template, context = {}) {
   } catch (err) {
     return { result: null, value: undefined, error: cleanError(err) }
   }
+}
+
+const TESTED = /[A-Za-z_][\w.[\]'"]*\s+is\s+(?:not\s+)?(?:un)?defined\b/g
+const DEFAULTED = /[A-Za-z_][\w.[\]'"]*\s*\|\s*(?:default|d)\b/g
+
+/** Split on a top-level `and`: outside quotes and brackets. */
+function conjuncts(expr) {
+  const out = []
+  let depth = 0
+  let quote = null
+  let from = 0
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i]
+    if (quote) { if (ch === '\\') i += 1; else if (ch === quote) quote = null; continue }
+    if (ch === '"' || ch === "'") quote = ch
+    else if ('([{'.includes(ch)) depth += 1
+    else if (')]}'.includes(ch)) depth -= 1
+    else if (!depth && /^\sand\s/.test(expr.slice(i, i + 5))) { out.push(expr.slice(from, i)); i += 4; from = i }
+  }
+  out.push(expr.slice(from))
+  // `a or b and c` isn't (a or b) and c.
+  return out.length > 1 && out.some((p) => /\bor\b/.test(p.replace(/(["']).*?\1|\(.*\)/g, ''))) ? [expr] : out
+}
+
+function conditionPart(expr, context) {
+  const name = undefinedName(expr.replace(TESTED, 'true').replace(DEFAULTED, '"" | default'), context)
+  if (name) return { value: null, name }
+  const r = evaluateStrict(expr, context)
+  if (r.error || r.undef) return { value: null, name: null }
+  // A variable holding the text "false" is false, as Ansible reads it again as an expression.
+  return { value: typeof r.value === 'string' && /^(true|false)$/i.test(r.value.trim()) ? /^true$/i.test(r.value.trim()) : Boolean(r.value), name: null }
+}
+
+/**
+ * Is a `when:` true with these values? { value: true | false | null, name }.
+ * null means it can't be said: name is the variable that's missing, when that's why.
+ * One false part settles it, whatever the others need.
+ */
+export function conditionValue(when, context = {}) {
+  let open = null
+  for (const c of [].concat(when)) {
+    if (c === undefined || c === null || c === '') continue
+    if (typeof c === 'boolean') { if (!c) return { value: false, name: null }; continue }
+    const expr = String(c).replace(WHOLE_EXPR_RE, '$1')
+    // Values that are templates themselves are worked out first; ones that can't be are left out.
+    const ctx = { ...context }
+    for (const id of new Set(expr.match(/[A-Za-z_]\w*/g) ?? [])) {
+      if (typeof ctx[id] !== 'string' || !/\{\{|\{%/.test(ctx[id])) continue
+      const r = resolveTemplate(ctx[id], context)
+      if (r.state === 'ok') ctx[id] = r.native
+      else delete ctx[id]
+    }
+    for (const part of conjuncts(expr)) {
+      const r = conditionPart(part, ctx)
+      if (r.value === false) return r
+      if (r.value === null) open ??= r
+    }
+  }
+  return open ?? { value: true, name: null }
 }
 
 /**

@@ -36,6 +36,23 @@ function Canvas({ nodes, edges, selectedKey, onSelect, onToggleGroup, fitKey, wr
     return () => clearTimeout(t)
   }, [fitKey, nodes, rf, wrapRef])
 
+  // The pane changed width (the source opened, closed or was dragged): keep the spine where it was relative to the middle.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return undefined
+    let was = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      const now = el.clientWidth
+      const by = (now - was) / 2
+      was = now
+      if (!by || lastFit.current === null) return
+      const { x, y, zoom } = rf.getViewport()
+      rf.setViewport({ x: x + by, y, zoom })
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [rf, wrapRef])
+
   useEffect(() => {
     if (!selectedKey) return
     const n = rf.getNode(selectedKey)

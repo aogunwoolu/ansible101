@@ -15,7 +15,8 @@ import { isVaultFile } from '../lib/yamlSchema'
 import {
   resolveHostVars, extractRuntimeVars, collectReferencedVars, LEVEL_LABEL,
 } from '../lib/precedence'
-import { renderJinja2 } from '../lib/jinja2Engine'
+import { resolveTemplate } from '../lib/jinja2Engine'
+import { provided } from './TaskPanel'
 import ExtraVarsPanel from './ExtraVarsPanel'
 import RuntimeMocksPanel from './RuntimeMocksPanel'
 import MockContextPanel from './MockContextPanel'
@@ -24,7 +25,7 @@ import ImportControls from './ImportControls'
 import { SourceLink, isMadeUpSource } from './ui'
 import DynamicInventoryPanel from './DynamicInventoryPanel'
 
-/** Render a value against the host context. Returns {raw, rendered, error, undef, unresolved}. */
+/** A value worked out against the host context: { raw, rendered, error, note, undef }. note: why it isn't known yet; error: what's missing. */
 function renderVal(value, ctx) {
   // Secrets are named, never shown: Ansible101 doesn't decrypt or fetch them.
   if (isVaulted(value)) return { raw: null, rendered: null, locked: true }
@@ -34,14 +35,17 @@ function renderVal(value, ctx) {
   if (value === null) return { raw: 'null', rendered: null }
   if (typeof value !== 'string') return { raw: JSON.stringify(value), rendered: null }
   if (!/\{\{|\{%/.test(value)) return { raw: value, rendered: null }
-  const { result, error } = renderJinja2(value, ctx)
-  if (error) return { raw: value, rendered: null, error }
+  const r = resolveTemplate(value, ctx)
+  if (r.state === 'undef' && !provided(r.name)) return { raw: value, rendered: null, error: `needs ${r.name}, which nothing here sets` }
+  if (r.state !== 'ok') return { raw: value, rendered: null, note: r.name ? `needs ${r.name}, known when it runs` : 'worked out when it runs' }
+  const result = r.value
   // Built from an encrypted value: still a secret, so still not shown.
   if (typeof result === 'string' && result.includes(VAULTED)) return { raw: value, rendered: null, locked: true }
-  return { raw: value, rendered: result, unresolved: /\{\{|\{%/.test(result) }
+  return { raw: value, rendered: result }
 }
 
-function LevelChip({ level }) {
+function LevelChip({ level, magic = false }) {
+  if (magic) return <span title="Set by Ansible itself, from the inventory. It isn’t one of the 22 precedence levels." className="shrink-0 rounded border border-line bg-panel2 px-1 text-xs text-ink2">auto</span>
   return (
     <span
       title={`Precedence level ${level} of 22: ${LEVEL_LABEL[level]}. Higher levels win.`}
@@ -52,6 +56,9 @@ function LevelChip({ level }) {
     </span>
   )
 }
+
+/** Lists and dicts are cut to a glance in the table; the panel has all of it. */
+const glance = (v) => (v.length > 90 && /^[[{]/.test(v) ? `${v.slice(0, 84)}…` : v)
 
 const HOST_IDENTITY = new Set(['inventory_hostname', 'inventory_hostname_short', 'ansible_host', 'ansible_hostname'])
 
@@ -230,6 +237,8 @@ export default function ResolveView({
     )
   }
 
+  // Little room (a phone, or the source open beside a picked variable): two columns, the source under the name.
+  const tight = isMobile || (compactSide && Boolean(selectedVar))
   const selInfo = selectedVar && resolution ? resolution.vars[selectedVar] : null
   const selInfo2 = selectedVar && resolution2 ? resolution2.vars[selectedVar] : null
   const anySel = selInfo || selInfo2
@@ -282,7 +291,7 @@ export default function ResolveView({
               getValue={(o) => o.v} getLabel={(o) => o.l} isCode={() => false} />
           )}
         </div>
-        <label className="flex min-w-[160px] flex-1 items-center gap-1.5 rounded-sm border border-line bg-panel2 px-2 py-1 focus-within:border-line2">
+        <label className="flex min-h-10 min-w-[160px] flex-1 items-center gap-1.5 rounded-sm border border-line bg-panel2 px-2 py-1 md:min-h-0 focus-within:border-line2">
           <Search size={12} className="shrink-0 text-ink3" />
           <input
             value={filter}
@@ -344,9 +353,9 @@ export default function ResolveView({
                 : <p>Nothing to show for <span className="font-mono text-ink2">{host}</span>.{referencedOnly && <> <button type="button" onClick={() => setReferencedOnly(false)} className="ml-1 rounded-sm border-2 border-ink px-2 py-0.5 font-bold text-ink hover:bg-panel2">Show every variable</button></>}</p>}
             </div>
           ) : resolution2 ? (
-            <table className="w-full min-w-[620px] table-fixed border-collapse">
-              <colgroup><col className="w-[30%]" /><col className="w-[35%]" /><col className="w-[35%]" /></colgroup>
-              <thead className="sticky top-0 bg-panel z-10">
+            <table className={`w-full table-fixed border-collapse ${tight ? '' : 'min-w-[620px]'}`}>
+              {!tight && <colgroup><col className="w-[30%]" /><col className="w-[35%]" /><col className="w-[35%]" /></colgroup>}
+              <thead className={tight ? 'sr-only' : 'sticky top-0 bg-panel z-10'}>
                 <tr className="text-xs text-ink3 text-left">
                   <th className="px-3 py-2 font-medium">Variable</th>
                   <th className="px-3 py-2 font-medium font-mono truncate">{host}</th>
@@ -365,7 +374,7 @@ export default function ResolveView({
                       tabIndex={0}
                       className={`border-t border-line cursor-pointer outline-none ${active ? 'row-sel' : 'hover:bg-panel2 focus-visible:bg-panel2'}`}
                     >
-                      <td className="px-3 py-1.5 align-top">
+                      <td className={`px-3 py-1.5 align-top ${tight ? 'block' : ''}`}>
                         <span className={`block text-xs font-mono break-all ${referenced.has(name) ? 'font-bold text-ink' : 'text-ink2'}`}>{name}</span>
                         <span className="mt-1 flex flex-wrap gap-1">
                           {d.missing && <DiffTag>set on one host only</DiffTag>}
@@ -377,7 +386,8 @@ export default function ResolveView({
                       {[[resolution, renderCtx], [resolution2, renderCtx2]].map(([res, ctx], i) => {
                         const info = res.vars[name]
                         return (
-                          <td key={i} className="px-3 py-1.5 align-top min-w-0 overflow-hidden">
+                          <td key={i} className={`min-w-0 overflow-hidden px-3 align-top ${tight ? `block ${i ? 'pb-2.5' : 'pb-1.5'}` : 'py-1.5'}`}>
+                            {tight && <span className="block font-mono text-xs text-ink3">{i ? compareHost : host}</span>}
                             {info ? (
                               <>
                                 <ValueText v={renderVal(info.winner.value, ctx)} />
@@ -393,13 +403,13 @@ export default function ResolveView({
               </tbody>
             </table>
           ) : (
-            <table className={`w-full border-collapse ${isMobile ? 'table-fixed' : 'min-w-[560px]'}`}>
-              {isMobile && <colgroup><col className="w-[55%]" /><col className="w-[45%]" /></colgroup>}
+            <table className={`w-full border-collapse ${tight ? 'table-fixed' : 'min-w-[560px]'}`}>
+              {tight && <colgroup><col className="w-[55%]" /><col className="w-[45%]" /></colgroup>}
               <thead className="sticky top-0 bg-panel z-10">
                 <tr className="text-xs text-ink3 text-left">
                   <th className="px-3 py-2 font-medium">Variable</th>
                   <th className="px-3 py-2 font-medium">Final value</th>
-                  {!isMobile && <th className="px-3 py-2 font-medium" title="The number is the precedence level, 1 to 22: higher wins. -e is 22.">Set by <span className="font-normal text-ink3">(level · file)</span></th>}
+                  {!tight && <th className="px-3 py-2 font-medium" title="The number is the precedence level, 1 to 22: higher wins. -e is 22.">Set by <span className="font-normal text-ink3">(level · file)</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -422,25 +432,25 @@ export default function ResolveView({
                           <span className="ml-1.5 text-xs text-ink3" title={`Also set in ${shadowed} other place${shadowed === 1 ? '' : 's'}, overridden by this one`}>+{shadowed} overridden</span>
                         )}
                         {/* On a phone the source sits under the name instead of in its own column. */}
-                        {isMobile && <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} madeUp={isMadeUp(info.winner)} />}
+                        {tight && <SourceLine winner={info.winner} onJump={onJump} files={projectModel.files} name={name} madeUp={isMadeUp(info.winner)} />}
                       </td>
                       <td className="min-w-[16ch] max-w-[280px] px-3 py-1.5 align-top">
                         {v.locked || v.store ? <SecretText v={v} /> : v.rendered != null
                           ? (
                             <div className="flex flex-col">
-                              <span className={`text-xs font-mono break-words ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
+                              <span className={`text-xs font-mono break-words text-ink`}>{v.rendered || '(empty)'}</span>
                               <span className="text-xs font-mono text-ink3 break-words">{v.raw}</span>
                             </div>
                           )
                           : (
-                            <span className={`text-xs font-mono break-words ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
+                            <span title={v.raw} className={`text-xs font-mono break-words ${v.undef ? 'italic text-ink3' : 'text-ink'}`}>{glance(v.raw)}</span>
                           )}
-                        {v.error && <span className="block text-xs text-changed">{v.error}</span>}
+                        {(v.error || v.note) && <span className={`block text-xs ${v.error ? 'text-changed' : 'text-ink3'}`}>{v.error ?? v.note}</span>}
                       </td>
-                      {!isMobile && (
+                      {!tight && (
                       <td className="px-3 py-1.5 align-top">
                         <div className="flex items-center gap-1.5">
-                          <LevelChip level={info.winner.level} />
+                          <LevelChip level={info.winner.level} magic={info.winner.source?.magic} />
                           <span className="min-w-0">
                             <span className="block truncate max-w-[220px] text-xs text-ink2" title={info.winner.source?.label}>{info.winner.source?.label}</span>
                             {info.winner.source?.path && !info.winner.source.path.startsWith('(') && (
@@ -537,16 +547,21 @@ function SecretText({ v }) {
 function ValueText({ v }) {
   if (v.locked || v.store) return <SecretText v={v} />
   if (v.rendered != null) {
-    return <span className={`block text-xs font-mono break-all ${v.unresolved ? 'text-changed' : 'text-ink'}`}>{v.rendered || '(empty)'}</span>
+    return <span className={`block text-xs font-mono break-all text-ink`}>{v.rendered || '(empty)'}</span>
   }
-  return <span className={`block text-xs font-mono break-all ${v.undef ? 'italic text-ink3' : v.error ? 'text-changed' : 'text-ink'}`}>{v.raw}</span>
+  return (
+    <>
+      <span title={v.raw} className={`block text-xs font-mono break-all ${v.undef ? 'italic text-ink3' : 'text-ink'}`}>{glance(v.raw)}</span>
+      {(v.error || v.note) && <span className={`block text-xs ${v.error ? 'text-changed' : 'text-ink3'}`}>{v.error ?? v.note}</span>}
+    </>
+  )
 }
 
 /** Precedence level, source and a jump link, on one line under a value. */
 function SourceLine({ winner, onJump, files = {}, name, madeUp = false }) {
   return (
     <span className="mt-0.5 flex w-full min-w-0 items-center gap-1.5">
-      <LevelChip level={winner.level} />
+      <LevelChip level={winner.level} magic={winner.source?.magic} />
       <SourceLink files={files} source={winner.source} name={name} onJump={onJump} madeUp={madeUp} />
     </span>
   )
@@ -587,7 +602,7 @@ function StackBody({ selectedVar, selInfo, renderCtx, onJump, hideHeader = false
             >
               <div className="flex items-center gap-1.5 mb-1">
                 
-                <LevelChip level={s.level} />
+                <LevelChip level={s.level} magic={s.source?.magic} />
                 <span className={`text-xs font-bold truncate flex-1 ${isWinner ? '' : 'text-ink'}`} title={s.source?.label}>{s.source?.label}</span>
                 {isWinner && <span className="text-xs font-bold">wins</span>}
               </div>
@@ -596,7 +611,8 @@ function StackBody({ selectedVar, selInfo, renderCtx, onJump, hideHeader = false
                 {v.rendered != null && (
                   <span className="text-xs font-mono break-all font-bold">= {v.rendered || '(empty)'}</span>
                 )}
-                {v.error && <span className="text-xs text-changed flex items-center gap-1"><AlertTriangle size={10} />{v.error}</span>}
+                {v.error && <span className={`flex items-center gap-1 text-xs ${isWinner ? '' : 'text-changed'}`}><AlertTriangle size={10} />{v.error}</span>}
+                {v.note && <span className="text-xs opacity-90">{v.note}</span>}
                 {/* The same link as the table: a folder resolves to its file and line, and a stand-in host's value says it's made up. */}
                 <span className="flex min-w-0"><SourceLink files={files} source={s.source} name={selectedVar} onJump={onJump} madeUp={isMadeUp(s)} onSignal={isWinner} showLabel={false} /></span>
               </div>
@@ -642,9 +658,9 @@ function HostSummary({ resolution, host, synthetic, encryptedFiles, onJump, onOp
         </div>
       )}
       <div className="flex flex-wrap gap-2 pt-1">
-        <button type="button" onClick={onUseInFlow} title={`Use ${host}'s values in Run order: when: conditions and {{ }} are worked out with them`}
+        <button type="button" onClick={onUseInFlow} title={`Run order for ${host}: its when: conditions and {{ }} are worked out with these values`}
           className="inline-flex h-8 items-center gap-1.5 rounded-sm border-2 border-ink px-2.5 font-bold text-ink hover:bg-panel2">
-          <ArrowRightLeft size={13} /> Use in Run order
+          <ArrowRightLeft size={13} /> See its run order
         </button>
         <button type="button" onClick={onOpenInJinja2} title={`Try expressions with ${host}'s values`}
           className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-ink2 hover:bg-panel2 hover:text-ink">
@@ -682,7 +698,7 @@ function FilterMenu({ options }) {
   return (
     <div className="relative shrink-0" ref={ref}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true"
-        className={`inline-flex h-7 items-center gap-1.5 rounded-sm border px-2 text-xs ${on ? 'border-ink font-bold text-ink' : 'border-line text-ink2 hover:border-line2 hover:text-ink'}`}>
+        className={`inline-flex h-10 items-center gap-1.5 rounded-sm border px-2 text-xs md:h-7 ${on ? 'border-ink font-bold text-ink' : 'border-line text-ink2 hover:border-line2 hover:text-ink'}`}>
         <SlidersHorizontal size={12} /> Filter{on ? ` (${on})` : ''}
       </button>
       {open && (

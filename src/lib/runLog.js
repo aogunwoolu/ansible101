@@ -21,6 +21,30 @@ const strip = (line) => line
   .replace(/^\s*\d+\s*\|\s*/, '')
   .trimEnd()
 
+/** Every host at once: the worst result any of them had. */
+export const ALL_HOSTS = '*'
+export const isFailure = (s) => s === 'failed' || s === 'unreachable'
+
+/** A task's result on one host, or the worst of all of them. */
+export function statusAt(byKey, key, host) {
+  const r = byKey?.[key]
+  if (!r) return null
+  if (host !== ALL_HOSTS) return r[host] ?? null
+  return Object.entries(r).reduce((acc, [h, s]) => (h.startsWith('__') ? acc : worse(acc, s)), null)
+}
+
+/** Why it failed, from the JSON after "=>": { msg, rc, stderr }, whichever are there. */
+function failureDetail(line) {
+  const json = line.slice(line.indexOf('=>') + 2).trim()
+  const pick = (o) => Object.fromEntries(['msg', 'rc', 'stderr'].filter((k) => o[k] !== undefined && o[k] !== '').map((k) => [k, typeof o[k] === 'object' ? JSON.stringify(o[k]) : String(o[k])]))
+  try { return pick(JSON.parse(json)) } catch { /* cut short, or not on one line */ }
+  const msg = json.match(/"msg":\s*("(?:[^"\\]|\\.)*")/)?.[1]
+  const rc = json.match(/"rc":\s*(-?\d+)/)?.[1]
+  let text
+  try { text = msg && JSON.parse(msg) } catch { text = undefined }
+  return pick({ msg: text, rc })
+}
+
 function worse(a, b) {
   if (!a) return b
   return (RANK[b] ?? 0) > (RANK[a] ?? 0) ? b : a
@@ -54,6 +78,7 @@ export function parseRunLog(text) {
         name: (split ? split[2] : full).trim(),
         results: {},
         items: {},
+        detail: {},
       }
       tasks.push(current)
       continue
@@ -79,6 +104,9 @@ export function parseRunLog(text) {
       if (/^\.\.\.ignoring$/.test(line.trim()) && current.lastFailed) {
         current.results[current.lastFailed] = 'ignored'
       }
+      // The YAML and pretty-printed callbacks put the details on the lines below.
+      const d = current.lastFailed && line.match(/^\s+"?(msg|rc|stderr)"?:\s*(.+?),?$/)
+      if (d && current.detail[current.lastFailed]?.[d[1]] === undefined) current.detail[current.lastFailed] = { ...current.detail[current.lastFailed], [d[1]]: d[2].replace(/^(["'])(.*)\1$/, '$2') }
       continue
     }
     let status = m[1]
@@ -90,7 +118,10 @@ export function parseRunLog(text) {
     const item = line.match(/=> \(item=(.*?)\)/)?.[1]
     if (item) current.items[hostPart] = [...(current.items[hostPart] ?? []), { item, status }]
     current.results[hostPart] = worse(current.results[hostPart], status)
-    if (status === 'failed') current.lastFailed = hostPart
+    if (isFailure(status)) {
+      current.lastFailed = hostPart
+      if (line.includes('=>')) current.detail[hostPart] = { ...failureDetail(line.replace(/=> \(item=.*?\)(?= =>)/, '')), ...current.detail[hostPart] }
+    }
   }
 
   return { tasks, recap, hosts: [...hosts], playCount: new Set(tasks.map((t) => t.play)).size }
@@ -123,6 +154,7 @@ export function matchRunLog(log, model, forEachTask) {
     if (!hit) { unmatched.push(lt); continue }
     used.add(hit.key)
     byKey[hit.key] = { ...(byKey[hit.key] ?? {}), ...lt.results }
+    if (Object.keys(lt.detail).length) byKey[hit.key].__detail = lt.detail
     if (Object.keys(lt.items).length) byKey[hit.key].__items = lt.items
   }
 

@@ -103,7 +103,7 @@ const hasLoop = (task) => task && (task.loop !== undefined || Object.keys(task).
  */
 export function yamlErrorFinding({ file, line, message }, item = null, main = false) {
   // "Will fail" only where the run is sure to read the file.
-  const sure = main || Boolean(item && !item.skipped)
+  const sure = main || Boolean(item && !item.skipped && !item.cond?.unknown)
   return {
     rule: 'yaml-error', severity: sure ? 'error' : 'warning', title: WARNING_RULES['yaml-error'].title, file, line, needle: null, key: item?.key ?? null,
     message: `${sure ? 'Ansible stops when it reads this file' : 'Ansible stops if it reads this file, and nothing in it is used here'}. The parser says: ${message}.`,

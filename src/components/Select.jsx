@@ -129,7 +129,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
         aria-label={ariaLabel ? (label ? `${ariaLabel}: ${label}` : ariaLabel) : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex h-7 items-center gap-1.5 rounded border border-line bg-panel2 px-2 min-w-0 max-w-[200px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal
+        className={`flex h-10 items-center md:h-7 gap-1.5 rounded border border-line bg-panel2 px-2 min-w-0 max-w-[200px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal
           ${disabled ? 'opacity-60 cursor-default' : 'hover:border-line2'} ${open ? 'border-signal' : ''}`}
       >
         <Icon size={12} className="text-ink3 shrink-0" />

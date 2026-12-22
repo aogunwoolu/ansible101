@@ -2,15 +2,16 @@
 import React, { useMemo, useState } from 'react'
 import {
   AlertTriangle, Bell, ExternalLink, ChevronDown, ChevronRight, Code2, FilePlus, RefreshCw,
-  Layers3, FileQuestion, CornerDownRight, MapPin,
+  Layers3, FileQuestion, CornerDownRight, MapPin, Server,
 } from 'lucide-react'
 import jsyaml from 'js-yaml'
 import { generateExplanation, generatePlaySummary, moduleOrigin } from '../lib/humanSpeak'
 import { resolveHostVars, LEVEL_LABEL } from '../lib/precedence'
-import { renderJinja2, displayValue } from '../lib/jinja2Engine'
+import { resolveTemplate, displayValue } from '../lib/jinja2Engine'
 import { countTasks } from '../lib/runModel'
 import { findRequirements, requirementForRole } from '../lib/requirements'
-import { STATUS_LABEL } from '../lib/runLog'
+import { STATUS_LABEL, isFailure } from '../lib/runLog'
+import Select from './Select'
 import { explainYaml } from '../lib/explainErrors'
 import { Pictogram, StatusChip, Button, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, SourceLink, isMadeUpSource } from './ui'
 
@@ -52,12 +53,9 @@ const contextOf = (res) => {
   if (res) for (const [k, info] of Object.entries(res.vars)) ctx[k] = info.winner.value
   return ctx
 }
-function tryRender(expr, ctx) {
-  if (!ctx) return null
-  const { result, error } = renderJinja2(expr, ctx)
-  if (error || result == null || /\{\{|\{%/.test(result)) return null
-  return result
-}
+const isTemplate = (v) => typeof v === 'string' && /\{\{|\{%/.test(v)
+/** Names Ansible sets itself: not in the project, and not missing either. */
+export const provided = (name) => BUILTIN.has(name) || /^ansible_/.test(name)
 
 function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
   const out = []
@@ -69,15 +67,17 @@ function annotate(text, stageCtx, fullCtx, loopVar, loopPreview) {
     const expr = m[0]
     const root = expr.match(ROOT_RE)?.[1]
     const isLoop = loopVar && root === loopVar
-    const now = isLoop ? null : tryRender(expr, stageCtx)
-    const later = isLoop || now !== null ? null : tryRender(expr, fullCtx)
+    const now = isLoop || !stageCtx ? null : resolveTemplate(expr, stageCtx)
+    const later = now && now.state !== 'ok' && fullCtx ? resolveTemplate(expr, fullCtx) : null
     out.push(
       <span key={m.index} className="whitespace-normal">
         <code className="rounded-sm bg-panel2 px-1 text-[12px] text-ink2">{expr}</code>
         {isLoop ? <span className="font-bold"> = {loopPreview}</span>
-          : now !== null ? <span className="font-bold text-ink"> = {now}</span>
-            : later !== null ? <span className="text-changed"> (set later in the play)</span>
-              : stageCtx && !BUILTIN.has(root) ? <span className="text-failed"> (never set for this host)</span> : null}
+          : !now ? null
+            : now.state === 'ok' ? <span className="font-bold text-ink"> = {now.value || '(empty)'}</span>
+              : later?.state === 'ok' ? <span className="text-changed"> (set later in the play)</span>
+                : now.state === 'runtime' || (now.state === 'undef' && provided(now.name)) ? <span className="text-ink3"> (known when it runs)</span>
+                  : now.state === 'undef' ? <span className="text-failed"> ({now.name === root ? 'never set for this host' : `needs ${now.name}, never set for this host`})</span> : null}
       </span>,
     )
     last = TEMPLATE_RE.lastIndex
@@ -101,7 +101,7 @@ function Heading({ children }) {
 }
 
 /** One variable and every place it was set, highest priority first. */
-function VarTrace({ name, info, laterInfo, onJump, files = {}, madeUp = () => false }) {
+function VarTrace({ name, info, laterInfo, onJump, files = {}, madeUp = () => false, ctx = {} }) {
   const [open, setOpen] = useState(false)
   if (!info) {
     const builtin = !laterInfo && BUILTIN.has(name)
@@ -113,14 +113,17 @@ function VarTrace({ name, info, laterInfo, onJump, files = {}, madeUp = () => fa
     )
   }
   const stack = [...info.stack].reverse()
+  // A value that's a template shows what it comes to, then the template.
+  const worked = isTemplate(info.winner.value) ? resolveTemplate(info.winner.value, ctx) : null
   return (
     <div className="border-b border-line py-2">
       <button onClick={() => setOpen((v) => !v)} className="flex w-full items-baseline gap-2 text-left" aria-expanded={open}>
         {open ? <ChevronDown size={13} className="shrink-0 self-center" /> : <ChevronRight size={13} className="shrink-0 self-center" />}
         <code className="text-[13px] font-bold">{name}</code>
-        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-bold text-ink">{fmt(info.winner.value)}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-bold text-ink">{worked?.state === 'ok' ? worked.value || '(empty)' : info.winner.value === undefined ? 'known when it runs' : fmt(info.winner.value)}</span>
         {stack.length > 1 && <span className="shrink-0 text-xs text-ink3">set in {stack.length} places</span>}
       </button>
+      {worked?.state === 'ok' && <code className="mt-0.5 block break-all pl-5 text-xs text-ink3">{info.winner.value}</code>}
       <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1 pl-5 text-xs text-ink2">
         <span>{info.winner.source?.label ?? LEVEL_LABEL[info.winner.level]}</span><SourceLink files={files} source={info.winner.source} name={name} onJump={onJump} madeUp={madeUp(info.winner)} showLabel={false} />
       </div>
@@ -145,7 +148,7 @@ function VarTrace({ name, info, laterInfo, onJump, files = {}, madeUp = () => fa
 
 export default function TaskPanel({
   model, selectedKey, onSelect, onJump, onAddFile, onToggleGroup, collapsed,
-  statusByKey, logHosts, projectModel, activePlaybook, host, inventoryData, invPath, facts, extraVarsLayers, mocks,
+  statusByKey, logHosts, projectModel, activePlaybook, host, hosts = [], onHostChange, inventoryData, invPath, facts, extraVarsLayers, mocks,
 }) {
   const entry = selectedKey ? model?.index.get(selectedKey) : null
   const item = entry?.item ?? null
@@ -189,7 +192,7 @@ export default function TaskPanel({
       <div className="border-b border-line p-4">
         {/* Where it runs, its file:line and its number are in the location band above: not said twice. */}
         <Header item={item} />
-        <Outcome item={item} statusByKey={statusByKey} logHosts={logHosts} />
+        <Outcome item={item} statusByKey={statusByKey} logHosts={logHosts} host={host} />
       </div>
       <div className="p-4">
         <Body
@@ -203,6 +206,8 @@ export default function TaskPanel({
           onToggleGroup={onToggleGroup}
           collapsed={collapsed}
           host={host}
+          hosts={hosts}
+          onHostChange={onHostChange}
           files={projectModel?.files}
           madeUp={(w) => isMadeUpSource(w, inventoryData, invPath)}
         />
@@ -225,7 +230,7 @@ function Header({ item }) {
   )
 }
 
-function Outcome({ item, statusByKey, logHosts }) {
+function Outcome({ item, statusByKey, logHosts, host }) {
   if (item.kind === 'section' || item.kind === 'play') return null
   if (!statusByKey) {
     const st = predictedStatus(item)
@@ -234,7 +239,7 @@ function Outcome({ item, statusByKey, logHosts }) {
       <div className="mt-3 flex items-center gap-2 text-sm">
         <StatusChip status={st} />
         <span className="text-ink2">
-          {item.broken ? 'Ansible stops when it reads this file' : item.cond ? (item.skipped ? 'its condition is false for your facts' : 'its condition is true for your facts') : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
+          {item.broken ? 'Ansible stops when it reads this file' : item.skipped && !(item.cond && !item.cond.value) ? 'something around it is skipped' : item.cond ? (item.skipped ? <>its condition is false on <span className="font-mono">{host}</span></> : item.cond.unknown ? 'its condition is only known when it runs' : <>its condition is true on <span className="font-mono">{host}</span></>) : item.kind === 'handler' ? (item.notifiedBy?.length ? 'runs at the end of the play if a notifying task changes something' : 'no task notifies it') : 'expected from reading the YAML'}
         </span>
       </div>
     )
@@ -252,6 +257,16 @@ function Outcome({ item, statusByKey, logHosts }) {
           </span>
         ))}
       </div>
+      {logHosts.filter((h) => results?.__detail?.[h] && (isFailure(results[h]) || results[h] === 'ignored')).map((h) => {
+        const d = results.__detail[h]
+        return (
+          <div key={h} className="mt-2 rounded-sm border border-failed px-2.5 py-2 text-xs">
+            <div className="font-bold text-ink"><span className="font-mono">{h}</span>{d.rc !== undefined ? `, return code ${d.rc}` : ''}</div>
+            {d.msg && <p className="mt-0.5 whitespace-pre-wrap break-words text-ink">{d.msg}</p>}
+            {d.stderr && <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-ink2">{d.stderr}</pre>}
+          </div>
+        )
+      })}
       {items && Object.keys(items).length > 0 && (
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer text-ink2">Loop items</summary>
@@ -264,7 +279,7 @@ function Outcome({ item, statusByKey, logHosts }) {
   )
 }
 
-function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host, files, madeUp }) {
+function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onToggleGroup, collapsed, host, hosts, onHostChange, files, madeUp }) {
   if (item.kind === 'play') {
     const { stats, summary } = generatePlaySummary(item.play, item)
     return (
@@ -287,7 +302,7 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
     return (
       <>
         <p className="text-sm leading-relaxed">{what}</p>
-        {item.cond && <Condition item={item} />}
+        {item.cond && <Condition item={item} host={host} />}
         <div className="mt-4 flex gap-2">
           <Button size="sm" onClick={() => onToggleGroup(item.key)}>{isCollapsed ? 'Show its tasks' : 'Hide its tasks'}</Button>
           {item.path && <Button size="sm" variant="quiet" onClick={() => onJump(item.path, 1)}>Open {item.path.split('/').pop()}</Button>}
@@ -298,24 +313,27 @@ function Body({ item, model, stageRes, full, onSelect, onJump, onAddFile, onTogg
 
   if (item.kind === 'missing') return <Missing item={item} onAddFile={onAddFile} onJump={onJump} files={files} />
 
-  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} madeUp={madeUp} />
+  return <TaskBody item={item} model={model} stageRes={stageRes} full={full} onSelect={onSelect} onJump={onJump} files={files} madeUp={madeUp} host={host} hosts={hosts} onHostChange={onHostChange} />
 }
 
-function Condition({ item }) {
+function Condition({ item, host }) {
+  const { value, unknown, needs, label } = item.cond
   return (
     <>
       <Heading>Runs only if</Heading>
-      <div className={`rounded-sm border-2 px-2.5 py-2 ${item.skipped ? 'border-dashed border-line2' : 'border-ink'}`}>
-        <code className="text-[13px] break-all">{item.cond.label}</code>
-        <div className={`mt-1 text-xs font-bold ${item.skipped ? 'text-skipped' : 'text-ink'}`}>
-          {item.skipped ? 'False with the facts in Inputs, so it is skipped' : 'True with the facts in Inputs'}
+      <div className={`rounded-sm border-2 px-2.5 py-2 ${unknown ? 'border-line2' : value ? 'border-ink' : 'border-dashed border-line2'}`}>
+        <code className="text-[13px] break-all">{label}</code>
+        <div className="mt-1 text-xs font-bold text-ink2">
+          {unknown
+            ? needs ? <>Depends on <code>{needs}</code>, {provided(needs) ? 'which Ansible sets when it runs' : 'which isn’t known until it runs'}. Give it a value in Inputs to see.</> : 'Can’t be worked out before it runs'
+            : <>{value ? 'True' : 'False'} on <code>{host}</code>{value ? '' : ', so it is skipped there'}</>}
         </div>
       </div>
     </>
   )
 }
 
-function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp }) {
+function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp, host, hosts, onHostChange }) {
   const [showYaml, setShowYaml] = useState(false)
   const task = item.task
   const { text, warning, docUrl, generic, moduleKey, collection } = useMemo(() => generateExplanation(task), [task])
@@ -350,7 +368,7 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp
         </div>
       )}
 
-      {item.cond && <Condition item={item} />}
+      {item.cond && <Condition item={item} host={host} />}
 
       {item.loop && (
         <>
@@ -412,9 +430,12 @@ function TaskBody({ item, model, stageRes, full, onSelect, onJump, files, madeUp
 
       {names.length > 0 && stageRes && (
         <>
-          <Heading>Where its values come from</Heading>
+          <div className="mb-1.5 mt-5 flex flex-wrap items-center gap-2">
+            <h4 className="text-xs font-bold text-ink2">Where its values come from on</h4>
+            {hosts.length > 1 ? <Select icon={Server} value={host} onChange={onHostChange} options={hosts} ariaLabel="Host" /> : <code className="text-xs font-bold text-ink">{host}</code>}
+          </div>
           <div>
-            {names.map((n) => <VarTrace key={n} name={n} info={stageRes.vars[n]} laterInfo={full?.vars[n]} onJump={onJump} files={files} madeUp={madeUp} />)}
+            {names.map((n) => <VarTrace key={n} name={n} info={stageRes.vars[n]} laterInfo={full?.vars[n]} onJump={onJump} files={files} madeUp={madeUp} ctx={stageCtx ?? {}} />)}
           </div>
         </>
       )}

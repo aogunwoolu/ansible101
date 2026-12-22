@@ -47,13 +47,6 @@ function HostPill({ name, onRemove }) {
 function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemoveGroup, isAll }) {
   const [input, setInput] = useState('')
   const [open, setOpen] = useState(false)
-  const [confirmRemove, setConfirmRemove] = useState(false)
-  useEffect(() => {
-    if (!confirmRemove) return undefined
-    const t = setTimeout(() => setConfirmRemove(false), 4000)
-    return () => clearTimeout(t)
-  }, [confirmRemove])
-
   const handleAdd = () => {
     const trimmed = input.trim()
     if (!trimmed) return
@@ -78,16 +71,15 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
           <span className="text-ink3 text-xs shrink-0">{hosts.length} host{hosts.length !== 1 ? 's' : ''}</span>
         </button>
         {!isAll && (
-          // First click asks, second click within 4 seconds removes.
+          // One click; the line that appears can undo it.
           <button
             type="button"
-            onClick={() => { if (confirmRemove) onRemoveGroup(groupName); else setConfirmRemove(true) }}
-            onBlur={() => setConfirmRemove(false)}
-            className={`grid h-7 shrink-0 place-items-center rounded-sm transition-colors ${confirmRemove ? 'border-2 border-failed px-2 text-xs font-bold text-failed' : 'w-7 text-ink3 hover:bg-panel hover:text-failed'}`}
-            title={confirmRemove ? `Click again to remove ${groupName}` : 'Remove group'}
-            aria-label={confirmRemove ? `Confirm removing group ${groupName}` : `Remove group ${groupName}`}
+            onClick={() => onRemoveGroup(groupName)}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-sm text-ink3 transition-colors hover:bg-panel hover:text-failed md:h-7 md:w-7"
+            title="Remove group"
+            aria-label={`Remove group ${groupName}`}
           >
-            {confirmRemove ? 'Remove?' : <Trash2 size={12} />}
+            <Trash2 size={12} />
           </button>
         )}
       </div>
@@ -143,7 +135,9 @@ function GroupRow({ groupName, hosts, allHosts, onAddHost, onRemoveHost, onRemov
   )
 }
 
-function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsChange, onSyncToPlaybook }) {
+function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsChange, onSyncToPlaybook, onUndoable }) {
+  // Everything that takes something away offers the inventory as it was.
+  const offerUndo = (text, code) => onUndoable?.({ text, code, action: 'Undo', run: () => { onInventoryChange(inventory); onHostvarsChange(hostvars) } })
   const [newGroup, setNewGroup]       = useState('')
   const [pending, setPending]         = useState(null)
   const imp = useInventoryImport(setPending)
@@ -185,15 +179,8 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
     setNewGroup('')
   }
 
-  const [confirmReset, setConfirmReset] = useState(false)
-  useEffect(() => {
-    if (!confirmReset) return undefined
-    const t = setTimeout(() => setConfirmReset(false), 4000)
-    return () => clearTimeout(t)
-  }, [confirmReset])
   const handleReset = () => {
-    if (!confirmReset) { setConfirmReset(true); return }
-    setConfirmReset(false)
+    offerUndo('Went back to the example inventory')
     onInventoryChange(DEFAULT_INVENTORY); onHostvarsChange({})
   }
 
@@ -201,12 +188,13 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
     if (!pending) return
     onInventoryChange((prev) => mergeInventories(prev, pending.groups, mode))
     if (mode === 'replace') {
+      offerUndo('Replaced the inventory')
       onHostvarsChange(pending.hostvars ?? {})
     } else {
       onHostvarsChange((prev) => ({ ...prev, ...(pending.hostvars ?? {}) }))
     }
     setPending(null)
-  }, [pending, onInventoryChange, onHostvarsChange])
+  }, [pending, onInventoryChange, onHostvarsChange, inventory, hostvars]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const groupOrder = ['all', ...Object.keys(inventory).filter((g) => g !== 'all').sort()]
   // Imported or edited: anything other than the example inventory.
@@ -262,10 +250,10 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
           <button
             onClick={handleReset}
             title="Go back to the example inventory"
-            className={`${quietBtn} ${confirmReset ? 'font-bold !text-failed' : ''}`}
+            className={quietBtn}
           >
             <RefreshCw size={12} />
-            {confirmReset ? 'Click again to reset' : 'Reset'}
+            Reset
           </button>
           <ImportButton imp={imp} tour="inventory-import" />
         </div>
@@ -298,8 +286,8 @@ function InventoryEditor({ inventory, hostvars, onInventoryChange, onHostvarsCha
                 hosts={inventory[group]}
                 allHosts={allHosts}
                 onAddHost={handleAddHost}
-                onRemoveHost={handleRemoveHost}
-                onRemoveGroup={handleRemoveGroup}
+                onRemoveHost={(g, h) => { offerUndo(g === 'all' ? 'Removed' : `Removed from ${g}:`, h); handleRemoveHost(g, h) }}
+                onRemoveGroup={(g) => { offerUndo('Removed group', g); handleRemoveGroup(g) }}
                 isAll={group === 'all'}
               />
             )
@@ -544,7 +532,7 @@ function LimitInput({ value, onChange, inventory, dataTour, onListOpen }) {
         spellCheck={false}
         placeholder="web:&production, web-0*, all:!staging"
         className="w-full font-mono bg-panel2 border border-line focus:border-signal
-          rounded px-3 py-1.5 text-xs text-ink
+          rounded px-3 py-1.5 text-xs text-ink min-h-10 md:min-h-0
           outline-none transition-colors placeholder:text-ink3"
       />
       {listOpen && (
@@ -719,9 +707,9 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
             {limit && (
               <button
                 onClick={() => onLimitChange('')}
-                className="text-xs text-ink3 hover:text-ink2 transition-colors"
+                className="min-h-10 rounded-sm px-2 text-xs text-ink2 transition-colors hover:text-ink md:min-h-0"
               >
-                clear
+                Clear
               </button>
             )}
           </div>
@@ -845,7 +833,7 @@ function loadHostvars() {
   return {}
 }
 
-export default function InventoryLab({ initialShareState = null, onShareStateChange, onSyncToPlaybook }) {
+export default function InventoryLab({ initialShareState = null, onShareStateChange, onSyncToPlaybook, onUndoable }) {
   const [inventory, setInventoryRaw] = useState(() => initialShareState?.inventory ?? loadInventory())
   const [hostvars, setHostvarsRaw]   = useState(() => initialShareState?.hostvars ?? loadHostvars())
   const [selectedHost, setSelectedHost] = useState(null)
@@ -904,6 +892,7 @@ export default function InventoryLab({ initialShareState = null, onShareStateCha
           onInventoryChange={setInventory}
           onHostvarsChange={setHostvars}
           onSyncToPlaybook={onSyncToPlaybook}
+          onUndoable={onUndoable}
         />
       </div>
 

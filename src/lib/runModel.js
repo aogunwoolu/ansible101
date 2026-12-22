@@ -9,7 +9,7 @@
  * precedence.js walks the same order, so a task can be shown with only the
  * variables set by the time it runs.
  */
-import { evaluateWhen, renderJinja2 } from './jinja2Engine.js'
+import { conditionValue, resolveTemplate } from './jinja2Engine.js'
 
 const MAX_DEPTH = 24
 
@@ -211,12 +211,11 @@ function conditionOf(task, facts) {
   const list = Array.isArray(task.when) ? task.when : [task.when]
   let cache = condCache.get(facts)
   if (!cache) { cache = new Map(); condCache.set(facts, cache) }
-  const value = list.every((c) => {
-    const k = String(c)
-    if (!cache.has(k)) cache.set(k, evaluateWhen(c, facts).value)
-    return cache.get(k)
-  })
-  return { label: list.map(String).join(' and '), value }
+  const k = JSON.stringify(list)
+  if (!cache.has(k)) cache.set(k, conditionValue(list, facts))
+  const { value, name } = cache.get(k)
+  // unknown: it can't be said until it runs (needs names what it waits for). It isn't counted as skipped.
+  return { label: list.map(String).join(' and '), value: value !== false, unknown: value === null, needs: name }
 }
 
 function walkTasks(list, ctx, depth, parentSkipped) {
@@ -272,7 +271,7 @@ function walkOne(task, base, ctx, childCtx, depth, skipped) {
     const ref = typeof raw === 'string' ? raw : raw?.file ?? raw?.name ?? ''
     // A templated name ({{ ansible_os_family }}.yml) is rendered with the
     // mock facts; if that names a real file, follow it.
-    const rendered = isTemplated(ref) ? renderJinja2(ref, ctx.facts).result : null
+    const rendered = isTemplated(ref) ? resolveTemplate(ref, ctx.facts).value ?? null : null
     const resolved = ref
       ? resolveFileRef(rendered && !isTemplated(rendered) ? rendered : ref, ctx.cur?.path, registry)
       : null
@@ -356,7 +355,7 @@ function walkRole({ roleName, tasksFrom, base, ctx, depth, skipped, seenRoles = 
       : {}
     children.push(...walkTasks(ctx.registry[found.tasks], {
       ...ctx,
-      facts: { ...load('defaults'), ...ctx.facts, ...load('vars'), ...params },
+      facts: { ...load('defaults'), ...ctx.facts, ...load('vars'), ...params, ...ctx.extraVars },
       keyPrefix: base.key,
       cur: cursorFor(found.tasks, ctx.sources),
       visited: new Set(ctx.visited).add(found.tasks),
@@ -387,9 +386,10 @@ function expandImports(plays, sourceFile, registry, visited = new Set(), depth =
 /**
  * plays: the parsed main playbook. registry: { path: parsed YAML as a list }; a file that
  * doesn't parse is an empty list with parseError: { line, message }.
- * sources: { path: raw text } for line numbers. facts: values for `when:`.
+ * sources: { path: raw text } for line numbers. facts: values for `when:`;
+ * extraVars (-e) beat play and role vars too.
  */
-export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, mainPath = 'playbook.yml' } = {}) {
+export function buildRunModel(plays, { facts = {}, extraVars = {}, registry = {}, sources = {}, mainPath = 'playbook.yml' } = {}) {
   const fullRegistry = { ...registry, [mainPath]: plays }
   const stageRef = { value: 0 }
   const playbookDir = dirnameOf(mainPath)
@@ -408,7 +408,8 @@ export function buildRunModel(plays, { facts = {}, registry = {}, sources = {}, 
     const playLine = findLine(playCur, play.name ? { name: play.name } : { hosts: play.hosts })
     const key = `p${pi}`
     const ctx = {
-      facts: { ...facts, ...(play.vars && typeof play.vars === 'object' && !Array.isArray(play.vars) ? play.vars : {}) },
+      facts: { ...facts, ...(play.vars && typeof play.vars === 'object' && !Array.isArray(play.vars) ? play.vars : {}), ...extraVars },
+      extraVars,
       registry: fullRegistry, sources, stageRef, playbookDir,
       cur: playCur, visited: new Set([file]), roleHandlers: [], keyPrefix: key,
     }

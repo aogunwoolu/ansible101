@@ -1,8 +1,10 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
-import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, RefreshCw, Bell, Layers3, Search, X, CircleX, TriangleAlert, Server } from 'lucide-react'
+import Select from './Select'
 import { StatusChip, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, EMPTY_TITLE } from './ui'
 import { flattenModel, forEachTask } from '../lib/runModel'
+import { ALL_HOSTS, isFailure, statusAt } from '../lib/runLog'
 
 const ROW = 36
 const OVERSCAN = 12
@@ -23,14 +25,14 @@ function rowStatus(item, statusByKey, host) {
 
 function observedStatus(item, statusByKey, host) {
   if (item.kind === 'group' || item.kind === 'section' || item.kind === 'play') return null
-  const s = statusByKey[item.key]?.[host]
+  const s = statusAt(statusByKey, item.key, host)
   return s ?? (item.kind === 'missing' ? (item.broken ? 'broken' : 'missing') : 'notrun')
 }
 
 const STRIP_COLOR = {
   ok: 'rgb(var(--ok))', changed: 'rgb(var(--changed))', failed: 'rgb(var(--failed))', unreachable: 'rgb(var(--failed))',
   ignored: 'rgb(var(--failed) / .5)', skipped: 'rgb(var(--line))', notrun: 'rgb(var(--line))', willskip: 'rgb(var(--line))',
-  willrun: 'rgb(var(--ink-3))', missing: 'rgb(var(--changed))', broken: 'rgb(var(--failed))', rescued: 'rgb(var(--changed))',
+  willrun: 'rgb(var(--ink-3))', depends: 'rgb(var(--ink-3))', missing: 'rgb(var(--changed))', broken: 'rgb(var(--failed))', rescued: 'rgb(var(--changed))',
 }
 
 /**
@@ -40,20 +42,22 @@ const STRIP_COLOR = {
 export default function RunList({
   model, collapsed, onToggleGroup, onExpandAll, onCollapseAll, selectedKey, onSelect,
   statusByKey = null, hosts = [], host = null, onHostChange, warningsByKey = null, forceBare = false,
+  planHosts = [], planHost = null, onPlanHostChange,
 }) {
   const scrollRef = useRef(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [height, setHeight] = useState(600)
   const [query, setQuery] = useState('')
   const [outlinePref, setOutlinePref] = useState(() => { try { return localStorage.getItem('ansible101:outline') !== 'off' } catch { return true } })
-  const [narrow, setNarrow] = useState(false)
+  const [width, setWidth] = useState(900)
+  const narrow = width < 640
   const showOutline = outlinePref && !narrow && model.plays.length > 0 && model.taskCount > 20
   const toggleOutline = () => setOutlinePref((v) => { try { localStorage.setItem('ansible101:outline', v ? 'off' : 'on') } catch { /* blocked */ } return !v })
 
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return undefined
-    const ro = new ResizeObserver(() => { setHeight(el.clientHeight); setNarrow((el.parentElement?.parentElement?.clientWidth ?? 900) < 640) })
+    const ro = new ResizeObserver(() => { setHeight(el.clientHeight); setWidth(el.parentElement?.parentElement?.clientWidth ?? 900) })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -79,13 +83,20 @@ export default function RunList({
     return out
   }, [model])
 
-  const showHosts = statusByKey && hosts.length > 1 && hosts.length <= 4 ? hosts : null
+  // A column per host only where they all fit; otherwise one column, for every host at once or the one picked.
+  const showHosts = statusByKey && hosts.length > 1 && hosts.length <= 4 && !forceBare && width - (showOutline ? 240 : 0) >= 500 + hosts.length * 104 ? hosts : null
+  const failures = useMemo(() => (statusByKey ? allTasks.filter((t) => isFailure(statusAt(statusByKey, t.key, showHosts ? ALL_HOSTS : host))) : []), [allTasks, statusByKey, host, showHosts])
+  const nextFailure = () => {
+    const at = allTasks.findIndex((t) => t.key === selectedKey)
+    const next = failures.find((t) => allTasks.indexOf(t) > at) ?? failures[0]
+    if (next) onSelect(next.key)
+  }
   // With the outline open the table is narrow: drop the module column (the icon shows it).
   const compact = showOutline
   // Phone width: just the task and its state. The task details show module and file:line.
   const bare = (narrow || forceBare) && !showHosts
   // The task name is capped so its module and file:line stay beside it on wide screens; the source column takes what's left.
-  const cols = bare ? '28px minmax(0,1fr) 72px' : `36px minmax(140px,0.9fr) ${compact ? '' : 'minmax(60px,110px) '}${compact ? 'minmax(120px,1fr)' : 'minmax(200px,1fr)'} ${showHosts ? showHosts.map(() => '92px').join(' ') : '72px'}`
+  const cols = bare ? '28px minmax(0,1fr) 76px' : `36px minmax(140px,0.9fr) ${compact ? '' : 'minmax(60px,110px) '}${compact ? 'minmax(120px,1fr)' : 'minmax(200px,1fr)'} ${showHosts ? showHosts.map(() => '92px').join(' ') : '72px'}`
 
   // Keep the selected row in view.
   useEffect(() => {
@@ -122,7 +133,7 @@ export default function RunList({
   return (
     <div className="flex h-full min-h-0 flex-col bg-panel">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <label className="flex h-8 min-w-[180px] flex-1 items-center gap-2 rounded-sm border-2 border-line2 bg-panel px-2 focus-within:border-signal">
+        <label className="flex h-10 min-w-[180px] md:h-8 flex-1 items-center gap-2 rounded-sm border-2 border-line2 bg-panel px-2 focus-within:border-signal">
           <Search size={14} className="text-ink3" />
           <input
             value={query}
@@ -135,8 +146,18 @@ export default function RunList({
           />
           {query ? <button onClick={() => setQuery('')} aria-label="Clear search" className="text-ink3 hover:text-ink"><X size={14} /></button> : <kbd className="hidden rounded-sm border border-line px-1 font-mono text-xs text-ink3 sm:inline" title="Press / to find">/</kbd>}
         </label>
-        {statusByKey && hosts.length > 4 && (
-          <select value={host ?? ''} onChange={(e) => onHostChange?.(e.target.value)} aria-label="Host from run log" className="h-8 rounded-sm border-2 border-line2 bg-panel px-2 text-sm">
+        {failures.length > 0 && (
+          <button type="button" onClick={nextFailure} className="inline-flex h-10 items-center gap-1.5 rounded-sm border-2 border-failed px-2.5 text-xs font-bold text-ink hover:bg-panel2 md:h-8">
+            <CircleX size={14} className="text-failed" /> Next failed ({failures.length})
+          </button>
+        )}
+        {/* What will run or skip depends on the host, so it's named and picked here. */}
+        {!statusByKey && planHosts.length > 1 && (
+          <span className="flex items-center gap-1.5 text-xs text-ink2">On <Select icon={Server} value={planHost} onChange={onPlanHostChange} options={planHosts} ariaLabel="Host" /></span>
+        )}
+        {statusByKey && hosts.length > 1 && !showHosts && (
+          <select value={host ?? ''} onChange={(e) => onHostChange?.(e.target.value)} aria-label="Host from run log" className="h-10 min-w-0 max-w-full rounded-sm border-2 border-line2 bg-panel px-2 text-sm md:h-8">
+            <option value={ALL_HOSTS}>All hosts (worst)</option>
             {hosts.map((h) => <option key={h} value={h}>{h}</option>)}
           </select>
         )}
@@ -144,8 +165,8 @@ export default function RunList({
           {model.taskCount > 20 && !narrow && (
             <button onClick={toggleOutline} aria-pressed={outlinePref} className={`rounded-sm px-2 py-1 font-bold ${outlinePref ? 'bg-sign text-signink' : 'text-ink2 hover:bg-panel2 hover:text-ink'}`}>Outline</button>
           )}
-          <button onClick={onExpandAll} className="rounded-sm px-2 py-1 font-bold text-ink2 hover:bg-panel2 hover:text-ink">Expand all</button>
-          <button onClick={onCollapseAll} className="rounded-sm px-2 py-1 font-bold text-ink2 hover:bg-panel2 hover:text-ink">Collapse all</button>
+          <button onClick={onExpandAll} className="min-h-10 rounded-sm px-2 py-1 md:min-h-0 font-bold text-ink2 hover:bg-panel2 hover:text-ink">Expand all</button>
+          <button onClick={onCollapseAll} className="min-h-10 rounded-sm px-2 py-1 md:min-h-0 font-bold text-ink2 hover:bg-panel2 hover:text-ink">Collapse all</button>
         </div>
       </div>
 
@@ -158,7 +179,7 @@ export default function RunList({
           <span>Task</span>
           {!compact && !bare && <span>Module</span>}
           {!bare && <span>Source</span>}
-          {showHosts ? showHosts.map((h) => <span key={h} className="truncate" title={h}>{h}</span>) : <span>{statusByKey ? host : 'Notes'}</span>}
+          {showHosts ? showHosts.map((h) => <span key={h} className="truncate" title={h}>{h}</span>) : <span className="truncate">{!statusByKey ? 'Notes' : host === ALL_HOSTS ? 'Result' : host}</span>}
         </div>        {!query && <ContextBar rows={rows} index={Math.floor(scrollTop / ROW)} onSelect={onSelect} />}
         <div
           ref={scrollRef}
@@ -270,7 +291,7 @@ function Row({ row, top, cols, selected, collapsed, onSelect, onToggle, statusBy
       </span>}
       {hosts
         ? hosts.map((h) => <span key={h}>{!isGroup && <StatusChip status={rowStatus(item, statusByKey, h)} />}</span>)
-        : <span>{isGroup ? <GroupCount item={item} selected={selected} /> : st && <StatusChip status={st} />}</span>}
+        : <span>{isGroup ? <GroupCount item={item} selected={selected} /> : st && <StatusChip status={st} title={item.cond?.unknown && !statusByKey ? `when: ${item.cond.label}` : undefined} />}</span>}
     </div>
   )
 }
@@ -327,7 +348,7 @@ function GroupCount({ item, selected }) {
   if (item.emptyNote) return <span className={`text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={EMPTY_TITLE[item.emptyNote]}>{item.emptyNote}</span>
   if (!item.count) return null
   return (
-    <span className={`text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={item.skippedCount ? `${item.skippedCount} of them skipped with these facts` : undefined}>
+    <span className={`text-xs ${selected ? 'text-onsignal/85' : 'text-ink3'}`} title={item.skippedCount ? `${item.skippedCount} of them skipped with these values` : undefined}>
       {item.count} task{item.count === 1 ? '' : 's'}
     </span>
   )
@@ -344,8 +365,7 @@ function Outline({ model, selectedKey, onSelect, statusByKey, host }) {
       if (!p.children) continue
       forEachTask(p.children, (t, g) => {
         if (g) return
-        const s = statusByKey[t.key]?.[host]
-        if (s === 'failed' || s === 'unreachable') out.add(p.key)
+        if (isFailure(statusAt(statusByKey, t.key, host))) out.add(p.key)
       })
     }
     return out

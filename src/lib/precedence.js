@@ -374,7 +374,7 @@ export function resolveHostVars(host, opts = {}) {
   } : null
   pushObj(magic ? Object.fromEntries(Object.entries(facts ?? {}).filter(([k]) => !Object.hasOwn(magic, k))) : facts, 11, { label: 'host facts', path: '(facts)' })
   if (magic) {
-    pushObj(magic, 11, { label: 'magic variable (from the inventory)', path: inventoryPath })
+    pushObj(magic, 11, { label: 'magic variable (from the inventory)', path: inventoryPath, magic: true })
   }
 
   // L22 extra vars (applied in order; later wins; all beat every other level)
@@ -466,11 +466,13 @@ export function resolveHostVars(host, opts = {}) {
 
   // Line numbers: the first `name:` (YAML) or `name=` (INI) in the source file.
   const lineCache = new Map()
-  const lineOf = (path, name) => {
+  const lineOf = (path, name, prompt = false) => {
     if (!path || files[path] === undefined) return null
     if (!lineCache.has(path)) lineCache.set(path, files[path].split('\n'))
     const lines = lineCache.get(path)
-    const re = new RegExp(`^\\s*(?:-\\s*)?["']?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*[:=]`)
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    // vars_prompt names its variable as a value: "- name: admin_password".
+    const re = new RegExp(prompt ? `^\\s*(?:-\\s*)?name\\s*:\\s*["']?${esc}["']?\\s*(#.*)?$` : `^\\s*(?:-\\s*)?["']?${esc}["']?\\s*[:=]`)
     const i = lines.findIndex((l) => re.test(l))
     return i === -1 ? null : i + 1
   }
@@ -485,7 +487,7 @@ export function resolveHostVars(host, opts = {}) {
     list.sort((a, b) => (a.level - b.level) || (a.order - b.order))
     const stack = list.map((e) => {
       const path = resolvedPath(e.source?.path)
-      return { value: e.value, level: e.level, source: { ...e.source, path, line: lineOf(path, name) } }
+      return { value: e.value, level: e.level, source: { ...e.source, path, line: lineOf(path, name, e.level === 13) } }
     })
     vars[name] = { winner: stack[stack.length - 1], stack }
   }

@@ -82,6 +82,7 @@ const STATUS_STYLE = {
   notrun: 'bg-panel text-ink3 border-line2 border-dashed',
   // Predicted (static reading): outline
   willrun: 'bg-panel text-ink border-ink',
+  depends: 'bg-panel text-ink2 border-line2',
   willskip: 'bg-panel text-skipped border-skipped border-dashed',
   missing: 'bg-panel text-changed border-changed border-dashed',
   broken: 'bg-failedfill text-white border-failedfill',
@@ -89,7 +90,7 @@ const STATUS_STYLE = {
 
 const STATUS_TEXT = {
   ok: 'ok', changed: 'changed', failed: 'failed', unreachable: 'unreachable', ignored: 'failed, ignored',
-  rescued: 'rescued', skipped: 'skipped', notrun: 'did not run', willrun: 'will run', willskip: 'will skip', missing: 'missing', broken: 'YAML error',
+  rescued: 'rescued', skipped: 'skipped', notrun: 'did not run', willrun: 'will run', willskip: 'will skip', depends: 'depends', missing: 'missing', broken: 'YAML error',
 }
 
 export function StatusChip({ status, className = '', title }) {
@@ -109,7 +110,7 @@ export function predictedStatus(item) {
   if (!item) return null
   if (item.kind === 'missing') return item.broken ? 'broken' : 'missing'
   if (item.kind === 'handler') return item.notifiedBy?.length ? 'willrun' : 'willskip'
-  return item.skipped ? 'willskip' : 'willrun'
+  return item.skipped ? 'willskip' : item.cond?.unknown ? 'depends' : 'willrun'
 }
 
 export function Kbd({ children }) {

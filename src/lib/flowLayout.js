@@ -3,6 +3,8 @@
  * includes, blocks) are nested boxes, so edges never cross: every edge joins
  * one item to the next. Notify edges are only drawn for the selected task.
  */
+import { statusAt } from './runLog.js'
+
 const X = 0
 const W = 320
 const INDENT = 18
@@ -18,7 +20,7 @@ export function layoutFlow(model, { collapsed = new Set(), selectedKey = null, s
   const link = (from, to, extra = {}) => {
     if (from && to) edges.push({ id: `e-${from}-${to}`, source: from, target: to, type: 'smoothstep', ...extra })
   }
-  const status = (key) => (statusByKey && host ? statusByKey[key]?.[host] ?? null : null)
+  const status = (key) => (statusByKey && host ? statusAt(statusByKey, key, host) : null)
 
   const place = (item, depth, type, height, data = {}) => {
     const x = X + depth * INDENT

@@ -11,11 +11,12 @@ import {
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
 import { layoutFlow } from './lib/flowLayout'
-import { parseRunLog, matchRunLog } from './lib/runLog'
+import { parseRunLog, matchRunLog, statusAt, isFailure, ALL_HOSTS } from './lib/runLog'
 import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession, savePrevious, loadPrevious, clearSessions, readShareFile, decodeState, isLockedHash } from './lib/shareUrl'
 import ShareDialog from './components/ShareDialog'
 import ChecksView from './components/ChecksView'
 import { computeWarnings, yamlErrorFinding } from './lib/warnings'
+import { planFacts as planFactsFor, withAnsibleFacts } from './lib/planFacts'
 import { checkUpgrade } from './lib/upgradeCheck'
 import { findRequirements, usedDependencies, vendoredCollections } from './lib/requirements'
 import { parsePluginConfig, simulate } from './lib/dynamicInventory'
@@ -432,16 +433,94 @@ export default function App() {
   const { plays } = parsed
   const parseError = parsed.error
 
-  const flowFacts = useMemo(() => ({ ...debouncedFacts, ...userVars }), [debouncedFacts, userVars])
+  // ── resolver state shared by Variables and the task panel ───────────
+  const savedResolver = useMemo(() => readLS(LS.resolverHost, {}), [])
+  const [invPath, setInvPath] = useState(savedResolver.invPath ?? '')
+  const [host, setHost] = useState(savedResolver.host ?? '')
+  const [picked, setPicked] = useState(savedResolver.picked ?? [])
+  const [pairs, setPairs] = useState(savedResolver.pairs ?? [])
+  const [mocks, setMocks] = useState(savedResolver.mocks ?? {})
+  useEffect(() => writeLS(LS.resolverHost, { invPath, host, picked, pairs, mocks }), [invPath, host, picked, pairs, mocks])
+  const inputsRef = useRef(null)
+  inputsRef.current = { picked, pairs, mocks }
+
+  const extraVarsLayers = useMemo(() => {
+    const layers = picked.map((p) => {
+      let vars = {}
+      if (/\.json$/i.test(p)) { try { vars = JSON.parse(projectModel.files[p] ?? '') || {} } catch { vars = {} } } else vars = parseYamlSafe(projectModel.files[p] ?? '')
+      return { label: `-e @${p}`, path: p, vars }
+    })
+    const kv = {}
+    for (const { key, value } of pairs) {
+      if (!key) continue
+      kv[key] = /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : /^(true|false)$/i.test(value) ? value.toLowerCase() === 'true' : value
+    }
+    if (Object.keys(kv).length) layers.push({ label: '-e key=value', path: '(command line)', vars: kv })
+    return layers
+  }, [picked, pairs, projectModel])
+
+  const invCandidates = projectModel.inventoryCandidates
+  useEffect(() => { setInvPath((p) => (invCandidates.some((c) => c.path === p) ? p : (invCandidates[0]?.path ?? ''))) }, [invCandidates])
+  // Stand-in hosts for a dynamic inventory, per plugin file: YAML of host -> variables.
+  // Kept in this browser, not in the project; they're never real secrets or credentials.
+  const [standIns, setStandIns] = useState(() => readLS(LS.standIns, {}))
+  useEffect(() => writeLS(LS.standIns, standIns), [standIns])
+  const setStandIn = useCallback((path, text) => setStandIns((s) => ({ ...s, [path]: text })), [])
+  const inventoryData = useMemo(() => {
+    const content = invPath ? projectModel.files[invPath] : ''
+    const plugin = parsePluginConfig(content)
+    if (plugin) {
+      // A dynamic inventory: groups worked out for the stand-in hosts, if there are any.
+      let hostsDoc = null
+      try { hostsDoc = standIns[invPath] ? loadYaml(standIns[invPath]) : null } catch { hostsDoc = null }
+      if (hostsDoc && typeof hostsDoc === 'object' && !Array.isArray(hostsDoc) && Object.keys(hostsDoc).length) {
+        const sim = simulate(plugin, hostsDoc)
+        return { groups: { ...sim.groups, all: Object.keys(hostsDoc).sort() }, hostvars: sim.hostvars, groupvars: {}, standIn: true, plugin, simErrors: sim.errors }
+      }
+      return { ...syntheticInventory(activePlaybook?.plays), plugin }
+    }
+    if (content) { const r = parseInventoryText(content); if (r.groups) return r }
+    return syntheticInventory(activePlaybook?.plays)
+  }, [invPath, projectModel, activePlaybook, standIns])
+
+  // Hosts a play targets come first, so the default host is a meaningful one.
+  const { hosts, targeted } = useMemo(() => {
+    const all = [...new Set(Object.values(inventoryData.groups).flat())].sort()
+    const hit = new Set()
+    for (const p of activePlaybook?.plays ?? []) {
+      if (p?.hosts == null) continue
+      const pat = (Array.isArray(p.hosts) ? p.hosts.join(':') : String(p.hosts)).replace(/,/g, ':')
+      try { matchHostPattern(pat, inventoryData.groups).forEach((h) => hit.add(h)) } catch { /* bad pattern */ }
+    }
+    return { hosts: [...all.filter((h) => hit.has(h)), ...all.filter((h) => !hit.has(h))], targeted: hit }
+  }, [inventoryData, activePlaybook])
+  useEffect(() => {
+    setHost((h) => {
+      if (!hosts.includes(h)) return hosts[0] ?? ''
+      // Keep the user's pick unless no play targets it and another host would be targeted.
+      if (!targeted.has(h) && targeted.size) return hosts[0]
+      return h
+    })
+  }, [hosts, targeted])
+
+  // Values handed over by "Try in Jinja2".
+  const [handoff, setHandoff] = useState({})
+  const flowFacts = useMemo(() => ({ ...withAnsibleFacts(debouncedFacts), ...handoff, ...userVars }), [debouncedFacts, handoff, userVars])
+  // Run order is worked out for the picked host.
+  const extraVars = useMemo(() => Object.assign({}, ...extraVarsLayers.map((l) => l.vars ?? {})), [extraVarsLayers])
+  const planFacts = useMemo(() => ({
+    ...planFactsFor(host, { projectModel, inventoryData, inventoryPath: invPath || '(synthetic)', activePlaybook, facts: debouncedFacts, extraVarsLayers, runtimeMocks: mocks }),
+    ...userVars,
+  }), [host, projectModel, inventoryData, invPath, activePlaybook, debouncedFacts, extraVarsLayers, mocks, userVars])
   const model = useMemo(() => {
     if (!plays.length) return null
     try {
-      return buildRunModel(plays, { facts: flowFacts, registry: fileRegistry, sources: projectModel.files, mainPath })
+      return buildRunModel(plays, { facts: planFacts, extraVars, registry: fileRegistry, sources: projectModel.files, mainPath })
     } catch (e) {
       console.error(e)
       return null
     }
-  }, [plays, flowFacts, fileRegistry, projectModel.files, mainPath])
+  }, [plays, planFacts, extraVars, fileRegistry, projectModel.files, mainPath])
 
   // A new document: big repos open collapsed and in the run list.
   const docSig = `${mainPath}|${debouncedExtraFiles.length}`
@@ -498,8 +577,12 @@ export default function App() {
   // ── run log ──────────────────────────────────────────────────────────
   const runLog = useMemo(() => (logText ? parseRunLog(logText) : null), [logText])
   const logMatch = useMemo(() => (runLog && model ? matchRunLog(runLog, model, forEachTask) : null), [runLog, model])
-  useEffect(() => { if (runLog && !runLog.hosts.includes(logHost)) setLogHost(runLog.hosts[0] ?? null) }, [runLog, logHost])
+  useEffect(() => { if (runLog && logHost !== ALL_HOSTS && !runLog.hosts.includes(logHost)) setLogHost(runLog.hosts.length > 1 ? ALL_HOSTS : runLog.hosts[0] ?? null) }, [runLog, logHost])
   const statusByKey = logMatch?.byKey ?? null
+  const logSummary = useMemo(() => (logMatch ? {
+    failed: allTasks.filter((t) => isFailure(statusAt(logMatch.byKey, t.key, ALL_HOSTS))).length,
+    unmatched: logMatch.unmatched.length,
+  } : null), [logMatch, allTasks])
 
   // ── selection ────────────────────────────────────────────────────────
   // A file:line link opens the source there. Selecting a task only moves the
@@ -808,7 +891,10 @@ export default function App() {
   }, [extraFiles, uniquePath])
   const addNamedFile = useCallback((path) => addFile(path, true), [addFile])
   // Anything that takes work away can be undone for a while: { text, code, action, run }.
+  // only: it belongs to one mode's screen, so it goes when you leave it.
   const [undo, setUndo] = useState(null)
+  useEffect(() => { setUndo((u) => (u?.only && u.only !== mode ? null : u)) }, [mode])
+  const offerInventoryUndo = useCallback((u) => setUndo({ ...u, only: 'limits' }), [])
   const removeFile = useCallback((id) => {
     const index = extraFiles.findIndex((f) => f.id === id)
     if (index < 0) return
@@ -891,55 +977,6 @@ export default function App() {
     goTo('playbook')
   }, [goTo])
 
-  // ── resolver state shared by Variables and the task panel ───────────
-  const savedResolver = useMemo(() => readLS(LS.resolverHost, {}), [])
-  const [invPath, setInvPath] = useState(savedResolver.invPath ?? '')
-  const [host, setHost] = useState(savedResolver.host ?? '')
-  const [picked, setPicked] = useState(savedResolver.picked ?? [])
-  const [pairs, setPairs] = useState(savedResolver.pairs ?? [])
-  const [mocks, setMocks] = useState(savedResolver.mocks ?? {})
-  useEffect(() => writeLS(LS.resolverHost, { invPath, host, picked, pairs, mocks }), [invPath, host, picked, pairs, mocks])
-  const inputsRef = useRef(null)
-  inputsRef.current = { picked, pairs, mocks }
-
-  const extraVarsLayers = useMemo(() => {
-    const layers = picked.map((p) => {
-      let vars = {}
-      if (/\.json$/i.test(p)) { try { vars = JSON.parse(projectModel.files[p] ?? '') || {} } catch { vars = {} } } else vars = parseYamlSafe(projectModel.files[p] ?? '')
-      return { label: `-e @${p}`, path: p, vars }
-    })
-    const kv = {}
-    for (const { key, value } of pairs) {
-      if (!key) continue
-      kv[key] = /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : /^(true|false)$/i.test(value) ? value.toLowerCase() === 'true' : value
-    }
-    if (Object.keys(kv).length) layers.push({ label: '-e key=value', path: '(command line)', vars: kv })
-    return layers
-  }, [picked, pairs, projectModel])
-
-  const invCandidates = projectModel.inventoryCandidates
-  useEffect(() => { setInvPath((p) => (invCandidates.some((c) => c.path === p) ? p : (invCandidates[0]?.path ?? ''))) }, [invCandidates])
-  // Stand-in hosts for a dynamic inventory, per plugin file: YAML of host -> variables.
-  // Kept in this browser, not in the project; they're never real secrets or credentials.
-  const [standIns, setStandIns] = useState(() => readLS(LS.standIns, {}))
-  useEffect(() => writeLS(LS.standIns, standIns), [standIns])
-  const setStandIn = useCallback((path, text) => setStandIns((s) => ({ ...s, [path]: text })), [])
-  const inventoryData = useMemo(() => {
-    const content = invPath ? projectModel.files[invPath] : ''
-    const plugin = parsePluginConfig(content)
-    if (plugin) {
-      // A dynamic inventory: groups worked out for the stand-in hosts, if there are any.
-      let hostsDoc = null
-      try { hostsDoc = standIns[invPath] ? loadYaml(standIns[invPath]) : null } catch { hostsDoc = null }
-      if (hostsDoc && typeof hostsDoc === 'object' && !Array.isArray(hostsDoc) && Object.keys(hostsDoc).length) {
-        const sim = simulate(plugin, hostsDoc)
-        return { groups: { ...sim.groups, all: Object.keys(hostsDoc).sort() }, hostvars: sim.hostvars, groupvars: {}, standIn: true, plugin, simErrors: sim.errors }
-      }
-      return { ...syntheticInventory(activePlaybook?.plays), plugin }
-    }
-    if (content) { const r = parseInventoryText(content); if (r.groups) return r }
-    return syntheticInventory(activePlaybook?.plays)
-  }, [invPath, projectModel, activePlaybook, standIns])
   // ── checks: warnings and the 2.19 upgrade check, each only when turned on ──
   const yamlErrors = useMemo(() => debouncedExtraFiles.filter((f) => fileErrors[f.id]).map((f) => ({ file: f.name, line: fileErrors[f.id].line + 1, message: fileErrors[f.id].message })), [debouncedExtraFiles, fileErrors])
   const allWarnings = useMemo(() => {
@@ -980,26 +1017,6 @@ export default function App() {
     }
     return m
   }, [warnings])
-
-  // Hosts a play targets come first, so the default host is a meaningful one.
-  const { hosts, targeted } = useMemo(() => {
-    const all = [...new Set(Object.values(inventoryData.groups).flat())].sort()
-    const hit = new Set()
-    for (const p of activePlaybook?.plays ?? []) {
-      if (p?.hosts == null) continue
-      const pat = (Array.isArray(p.hosts) ? p.hosts.join(':') : String(p.hosts)).replace(/,/g, ':')
-      try { matchHostPattern(pat, inventoryData.groups).forEach((h) => hit.add(h)) } catch { /* bad pattern */ }
-    }
-    return { hosts: [...all.filter((h) => hit.has(h)), ...all.filter((h) => !hit.has(h))], targeted: hit }
-  }, [inventoryData, activePlaybook])
-  useEffect(() => {
-    setHost((h) => {
-      if (!hosts.includes(h)) return hosts[0] ?? ''
-      // Keep the user's pick unless no play targets it and another host would be targeted.
-      if (!targeted.has(h) && targeted.size) return hosts[0]
-      return h
-    })
-  }, [hosts, targeted])
 
   // Playbooks Ansible101 generated to start from a role, by path. Leaving one
   // that wasn't edited removes it again, so trying roles leaves no clutter.
@@ -1299,7 +1316,7 @@ export default function App() {
 
         {mode === 'limits' && (
           <Suspense fallback={<PaneLoading />}>
-            <InventoryLab initialShareState={limitsShareState} onShareStateChange={setLimitsShareState} onSyncToPlaybook={syncInventoryToPlaybook} />
+            <InventoryLab initialShareState={limitsShareState} onShareStateChange={setLimitsShareState} onSyncToPlaybook={syncInventoryToPlaybook} onUndoable={offerInventoryUndo} />
           </Suspense>
         )}
 
@@ -1460,6 +1477,8 @@ export default function App() {
           missingCount={missingCount}
           brokenCount={brokenCount}
           runLog={runLog}
+          logSummary={logSummary}
+          onOpenLog={() => setLogOpen(true)}
           onSelect={select}
           onJump={jumpTo}
           narrow={sourceOpen && !roomy && !isMobile}
@@ -1484,8 +1503,8 @@ export default function App() {
                   mainPath={mainPath}
                   facts={facts}
                   onFactsChange={setFacts}
-                  onUseInFlow={(ctx) => { setUserVars(ctx || {}); setView('run') }}
-                  onOpenInJinja2={(ctx) => { setUserVars(ctx || {}); goTo('jinja2') }}
+                  onUseInFlow={() => setView('run')}
+                  onOpenInJinja2={(ctx) => { setHandoff(ctx || {}); goTo('jinja2') }}
                   onAddFiles={dropIntoProject}
                   onOpenLimits={() => goTo('limits')}
                   onJump={jumpTo}
@@ -1531,6 +1550,9 @@ export default function App() {
                       onSelect={select}
                       statusByKey={statusByKey}
                       warningsByKey={warningsByKey}
+                      planHosts={hosts}
+                      planHost={host}
+                      onPlanHostChange={setHost}
                       forceBare={Boolean(selectedKey) && sourceOpen && !roomy}
                       hosts={runLog?.hosts ?? []}
                       host={logHost}
@@ -1578,6 +1600,8 @@ export default function App() {
                     projectModel={projectModel}
                     activePlaybook={activePlaybook}
                     host={host}
+                    hosts={hosts}
+                    onHostChange={setHost}
                     inventoryData={inventoryData}
                     invPath={invPath}
                     facts={facts}
@@ -1620,7 +1644,7 @@ function EditorTab({ active, onClick, icon: Icon, children, tour }) {
 }
 
 /** The "you are here" sign: what is selected, where it lives, what runs next. */
-function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, brokenCount = 0, runLog, onSelect, onJump, entryPicker = null, narrow = false }) {
+function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCount, brokenCount = 0, runLog, logSummary = null, onOpenLog, onSelect, onJump, entryPicker = null, narrow = false }) {
   const base = 'flex min-h-[64px] shrink-0 items-center gap-3 bg-signal px-3 py-2 text-onsignal md:gap-4 md:px-4'
   if (parseError) {
     return (
@@ -1629,7 +1653,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
         <div className="min-w-0">
           <div className="text-lg font-bold">The YAML doesn&apos;t parse</div>
           <button type="button" onClick={() => onJump(mainPath, parseError.line + 1)} className="flex max-w-full items-center gap-1 text-left text-sm underline decoration-1 underline-offset-2 hover:decoration-2">
-            <MapPin size={12} className="shrink-0" /><span className="truncate">Line {parseError.line + 1}: {parseError.message}</span>
+            <MapPin size={12} className="shrink-0" /><span className="truncate font-mono">{mainPath}:{parseError.line + 1}</span>
           </button>
         </div>
       </div>
@@ -1657,7 +1681,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
             {plays.length} play{plays.length === 1 ? '' : 's'} · {roles.size} role{roles.size === 1 ? '' : 's'}
             {brokenCount ? ` · ${brokenCount} file${brokenCount === 1 ? '' : 's'} with a YAML error` : ''}
             {missingCount ? ` · ${missingCount} missing file${missingCount === 1 ? '' : 's'}` : ''}
-            {runLog ? ` · run log for ${runLog.hosts.length} host${runLog.hosts.length === 1 ? '' : 's'}` : ''}
+            {logSummary && <>{' · '}<button type="button" onClick={onOpenLog} className="underline decoration-1 underline-offset-2 hover:decoration-2">run log, {runLog.hosts.length} host{runLog.hosts.length === 1 ? '' : 's'}: {logSummary.failed ? `${logSummary.failed} failed` : 'none failed'}{logSummary.unmatched ? `, ${logSummary.unmatched} not in this YAML` : ''}</button></>}
           </div>
         </div>
         {allTasks[0] && (
@@ -1689,7 +1713,7 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
   const play = parents.find((p) => p.kind === 'play') ?? (item.kind === 'play' ? item : null)
   const nextPlay = play ? model.plays[model.plays.indexOf(play) + 1] : null
   const skip = skipGroup && skipGroup.count > 1
-    ? { label: `Skip ${skipGroup.label.replace(/^role /, '')}`, target: allTasks[indexOf(skipGroup.lastTask) + 1] ?? null }
+    ? { label: `Jump past ${skipGroup.label.replace(/^role /, '')}`, target: allTasks[indexOf(skipGroup.lastTask) + 1] ?? null }
     : nextPlay?.firstTask ? { label: 'Next play', target: allTasks[indexOf(nextPlay.firstTask)] } : null
 
   return (
@@ -1718,11 +1742,11 @@ function LocationBand({ model, entry, allTasks, parseError, mainPath, missingCou
           <button
             onClick={() => onSelect(skip.target.key)}
             title={`Jump to ${skip.target.label}`}
-            className={`hidden h-11 w-[150px] items-center gap-1.5 rounded-sm border-2 border-white/70 px-3 text-sm font-bold hover:bg-white/15 ${narrow ? '' : 'lg:inline-flex'}`}
+            className={`hidden h-11 w-[190px] items-center gap-1.5 rounded-sm border-2 border-white/70 px-3 text-sm font-bold hover:bg-white/15 ${narrow ? '' : 'lg:inline-flex'}`}
           >
             <ChevronsDown size={16} className="shrink-0" /><span className="truncate">{skip.label}</span>
           </button>
-        ) : !narrow && <span className="hidden w-[150px] lg:block" aria-hidden="true" />}
+        ) : !narrow && <span className="hidden w-[190px] lg:block" aria-hidden="true" />}
         <button
           onClick={() => before && onSelect(before.key)}
           disabled={!before}
@@ -1768,7 +1792,7 @@ function SnippetView({ text, facts, onExample, onOpenFacts }) {
   return (
     <div className="flex h-full items-center justify-center p-8">
       <div className="max-w-sm">
-        <p className="text-lg font-bold">Paste one task in the editor.</p>
+        <p className="text-lg font-bold">{text?.trim() ? 'This doesn’t look like an Ansible task.' : 'Paste one task in the editor.'}</p>
         <p className="mt-2 text-sm text-ink2">Anything with a module, such as <code>- name: … apt: …</code>. You get a plain-English explanation and every <code>{'{{ }}'}</code> rendered.</p>
         <button onClick={onExample} className="mt-4 inline-flex h-9 items-center rounded-sm border-2 border-ink px-3 text-sm font-bold hover:bg-panel2">Show an example</button>
       </div>

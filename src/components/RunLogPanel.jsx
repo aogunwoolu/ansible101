@@ -49,7 +49,7 @@ export default function RunLogPanel({ open, onClose, onLoad, onClear, log, match
             spellCheck={false}
             aria-label="Run log text"
             placeholder={'PLAY [Configure webserver] ****\nTASK [Install nginx] ****\nok: [web-01]\nchanged: [web-02]'}
-            className="w-full rounded-sm border-2 border-line2 bg-panel p-2 font-mono text-xs outline-none focus:border-signal"
+            className="w-full rounded-sm border-2 border-line2 bg-panel p-2 font-mono text-xs outline-none placeholder:text-ink3 focus:border-signal"
           />
           {error && <p role="alert" className="mt-1 flex items-center gap-1.5 text-sm text-failed"><AlertTriangle size={14} /> {error}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-2">

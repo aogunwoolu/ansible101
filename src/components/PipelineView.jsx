@@ -69,7 +69,7 @@ function Step({ step, last, onOpenFacts }) {
             <span className="block break-words text-ink">
               {step.error}{' '}
               {step.helpUrl && <a href={step.helpUrl} target="_blank" rel="noreferrer" className="text-signalink underline underline-offset-2">More about this error</a>}
-              {step.detail && <span className="mt-1 block text-ink3">The parser says: {step.detail}</span>}
+              {step.detail && <span className="mt-1 block text-ink2">The parser says: {step.detail}</span>}
             </span>
           ) : (
             <>

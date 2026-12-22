@@ -3,8 +3,8 @@ import React, { useMemo } from 'react'
 import { RefreshCw, Bell, AlertTriangle, Info, ExternalLink } from 'lucide-react'
 import { getModuleArgs, getTaskLabel, getLoopSource } from '../lib/runModel'
 import { generateExplanation } from '../lib/humanSpeak'
-import { Pictogram, moduleIcon } from './ui'
-import { renderStrict, undefinedName, displayValue } from '../lib/jinja2Engine'
+import { Pictogram, StatusChip, moduleIcon } from './ui'
+import { renderStrict, conditionValue, undefinedName, displayValue } from '../lib/jinja2Engine'
 import { UndefinedNote } from './PipelineView'
 
 function Field({ label, children }) {
@@ -93,6 +93,17 @@ export default function QuickCard({ task, facts, onOpenFacts }) {
             <code className="block rounded-md border border-line2 bg-panel2 p-2 text-ink text-xs break-all">
               {[].concat(task.when).join(' and ')}
             </code>
+            {(() => {
+              const c = conditionValue(task.when, facts)
+              return (
+                <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink2">
+                  {c.value !== null && <StatusChip status={c.value ? 'willrun' : 'willskip'} />}
+                  {c.value === null
+                    ? <span>{c.name ? <>Depends on <code className="font-mono text-ink">{c.name}</code>, which isn&apos;t set here.</> : 'Can’t be worked out here.'} {onOpenFacts && <button type="button" onClick={onOpenFacts} className="font-bold text-signalink underline underline-offset-2">Set it in Facts</button>}</span>
+                    : `${c.value ? 'True' : 'False'} with your facts`}
+                </p>
+              )
+            })()}
           </Field>
         )}
 

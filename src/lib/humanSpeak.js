@@ -2022,7 +2022,7 @@ export function generatePlaySummary(play, item = null) {
   const count = item?.count ?? tasks.length
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
   const parts = [`Runs on ${hosts}.`]
-  parts.push(`${plural(count, 'task')}${roles ? ` including ${plural(roles, 'role')}` : ''}${item?.skippedCount ? `, ${item.skippedCount} skipped with these facts` : ''}.`)
+  parts.push(`${plural(count, 'task')}${roles ? ` including ${plural(roles, 'role')}` : ''}${item?.skippedCount ? `, ${item.skippedCount} skipped with these values` : ''}.`)
   if (play.serial) parts.push(`Batches of ${play.serial} (serial).`)
   if (play.become) parts.push('Uses become.')
   if (play.vars && typeof play.vars === 'object' && Object.keys(play.vars).length > 0) {
