@@ -14,11 +14,47 @@
  * BOTH the play's hosts pattern AND the limit pattern.
  */
 
+/** The inventory file's own host order per group, when the parser kept it. */
+export const HOST_ORDER = Symbol.for('ansible101.hostOrder')
+
+/** Split a pattern on commas, or else on colons outside [ ] (web[0:2]:db). */
+export function splitPattern(pattern) {
+  if (pattern.includes(',')) return pattern.split(',')
+  const out = []
+  let depth = 0
+  let from = 0
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]
+    if (ch === '[') depth += 1
+    else if (ch === ']') depth = Math.max(0, depth - 1)
+    else if (ch === ':' && !depth) { out.push(pattern.slice(from, i)); from = i + 1 }
+  }
+  out.push(pattern.slice(from))
+  return out
+}
+
 /**
  * Expand a single term (no modifiers) to a Set of hostnames.
  */
 function expandTerm(term, inventory, allHosts) {
   const t = term.trim()
+  // A subscript picks hosts by position in the inventory: web[0], web[-1],
+  // web[1:3] (the end is included, as in Ansible's inventory manager), web[1:].
+  const sub = !t.startsWith('~') && t.match(/^(.+)\[(?:(-?\d+)|(\d*):(\d*))\]$/)
+  if (sub) {
+    const [, base, idx, start, end] = sub
+    const matched = expandTerm(base, inventory, allHosts)
+    const order = inventory[HOST_ORDER]
+    const ordered = [...new Set([...(order?.[base] ?? []), ...(order?.all ?? []), ...allHosts])]
+    const hosts = ordered.filter((h) => matched.has(h))
+    if (idx !== undefined) {
+      const i = Number(idx) < 0 ? hosts.length + Number(idx) : Number(idx)
+      return new Set(hosts[i] === undefined ? [] : [hosts[i]])
+    }
+    const from = start ? Number(start) : 0
+    const to = end ? Number(end) : hosts.length - 1
+    return new Set(hosts.slice(from, to + 1))
+  }
   if (!t || t === 'all' || t === '*') return new Set(allHosts)
   if (inventory[t]) return new Set(inventory[t])
   // `~regex` and wildcards match group names as well as host names.
@@ -54,7 +90,7 @@ export function matchHostPattern(pattern, inventory = {}) {
   // keeps the modifier chars (& !) attached to the term. It then applies
   // plain terms first, then & terms, then ! terms, whatever the written
   // order, so `!staging:web` means the same as `web:!staging`.
-  const parts = (pattern.includes(',') ? pattern.split(',') : pattern.split(':'))
+  const parts = splitPattern(pattern)
     .map((p) => p.trim())
     .filter(Boolean)
   const rank = (p) => (p.startsWith('!') ? 2 : p.startsWith('&') ? 1 : 0)

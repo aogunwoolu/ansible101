@@ -84,12 +84,14 @@ function explainShellCmd(raw) {
 
   // Collect structural observations about the whole command
   const notes = []
-  const hasPipe     = /\|/.test(cmd)
-  const hasAppend   = />>/.test(cmd)
-  const hasOverwrite = !hasAppend && />/.test(cmd)
-  const hasAnd      = /&&/.test(cmd)
-  const hasOr       = /\|\|/.test(cmd)
-  const hasSemicolon = /;/.test(cmd) && !hasAnd && !hasOr
+  // Quoted text and {{ }} aren't shell operators: "daemon off;" or {{ x | upper }}.
+  const bare = cmd.replace(/\{\{[\s\S]*?\}\}/g, 'X').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""')
+  const hasOr       = /\|\|/.test(bare)
+  const hasPipe     = /\|/.test(bare.replace(/\|\|/g, ''))
+  const hasAppend   = />>/.test(bare)
+  const hasOverwrite = !hasAppend && />/.test(bare)
+  const hasAnd      = /&&/.test(bare)
+  const hasSemicolon = /;/.test(bare) && !hasAnd && !hasOr
   const hasSubshell = /\$\(/.test(cmd) || /`/.test(cmd)
 
   if (hasPipe)      notes.push('output piped through subsequent command(s)')
@@ -557,14 +559,20 @@ function explainShellCmd(raw) {
   }
 
   if (firstWord === 'nginx') {
-    const test   = /-t/.test(rest)
-    const reload = /-s\s+reload/.test(rest)
-    const stop   = /-s\s+stop/.test(rest)
-    const quit   = /-s\s+quit/.test(rest)
-    if (test)   return buildSentence('Tests nginx configuration for syntax errors', hasSudo, notes)
-    if (reload) return buildSentence('Reloads nginx configuration', hasSudo, notes)
-    if (stop)   return buildSentence('Immediately stops nginx', hasSudo, notes)
-    if (quit)   return buildSentence('Gracefully stops nginx', hasSudo, notes)
+    const args   = rest.split(/\s+/).slice(1).filter(Boolean)
+    const flag   = (f) => args.includes(f)
+    const signal = args[args.indexOf('-s') + 1]
+    if (flag('-v')) return buildSentence('Prints the nginx version', hasSudo, notes)
+    if (flag('-V')) return buildSentence('Prints the nginx version and the options it was built with', hasSudo, notes)
+    if (flag('-T')) return buildSentence('Tests the nginx configuration and prints it', hasSudo, notes)
+    if (flag('-t')) return buildSentence('Tests nginx configuration for syntax errors', hasSudo, notes)
+    if (flag('-h') || flag('-?')) return buildSentence('Prints nginx’s help', hasSudo, notes)
+    if (flag('-s')) {
+      const what = { reload: 'Reloads nginx configuration', stop: 'Immediately stops nginx', quit: 'Gracefully stops nginx', reopen: 'Makes nginx reopen its log files' }[signal]
+      return buildSentence(what ?? `Sends nginx the "${signal ?? ''}" signal`, hasSudo, notes)
+    }
+    // Flags it doesn't know: say what runs, not what it might do.
+    if (args.length) return buildSentence(`Runs nginx with ${args.join(' ')}`, hasSudo, notes)
     return buildSentence('Starts nginx', hasSudo, notes)
   }
 

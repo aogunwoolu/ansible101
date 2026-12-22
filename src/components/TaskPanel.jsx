@@ -15,7 +15,7 @@ import Select from './Select'
 import { explainYaml } from '../lib/explainErrors'
 import { Pictogram, StatusChip, Button, moduleIcon, GROUP_ICONS, predictedStatus, PathLine, SourceLink, isMadeUpSource } from './ui'
 
-const VAR_REF_RE = /\{\{[\s-]*([a-zA-Z_]\w*)|(?:if|elif|when|for\s+\w+\s+in)\s+([a-zA-Z_]\w*)/g
+const VAR_REF_RE = /\{\{[\s-]*([a-zA-Z_]\w*)/g
 const TEMPLATE_RE = /\{\{[\s\S]*?\}\}/g
 const ROOT_RE = /\{\{[\s-]*([a-zA-Z_]\w*)/
 const BARE_RE = /^\{\{\s*([a-zA-Z_]\w*)\s*\}\}$/
@@ -35,14 +35,20 @@ const BUILTIN = new Set([
 function referencedVars(task) {
   const found = new Set()
   let blob
-  try { blob = JSON.stringify(task) } catch { return found }
+  // The task's name is plain words ("Upgrade when old"): only its {{ }} count.
+  try { blob = JSON.stringify(task && typeof task === 'object' ? { ...task, name: undefined } : task) } catch { return found }
   for (const w of [].concat(task?.when ?? [])) {
     const m = String(w).match(/^\s*(?:not\s+)?([a-zA-Z_]\w*)/)
     if (m) found.add(m[1])
   }
+  if (typeof task?.name === 'string') for (const x of task.name.matchAll(/\{\{[\s-]*([a-zA-Z_]\w*)/g)) found.add(x[1])
   let m
   VAR_REF_RE.lastIndex = 0
-  while ((m = VAR_REF_RE.exec(blob)) !== null) found.add(m[1] || m[2])
+  while ((m = VAR_REF_RE.exec(blob)) !== null) found.add(m[1])
+  // if / elif / for only mean a variable inside {% %}.
+  for (const block of blob.match(/\{%[\s\S]*?%\}/g) ?? []) {
+    for (const x of block.matchAll(/\b(?:if|elif|for\s+\w+\s+in)\s+([a-zA-Z_]\w*)/g)) found.add(x[1])
+  }
   for (const n of IGNORE) found.delete(n)
   return found
 }
@@ -78,7 +84,7 @@ export function annotate(text, stageCtx, fullCtx, loopVar, loopPreview, unset = 
             : now.state === 'ok' ? <span className="font-bold text-ink"> = {now.value || '(empty)'}</span>
               : later?.state === 'ok' ? <span className="text-changed"> (set later in the play)</span>
                 : now.state === 'runtime' || (now.state === 'undef' && provided(now.name)) ? <span className="text-ink3"> (known when it runs)</span>
-                  : now.state === 'undef' ? <span className="text-failed"> ({now.name === root ? unset : `needs ${now.name}, ${unset}`})</span> : null}
+                  : now.state === 'undef' ? <span className="text-ink"> (<AlertTriangle size={11} className="inline align-[-1px] text-changed" aria-hidden="true" /> {now.name === root ? unset : `needs ${now.name}, ${unset}`})</span> : null}
       </span>,
     )
     last = TEMPLATE_RE.lastIndex
@@ -109,7 +115,8 @@ function VarTrace({ name, info, laterInfo, onJump, files = {}, madeUp = () => fa
     return (
       <div className="flex items-baseline gap-2 border-b border-line py-2 text-sm">
         <code className="text-[13px] font-bold">{name}</code>
-        <span className={`ml-auto text-xs ${laterInfo ? 'text-changed' : builtin ? 'text-ink3' : 'text-failed'}`}>{laterInfo ? 'set later in the play' : builtin ? 'built in to Ansible' : 'never set for this host'}</span>
+        {/* Needs attention: an orange sign, the words in ink (red is for what happened in a run). */}
+        <span className={`ml-auto inline-flex items-center gap-1 text-xs ${laterInfo ? 'text-changed' : builtin ? 'text-ink3' : 'text-ink'}`}>{!laterInfo && !builtin && <AlertTriangle size={12} className="shrink-0 text-changed" aria-hidden="true" />}{laterInfo ? 'set later in the play' : builtin ? 'built in to Ansible' : 'never set for this host'}</span>
       </div>
     )
   }
@@ -326,7 +333,10 @@ function Condition({ item, host }) {
       <div className={`rounded-sm border-2 px-2.5 py-2 ${unknown ? 'border-line2' : value ? 'border-ink' : 'border-dashed border-line2'}`}>
         <code className="text-[13px] break-all">{label}</code>
         <div className="mt-1 text-xs font-bold text-ink2">
-          {unknown
+          {/* On a host the play doesn't target the condition never comes up. */}
+          {item.offHost
+            ? <>Not checked on <code>{host}</code>: this play doesn&apos;t run there</>
+            : unknown
             ? needs ? <>Depends on <code>{needs}</code>, {provided(needs) ? 'which Ansible sets when it runs' : 'which isn’t known until it runs'}. Give it a value in Inputs to see.</> : 'Can’t be worked out before it runs'
             : <>{value ? 'True' : 'False'} on <code>{host}</code>{value ? '' : ', so it is skipped there'}</>}
         </div>

@@ -168,7 +168,8 @@ export function PathLine({ path, line, className = '' }) {
           the free space by the sum of the factors left.) */}
       {head && <span className="min-w-0 truncate">{head}</span>}
       {/* Once these folders are gone the role is already shrinking, so its own "…" shows the cut. */}
-      {middle && <span className="min-w-0 shrink-[100000] truncate">{middle}</span>}
+      {/* Never thinner than its "…": a sliver would join two names into one that doesn't exist. */}
+      {middle && <span className="min-w-[2ch] shrink-[100000] truncate">{middle}</span>}
       <span className="shrink-0 whitespace-nowrap">{base}{line ? `:${line}` : ''}</span>
     </span>
   )

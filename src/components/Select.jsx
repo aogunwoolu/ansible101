@@ -191,7 +191,7 @@ export default function Select({ icon: Icon, value, onChange, options, getLabel 
                     title={text}
                     onMouseMove={() => { if (!isActive) setActiveIndex(i) }}
                     onClick={() => choose(o)}
-                    className={`flex w-full items-center gap-2 text-left px-2.5 py-1.5 text-xs ${isCode(o) ? 'font-mono' : ''}
+                    className={`flex w-full items-center gap-2 text-left px-2.5 min-h-[44px] py-2 md:min-h-0 md:py-1.5 text-xs ${isCode(o) ? 'font-mono' : ''}
                       ${isActive ? 'bg-signalsoft text-ink' : 'text-ink2'}
                       ${isSelected ? 'font-bold' : ''}`}
                   >

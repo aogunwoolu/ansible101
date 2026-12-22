@@ -6,7 +6,7 @@ import { loadYaml } from './lib/yamlSchema'
 import {
   Share2, AlertCircle, RotateCcw, Layers3, Zap, FileCode, Filter, HelpCircle, Info,
   ListOrdered, GitBranch, Network, MoreHorizontal, Loader2, Download, FileText, Moon, Sun,
-  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, BookOpen, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Newspaper, Keyboard,
+  Variable, FlaskConical, ChevronRight, ChevronLeft, ChevronsDown, MapPin, ArrowDown, MessageSquare, X, ListChecks, BookOpen, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Newspaper, Keyboard, XCircle,
 } from 'lucide-react'
 
 import { buildRunModel, forEachTask, allGroupKeys } from './lib/runModel'
@@ -15,7 +15,7 @@ import { parseRunLog, matchRunLog, statusAt, isFailure, ALL_HOSTS } from './lib/
 import { persistState, loadFromUrl, loadFallbackFromIndexedDb, loadLocalSession, savePrevious, loadPrevious, clearSessions, readShareFile, decodeState, isLockedHash } from './lib/shareUrl'
 import ShareDialog from './components/ShareDialog'
 import ChecksView from './components/ChecksView'
-import { computeWarnings, yamlErrorFinding } from './lib/warnings'
+import { computeWarnings, yamlErrorFinding, inventoryVarsHost } from './lib/warnings'
 import { planFacts as planFactsFor, playReaches, withAnsibleFacts } from './lib/planFacts'
 import { namesLocalhost } from './lib/precedence'
 import { checkUpgrade } from './lib/upgradeCheck'
@@ -499,7 +499,8 @@ export default function App() {
     // localhost needs no inventory entry: a play that names it still runs there.
     const local = !all.includes('localhost') && (activePlaybook?.plays ?? []).some(namesLocalhost)
     if (local) hit.add('localhost')
-    return { hosts: [...all.filter((h) => hit.has(h)), ...(local ? ['localhost'] : []), ...all.filter((h) => !hit.has(h))], targeted: hit }
+    // In play order (then inventory order), so the default host is one the first play runs on.
+    return { hosts: [...[...hit].filter((h) => all.includes(h) || (local && h === 'localhost')), ...all.filter((h) => !hit.has(h))], targeted: hit }
   }, [inventoryData, activePlaybook])
   useEffect(() => {
     setHost((h) => {
@@ -1058,6 +1059,11 @@ export default function App() {
 
   // ── checks: warnings and the 2.19 upgrade check, each only when turned on ──
   const yamlErrors = useMemo(() => debouncedExtraFiles.filter((f) => fileErrors[f.id]).map((f) => ({ file: f.name, line: fileErrors[f.id].line + 1, message: fileErrors[f.id].message, text: f.content })), [debouncedExtraFiles, fileErrors])
+  // A group_vars or host_vars file that doesn't parse stops the run, and its values are missing here.
+  const varsBroken = useMemo(() => {
+    const t = [...targeted]
+    return yamlErrors.map((e) => ({ ...e, host: inventoryVarsHost(e.file, inventoryData.groups, t) })).filter((e) => e.host)
+  }, [yamlErrors, inventoryData, targeted])
   const allWarnings = useMemo(() => {
     if (!checks.warnings || mode !== 'playbook') return null
     // Nothing else can be checked until the playbook itself can be read.
@@ -1570,6 +1576,17 @@ export default function App() {
             <Select icon={Layers3} value={mainPath} onChange={chooseEntry} options={entryOptions} getValue={(o) => o.path} getLabel={(o) => o.label} getGroup={(o) => o.group} ariaLabel="Start from" />
           ) : null}
         />
+      )}
+      {!parseError && varsBroken.length > 0 && (
+        <div role="status" className="flex shrink-0 items-start gap-2 border-b-2 border-failed bg-panel px-3 py-2 text-sm text-ink md:px-4">
+          <XCircle size={16} className="mt-0.5 shrink-0 text-failed" />
+          <p className="min-w-0">
+            <span className="font-bold">Ansible stops before the first task on {varsBroken[0].host}:</span>{' '}
+            <button type="button" onClick={() => jumpTo(varsBroken[0].file, varsBroken[0].line)} className="font-mono underline decoration-1 underline-offset-2 hover:decoration-2">{varsBroken[0].file}:{varsBroken[0].line}</button>{' '}
+            doesn&apos;t parse, so its values are missing from what you see here.
+            {varsBroken.length > 1 && ` ${varsBroken.length - 1} more inventory variable file${varsBroken.length === 2 ? '' : 's'} too, listed in Checks.`}
+          </p>
+        </div>
       )}
             <span id="main-view" tabIndex={-1} className="sr-only">Current view</span>
             {/* Phone: Variables and Checks fill what's left under the bar (89px, two rows) and the tabs (44px). */}

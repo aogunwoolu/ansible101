@@ -102,12 +102,31 @@ const hasLoop = (task) => task && (task.loop !== undefined || Object.keys(task).
  * hostsChecked, hostsTotal }: missing lists files the project uses but doesn't
  * have (minus ignored ones), paused the checks skipped because of what's missing.
  */
-export function yamlErrorFinding({ file, line, message, text = '' }, item = null, main = false) {
-  // "Will fail" only where the run is sure to read the file.
-  const sure = main || Boolean(item && !item.skipped && !item.cond?.unknown)
+/**
+ * group_vars/NAME(.yml) or host_vars/NAME(.yml), or a file in a NAME/ folder
+ * there: the first targeted host it applies to, or null.
+ */
+export function inventoryVarsHost(file, groups = {}, targeted = []) {
+  const m = String(file ?? '').match(/(?:^|\/)(group|host)_vars\/([^/]+?)(?:\.(?:ya?ml|json))?(?:\/|$)/)
+  if (!m || !targeted.length) return null
+  const [, kind, name] = m
+  if (kind === 'host') return targeted.includes(name) ? name : null
+  if (name === 'all') return targeted[0]
+  let members = []
+  try { members = [...matchHostPattern(name, groups)] } catch { members = groups[name] ?? [] }
+  if (!Object.hasOwn(groups, name)) return null
+  return targeted.find((h) => members.includes(h)) ?? null
+}
+
+export function yamlErrorFinding({ file, line, message, text = '' }, item = null, main = false, forHost = null) {
+  // "Will fail" only where the run is sure to read the file. Inventory variables
+  // (group_vars, host_vars) are read for every targeted host they apply to.
+  const sure = main || Boolean(forHost) || Boolean(item && !item.skipped && !item.cond?.unknown)
+  const lead = forHost ? `Ansible stops when it loads the variables for ${forHost}, as this file applies to it`
+    : sure ? 'Ansible stops when it reads this file' : 'Ansible stops if it reads this file, and nothing in it is used here'
   return {
     rule: 'yaml-error', severity: sure ? 'error' : 'warning', title: WARNING_RULES['yaml-error'].title, file, line, needle: null, key: item?.key ?? null,
-    message: `${sure ? 'Ansible stops when it reads this file' : 'Ansible stops if it reads this file, and nothing in it is used here'}. The parser says: ${message}.`,
+    message: `${lead}. The parser says: ${message}.`,
     fix: explainYaml(message, String(text).split('\n')[line - 1]).hint ?? 'The mistake is on that line or the one above.',
   }
 }
@@ -126,7 +145,6 @@ export function computeWarnings(opts) {
 
   const brokenItem = new Map()
   for (const { item } of model.index.values()) if (item.broken && !brokenItem.has(item.broken.path)) brokenItem.set(item.broken.path, item)
-  for (const e of yamlErrors) findings.push(yamlErrorFinding(e, brokenItem.get(e.file)))
 
   // Hosts each play runs on, and what every variable is on each of them.
   const groups = inventoryData?.groups ?? {}
@@ -143,6 +161,7 @@ export function computeWarnings(opts) {
     playHosts.set(p.key, hosts)
   }
   const targeted = [...new Set([...playHosts.values()].flat())]
+  for (const e of yamlErrors) findings.push(yamlErrorFinding(e, brokenItem.get(e.file), false, inventoryVarsHost(e.file, groups, targeted)))
   const checkedHosts = targeted.slice(0, MAX_HOSTS)
   const res = new Map(checkedHosts.map((h) => [h, resolveHostVars(h, { projectModel, inventoryData, inventoryPath: invPath || '(inventory)', activePlaybook, facts, runtimeMocks: mocks, extraVarsLayers })]))
   const definedOn = (name, host) => Boolean(res.get(host)?.vars[name]) || name in facts

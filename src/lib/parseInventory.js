@@ -34,6 +34,17 @@
  *         hosts: { web-01: , web-02: }
  */
 import { loadYaml } from './yamlSchema.js'
+import { HOST_ORDER } from './ansibleLimit.js'
+
+/**
+ * Groups sorted for display, with the inventory's own order kept out of sight
+ * (a symbol, so Object.keys and spreads skip it) for subscripts like web[0].
+ */
+function withOrder(sets) {
+  const groups = Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, [...v].sort()]))
+  Object.defineProperty(groups, HOST_ORDER, { value: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, [...v]])) })
+  return groups
+}
 
 // ── shared helpers ───────────────────────────────────────────────────────────
 
@@ -141,7 +152,7 @@ function parseJsonInventory(text) {
   allHosts.forEach((h) => out.all.add(h))
 
   return {
-    groups: Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v].sort()])),
+    groups: withOrder(out),
     groupvars,
     hostvars,
   }
@@ -219,7 +230,7 @@ function parseIni(text) {
   allHosts.forEach((h) => groups.all.add(h))
 
   return {
-    groups: Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, [...v].sort()])),
+    groups: withOrder(groups),
     groupvars,
     hostvars,
   }
@@ -278,7 +289,7 @@ function parseYamlInventory(text) {
   allHosts.forEach((h) => out.all.add(h))
 
   return {
-    groups: Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v].sort()])),
+    groups: withOrder(out),
     groupvars,
     hostvars,
   }

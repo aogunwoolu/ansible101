@@ -8,7 +8,7 @@ import {
   RefreshCw, ChevronDown, Upload, ClipboardPaste, FileInput, Copy, Check,
   ArrowRightLeft,
 } from 'lucide-react'
-import { matchHostPattern } from '../lib/ansibleLimit'
+import { matchHostPattern, splitPattern } from '../lib/ansibleLimit'
 import { mergeInventories } from '../lib/parseInventory'
 import { useInventoryImport, ExportCommand, ImportButton, ImportHint, ImportModal, smallBtn } from './InventoryImport'
 
@@ -673,10 +673,10 @@ function LimitTester({ inventory, hostvars, selectedHost, onHostClick, limit, on
 
   // Parts that name no group (even an empty one) and match no host: Ansible warns
   // "Could not match supplied host pattern, ignoring: prod" and leaves them out.
-  const unknownParts = useMemo(() => [...new Set(normalisedLimit.split(':').map((p) => p.trim().replace(/^[&!]/, '')).filter(Boolean))]
+  const unknownParts = useMemo(() => [...new Set(splitPattern(normalisedLimit).map((p) => p.trim().replace(/^[&!]/, '')).filter(Boolean))]
     .filter((term) => !Object.hasOwn(inventory, term) && matchHostPattern(term, inventory).size === 0), [normalisedLimit, inventory])
   // An unknown "&term" isn't left out: intersecting with nothing leaves nothing.
-  const unknownAnd = useMemo(() => new Set(normalisedLimit.split(':').map((p) => p.trim()).filter((p) => p.startsWith('&')).map((p) => p.slice(1)).filter((t) => unknownParts.includes(t))), [normalisedLimit, unknownParts])
+  const unknownAnd = useMemo(() => new Set(splitPattern(normalisedLimit).map((p) => p.trim()).filter((p) => p.startsWith('&')).map((p) => p.slice(1)).filter((t) => unknownParts.includes(t))), [normalisedLimit, unknownParts])
 
   // Half a name with suggestions showing isn't a mistake yet: no answer until it's picked, finished or left.
   const [listOpen, setListOpen] = useState(false)
