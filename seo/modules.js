@@ -662,9 +662,43 @@ export const MODULES = [
     ],
     notes: [
       `A port being open doesn't mean the app works. For HTTP services, <a href="/modules/uri"><code>uri</code></a> with <code>until</code> checks the real response.`,
-      `To wait for a host that's rebooting, use <code>ansible.builtin.wait_for_connection</code> or the <code>reboot</code> module, which waits for you.`,
+      `To wait for a host that's rebooting, use <a href="/modules/wait_for_connection"><code>wait_for_connection</code></a> or the <code>reboot</code> module, which waits for you.`,
     ],
-    related: ['uri', 'command'],
+    related: ['wait_for_connection', 'uri', 'command'],
+  },
+  {
+    name: 'wait_for_connection', fqcn: 'ansible.builtin.wait_for_connection', group: 'network',
+    summary: 'Wait until Ansible can log in and run modules on a host again, after a reboot or when a new server starts, with Ansible\'s wait_for_connection module. Examples run in real Ansible.',
+    intro: `<p><code>wait_for_connection</code> keeps trying to connect to the host the way Ansible normally does, then runs <code>ping</code> there. It succeeds once a real task would work, and fails if <code>timeout</code> runs out first.</p>
+<p>That is a stronger check than <a href="/modules/wait_for"><code>wait_for</code></a> on port 22, which only says something is listening: SSH can accept connections before logins work.</p>`,
+    params: [
+      ['timeout', 'Seconds to keep trying before failing (default 600).'],
+      ['delay', 'Seconds to wait before the first try (default 0).'],
+      ['sleep', 'Seconds between tries (default 1).'],
+      ['connect_timeout', 'Seconds to allow for each try (default 5).'],
+    ],
+    examples: [
+      { title: 'Wait for the host to be ready', expect: 'ok', verbose: true,
+        task: `- name: Wait until the host answers
+  ansible.builtin.wait_for_connection:
+    delay: 2
+    timeout: 300` },
+      { title: "A host that never comes up", expect: 'failed',
+        task: `- name: Wait for a host that is down
+  ansible.builtin.wait_for_connection:
+    connect_timeout: 1
+    timeout: 4
+  vars:
+    ansible_connection: ssh
+    ansible_host: 192.0.2.10` },
+    ],
+    notes: [
+      `For a new server, set <code>gather_facts: false</code> on the play. Otherwise fact gathering runs first and fails before this task gets a chance to wait. Run <code>ansible.builtin.setup</code> afterwards if you need facts.`,
+      `<code>timeout</code> is only checked between tries, so the task can run past it. The failing example above asks for 4 seconds and took longer; see <code>elapsed</code> in its output.`,
+      `To restart a host, use <code>ansible.builtin.reboot</code>. It waits for the host to come back, so you don't need this module as well.`,
+      `After a restart you triggered some other way, set <code>delay</code>. Without it the first try can succeed before the host has gone down.`,
+    ],
+    related: ['wait_for', '/errors/host-unreachable', '/guides/ansible-facts'],
   },
   {
     name: 'git', fqcn: 'ansible.builtin.git', group: 'network',

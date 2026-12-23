@@ -14,6 +14,7 @@
  *
  *   npm run verify:modules               every version
  *   npm run verify:modules -- --core 2.22
+ *   npm run verify:modules -- --only wait_for,uri   just these, keeping the other results
  *
  * Fails if a first run in the oldest version doesn't end the way the
  * example expects; newer versions that end differently are listed.
@@ -23,7 +24,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MODULES } from '../seo/modules.js'
 import { CORE_VERSIONS } from '../seo/versions.js'
-import { sh, toWsl, shq, onWindows, coresToRun, coreEnv, writeResults, systemPaths } from './core.mjs'
+import { sh, toWsl, shq, onWindows, coresToRun, coreEnv, readResults, writeResults, systemPaths } from './core.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const base = path.join(root, 'node_modules', '.cache', 'verify-modules')
@@ -55,14 +56,20 @@ function clean(out) {
     .trim()
 }
 
+const onlyAt = process.argv.indexOf('--only')
+const only = onlyAt > 0 ? process.argv[onlyAt + 1].split(',').map((s) => s.trim()) : null
+for (const n of only ?? []) if (!MODULES.some((m) => m.name === n)) throw new Error(`--only ${n}: not in seo/modules.js`)
+const resultsFile = path.join(root, 'seo', 'module-results.json')
 const oldest = CORE_VERSIONS[CORE_VERSIONS.length - 1]
 const failedRe = /^(fatal:|ERROR!|\[ERROR\])/m
 let failed = 0
 for (const minor of coresToRun()) {
 const coreVars = coreEnv(minor)
 const results = {}
+const kept = only ? readResults(resultsFile).versions[minor]?.results ?? {} : {}
 const differ = []
 for (const mod of MODULES) {
+  if (only && !only.includes(mod.name)) continue
   mod.examples.forEach((ex, i) => {
     const key = `${mod.name}#${i}`
     const dir = path.join(base, `${mod.name}-${i}`)
@@ -117,7 +124,7 @@ for (const mod of MODULES) {
   })
 }
 const version = sh(`${coreVars} ansible --version | head -1`).trim()
-writeResults(path.join(root, 'seo', 'module-results.json'), minor, version, results)
+writeResults(resultsFile, minor, version, { ...kept, ...results })
 console.log(`${Object.keys(results).length} module examples run twice with ${version}.${differ.length ? ` Ended differently: ${differ.join(', ')}` : ''}`)
 }
 if (failed) process.exit(1)

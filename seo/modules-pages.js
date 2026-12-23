@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { MODULES, MODULE_GROUPS } from './modules.js'
 import { esc, pre, handover } from './util.js'
 import { band, head, rail, group, itemList, NONE, searchText, clip } from './indexes.js'
-import { fitTitle, fitDescription, fileDates, longDate } from './meta.js'
+import { fitTitle, fitDescription, moduleTitles, fileDates, longDate } from './meta.js'
 import { CORE_VERSIONS } from './versions.js'
 import { groupResults, variants, versionSwitch, rangeLabel, resultsFor, sameRun } from './versioned.js'
 
@@ -110,7 +110,7 @@ ${handover('Paste a task into Ansible101 to get a plain-English explanation of w
     pages.push({
       file: `modules/${m.name}.html`,
       path: `/modules/${m.name}`,
-      title: fitTitle(`Ansible ${m.name} module: examples with real output`, `Ansible ${m.name} module: examples`),
+      title: fitTitle(...moduleTitles(m.name, m.fqcn)),
       description: fitDescription(m.summary.split('. ')[0].replace(/\.$/, '') + '.', [`Each example run twice in ansible-core ${version} to show what changes and whether it's idempotent.`, `Each example run twice in ansible-core ${version} to check idempotence.`, `Examples run in ansible-core ${version}.`]),
       dates,
       body,

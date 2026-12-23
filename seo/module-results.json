@@ -198,6 +198,14 @@
     "include_vars#1": {
      "first": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}",
      "second": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}"
+    },
+    "wait_for_connection#0": {
+     "first": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}",
+     "second": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}"
+    },
+    "wait_for_connection#1": {
+     "first": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}",
+     "second": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}"
     }
    }
   },
@@ -399,6 +407,14 @@
     "include_vars#1": {
      "first": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}",
      "second": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}"
+    },
+    "wait_for_connection#0": {
+     "first": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}",
+     "second": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}"
+    },
+    "wait_for_connection#1": {
+     "first": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}",
+     "second": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}"
     }
    }
   },
@@ -600,6 +616,14 @@
     "include_vars#1": {
      "first": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}",
      "second": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}"
+    },
+    "wait_for_connection#0": {
+     "first": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}",
+     "second": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}"
+    },
+    "wait_for_connection#1": {
+     "first": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}",
+     "second": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}"
     }
    }
   },
@@ -801,6 +825,14 @@
     "include_vars#1": {
      "first": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}",
      "second": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}"
+    },
+    "wait_for_connection#0": {
+     "first": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}",
+     "second": "TASK [Wait until the host answers] *********************************************\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}"
+    },
+    "wait_for_connection#1": {
+     "first": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}",
+     "second": "TASK [Wait for a host that is down] ********************************************\n[ERROR]: Task failed: Action failed: timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\nOrigin: /home/user/project/site.yml:5:7\n\n3   gather_facts: false\n4   tasks:\n5     - name: Wait for a host that is down\n        ^ column 7\n\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}"
     }
    }
   },
@@ -1002,6 +1034,14 @@
     "include_vars#1": {
      "first": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}",
      "second": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}"
+    },
+    "wait_for_connection#0": {
+     "first": "TASK [Wait until the host answers] *********************************************\n[WARNING]: Reset is not implemented for this connection\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}",
+     "second": "TASK [Wait until the host answers] *********************************************\n[WARNING]: Reset is not implemented for this connection\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}"
+    },
+    "wait_for_connection#1": {
+     "first": "TASK [Wait for a host that is down] ********************************************\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}",
+     "second": "TASK [Wait for a host that is down] ********************************************\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}"
     }
    }
   },
@@ -1203,6 +1243,14 @@
     "include_vars#1": {
      "first": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}",
      "second": "TASK [Load resource limits] ****************************************************\nok: [localhost] => {\"ansible_facts\": {\"limits\": {\"cpu\": 2, \"memory\": \"4Gi\"}}, \"ansible_included_var_files\": [\"/home/user/project/vars/limits.yml\"], \"changed\": false}\n\nTASK [Show them] ***************************************************************\nok: [localhost] => {\n    \"limits\": {\n        \"cpu\": 2,\n        \"memory\": \"4Gi\"\n    }\n}"
+    },
+    "wait_for_connection#0": {
+     "first": "TASK [Wait until the host answers] *********************************************\n[WARNING]: Reset is not implemented for this connection\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}",
+     "second": "TASK [Wait until the host answers] *********************************************\n[WARNING]: Reset is not implemented for this connection\nok: [localhost] => {\"changed\": false, \"elapsed\": 2}"
+    },
+    "wait_for_connection#1": {
+     "first": "TASK [Wait for a host that is down] ********************************************\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}",
+     "second": "TASK [Wait for a host that is down] ********************************************\nfatal: [localhost]: FAILED! => {\"changed\": false, \"elapsed\": 11, \"msg\": \"timed out waiting for ping module test: Failed to connect to the host via ssh: ssh: connect to host 192.0.2.10 port 22: Connection timed out\"}"
     }
    }
   }

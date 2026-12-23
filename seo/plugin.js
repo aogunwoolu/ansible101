@@ -137,41 +137,99 @@ const APP_ROUTES = [
   {
     file: 'index.html', path: '/',
     title: 'Ansible101: see what a playbook will do',
+    heading: "Ansible101: see what an Ansible playbook will do before you run it",
+    text: [
+      "Paste a playbook, or open a whole project, to see the order its tasks run in, which ones a <code>when:</code> would skip, and which file and line each variable gets its value from. It also explains single tasks, steps through Jinja2 expressions and tests <code>--limit</code> patterns.",
+      "Everything happens in your browser. Nothing you paste or open is uploaded, and nothing runs against real hosts.",
+    ],
+    links: [["/guides/ansible-playbook-execution-order", "The order Ansible runs things"], ["/guides/ansible-variable-precedence", "Variable precedence"], ["/errors/", "Common errors and fixes"]],
     description: 'Paste an Ansible playbook to see the order tasks run in, which ones get skipped, and where each variable gets its value. Runs in your browser.',
   },
   {
     file: 'playbook.html', path: '/playbook',
     title: 'Ansible playbook viewer: run order, skipped tasks, variables',
+    heading: "Ansible playbook viewer",
+    text: [
+      "Paste a playbook or open a project folder or .zip to see every task in the order it runs, across roles, includes and imported playbooks. Pick a host to see which tasks a <code>when:</code> would skip and where each variable gets its value, by file and line.",
+      "It is a static reading of your YAML: facts and registered results are values you set. Nothing is uploaded.",
+    ],
+    links: [["/guides/ansible-playbook-execution-order", "The order Ansible runs things"], ["/guides/ansible-when-task-skipped", "Why a task is skipped"], ["/guides/ansible-variable-precedence", "Variable precedence"]],
     description: 'Paste a playbook or open a whole project to see every task in run order, which ones a when would skip, and where each variable gets its value, by file and line.',
   },
   {
     file: 'snippet.html', path: '/snippet',
     title: 'Explain an Ansible task in plain English | Ansible101',
+    heading: "Explain an Ansible task in plain English",
+    text: [
+      "Paste one task to read what it does in plain English, with its Jinja2 values filled in from facts you choose, when it runs, and which handlers it notifies.",
+    ],
+    links: [["/modules/", "Module examples with real output"], ["/guides/ansible-register-variables", "What a registered variable contains"], ["/guides/ansible-error-handling", "Error handling"]],
     description: 'Paste one Ansible task to get a plain-English explanation of what it does, with its Jinja2 values rendered from mock facts.',
   },
   {
     file: 'jinja.html', path: '/jinja',
     title: 'Jinja2 tester for Ansible filters | Ansible101',
+    heading: "Jinja2 tester for Ansible filters",
+    text: [
+      "Type a Jinja2 expression and see the value after every filter in the chain, so you can tell which step went wrong. It knows Ansible's own filters, such as <code>default</code>, <code>combine</code>, <code>selectattr</code>, <code>dict2items</code> and <code>regex_replace</code>.",
+    ],
+    links: [["/filters/", "Every filter, with real output"], ["/tests/", "Tests used with is"], ["/guides/ansible-jinja2-filters", "Guide to Jinja2 filters"]],
     description: 'Type a Jinja2 expression and see the value after every filter in the chain, using Ansible filters such as default, combine, selectattr and regex_replace.',
   },
   {
     file: 'limits.html', path: '/limits',
     title: 'Ansible --limit and host pattern tester | Ansible101',
+    heading: "Ansible --limit and host pattern tester",
+    text: [
+      "Paste an inventory in INI or YAML, or the JSON from <code>ansible-inventory --list</code>, then type a pattern such as <code>web:&amp;production</code> or <code>all:!staging</code> to see which hosts it matches.",
+    ],
+    links: [["/guides/ansible-limit-host-patterns", "Host patterns explained"], ["/errors/could-not-match-supplied-host-pattern", "Could not match supplied host pattern"], ["/errors/unable-to-parse-inventory", "Unable to parse inventory"]],
     description: 'Paste an inventory and test --limit patterns like web:&production or all:!staging. Matching hosts are shown as you type.',
   },
   {
     file: 'upgrade.html', path: '/upgrade',
     title: 'Ansible 2.19 upgrade check: find what breaks before you upgrade',
+    heading: "Ansible 2.19 upgrade check",
+    text: [
+      "Open a project to list every place ansible-core 2.19 and later stop or act differently: conditions that aren't true or false, <code>{{ }}</code> inside <code>when:</code>, <code>range()</code> without <code>list</code> and more, each with its file, line and fix.",
+    ],
+    links: [["/guides/ansible-core-2-19-upgrade", "What breaks in ansible-core 2.19"], ["/errors/conditional-jinja2-delimiters", "Jinja2 delimiters in conditionals"]],
     description: 'Every place ansible-core 2.19 and later stop or act differently in a project: non-boolean conditions, {{ }} in when, range() and more, with file, line and fix.',
   },
   {
     file: 'about.html', path: '/about',
     title: 'About Ansible101: how it works and privacy',
+    heading: "About Ansible101",
+    text: [
+      "Ansible101 reads a playbook and shows what it will do: the order tasks run in, which ones a <code>when:</code> would skip, where each variable's value comes from, and what a Jinja2 expression evaluates to. Nothing runs against real hosts, and nothing you paste or open is uploaded.",
+    ],
+    links: [["/guides/", "Guides"], ["/filters/", "Filters and tests"], ["/errors/", "Common errors"]],
     description: 'Ansible101 reads Ansible YAML in your browser and shows what it will do: run order, skipped tasks and variable values. Nothing you paste is uploaded.',
   },
 ]
 
-function setMeta(html, { title, description, path: p }) {
+// What an app page shows until the app has loaded, and all that a crawler
+// without JavaScript sees. React replaces it on its first render.
+const SHELL_CSS = `<style>
+.pre{min-height:100vh;color:#1A1A19;font:16px/1.6 'Atkinson Hyperlegible',system-ui,sans-serif}
+[data-theme=dark] .pre{color:#EDEDE9}
+.pre nav{display:flex;flex-wrap:wrap;gap:4px 20px;padding:12px 24px;background:#121212}
+.pre nav a{color:#D6D6D0;text-decoration:none}
+.pre nav a:first-child{color:#fff;font-weight:700}
+.pre main{max-width:38em;padding:32px 24px}
+.pre h1{margin:0 0 12px;font-size:28px;font-weight:700;line-height:1.2}
+.pre p{margin:0 0 12px}
+.pre ul{margin:0;padding-left:20px;list-style:disc}
+.pre main a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+</style>`
+const SHELL_NAV = [['/', 'Ansible101'], ['/playbook', 'Playbook'], ['/snippet', 'One task'], ['/jinja', 'Jinja2'], ['/limits', 'Inventory'], ['/guides/', 'Guides'], ['/filters/', 'Filters'], ['/tests/', 'Tests'], ['/modules/', 'Modules'], ['/errors/', 'Errors']]
+
+function shellContent({ heading, text, links }) {
+  const a = ([u, t]) => `<a href="${u}">${esc(t)}</a>`
+  return `<div class="pre"><nav aria-label="Sections">${SHELL_NAV.map(a).join('')}</nav><main><h1>${esc(heading)}</h1>${text.map((t) => `<p>${t}</p>`).join('')}<ul>${links.map((l) => `<li>${a(l)}</li>`).join('')}</ul></main></div>`
+}
+
+function setMeta(html, { title, description, path: p, ...content }) {
   const url = `${SITE}${p}`
   const swap = (re, tag) => {
     if (!re.test(html)) throw new Error(`seo: index.html is missing ${re}`)
@@ -182,6 +240,8 @@ function setMeta(html, { title, description, path: p }) {
   swap(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${url}" />\n    <link rel="canonical" href="${url}" />`)
   swap(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${esc(title)}" />`)
   swap(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${esc(description)}" />`)
+  swap(/<\/head>/, `  ${SHELL_CSS}\n  </head>`)
+  swap(/<div id="root"><\/div>/, `<div id="root">${shellContent(content)}</div>`)
   if (p === '/') swap(/<\/head>/, `  ${ldScript(HOME_LD)}\n  </head>`)
   return html
 }
@@ -509,12 +569,12 @@ ${hero || (crumbs ? locationBand(crumbs, sequenceOf(p)) : '')}
 <div class="${layoutCls}">
 ${side}
 <main>
-${body}
+<!--email_off-->${body}<!--/email_off-->
 </main>
 </div>
 ${toc ? TOC_SCRIPT : ''}${aside ? INDEX_SCRIPT : ''}${body.includes('data-core-switch') ? VERSION_SCRIPT : ''}${runnerFile && body.includes('data-run-open') ? `<script type="module" src="/${runnerFile}"></script>` : ''}
 <footer>
-  <nav aria-label="Sections"><a href="/guides/">Guides</a><a href="/modules/">Modules</a><a href="/filters/">Filters and tests</a><a href="/errors/">Errors</a><a href="/playbook">Playbook viewer</a><a href="/jinja">Jinja2 tester</a></nav>
+  <nav aria-label="Sections"><a href="/guides/">Guides</a><a href="/modules/">Modules</a><a href="/filters/">Filters</a><a href="/tests/">Tests</a><a href="/errors/">Errors</a><a href="/playbook">Playbook viewer</a><a href="/snippet">Task explainer</a><a href="/jinja">Jinja2 tester</a><a href="/limits">--limit tester</a><a href="/upgrade">2.19 upgrade check</a><a href="/about">About</a></nav>
   <p>Ansible101 reads Ansible YAML in your browser and shows what it will do. Nothing is uploaded.
   <a href="https://github.com/aogunwoolu/ansible101">Source on GitHub</a>.</p>
   <p>Ansible® is a trademark of Red Hat, LLC. Ansible101 is not affiliated with Red Hat.</p>

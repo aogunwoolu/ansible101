@@ -77,10 +77,10 @@ const AboutPage = lazy(() => import('./components/AboutPage'))
 
 const MODE_PATHS = { landing: '/', playbook: '/playbook', snippet: '/snippet', jinja2: '/jinja', limits: '/limits', about: '/about' }
 const MODES = {
-  playbook: { label: 'Playbook', Icon: Layers3 },
-  snippet: { label: 'One task', Icon: FileCode },
-  jinja2: { label: 'Jinja2', Icon: Zap },
-  limits: { label: 'Inventory', Icon: Filter },
+  playbook: { label: 'Playbook', heading: 'Ansible playbook viewer', Icon: Layers3 },
+  snippet: { label: 'One task', heading: 'Explain an Ansible task', Icon: FileCode },
+  jinja2: { label: 'Jinja2', heading: 'Jinja2 tester for Ansible filters', Icon: Zap },
+  limits: { label: 'Inventory', heading: 'Ansible inventory and --limit tester', Icon: Filter },
 }
 const LS = {
   paneWidths: 'ansible101:paneWidths',
@@ -1355,7 +1355,7 @@ export default function App() {
       {shareDialog}
       {undo && <UndoLine undo={undo} onDone={closeUndo} />}
 
-      <h1 className="sr-only">{MODES[mode]?.label}{mode === 'playbook' ? `: ${viewName}` : ''}</h1>
+      <h1 className="sr-only">{MODES[mode]?.heading}{mode === 'playbook' ? `: ${viewName}` : ''}</h1>
       <WhatsNewDialog open={news.open} onClose={news.close} />
       <ShortcutsDialog open={keysOpen} onClose={closeKeys} />
 

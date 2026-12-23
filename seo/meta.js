@@ -137,6 +137,47 @@ export const FILTER_HOOKS = {
   skipped: 'was a registered task skipped',
 }
 
+// What each module does, for its title. Search Console shows people look
+// modules up by full name (ansible.builtin.slurp) as often as by short name,
+// so the title carries the full name when it fits, then what it's for.
+export const MODULE_HOOKS = {
+  copy: 'copy files or write content',
+  template: 'render Jinja2 files',
+  file: 'create, delete, chmod, symlink',
+  lineinfile: 'add, replace, remove a line',
+  blockinfile: 'manage a block of lines',
+  replace: 'regex replace in a file',
+  stat: 'check if a file exists',
+  find: 'find files by name or age',
+  slurp: 'read a remote file',
+  fetch: 'copy files from remote hosts',
+  unarchive: 'extract tar.gz and zip',
+  ini_file: 'edit INI files',
+  command: 'run a command, creates, argv',
+  shell: 'pipes, creates, multi-line',
+  script: 'run a local script remotely',
+  uri: 'call APIs, read JSON',
+  get_url: 'download a file',
+  wait_for: 'wait for a port or file',
+  wait_for_connection: 'wait until a host is up',
+  git: 'clone or update a repo',
+  set_fact: 'set variables in a play',
+  debug: 'print a variable or message',
+  assert: 'check conditions, fail_msg',
+  fail: 'stop the play with a message',
+  include_vars: 'load variables from a file',
+}
+
+/** Titles for a module page, best first; fitTitle picks the first that fits. */
+export function moduleTitles(name, fqcn) {
+  const hook = MODULE_HOOKS[name]
+  if (!hook) throw new Error(`seo: module ${name} has no entry in MODULE_HOOKS (seo/meta.js)`)
+  const long = `Ansible ${name} module (${fqcn})`
+  // Outside ansible.builtin the full name doesn't say "Ansible", so keep the word.
+  if (!fqcn.startsWith('ansible.')) return [`${long}: ${hook}`, long, `Ansible ${name} module: ${hook}`]
+  return [`${long}: ${hook}`, `${fqcn} module: ${hook}`, long, `Ansible ${name} module: ${hook}`]
+}
+
 // Error messages too long to fit in a title. Each keeps the words people
 // paste into a search box. The page heading is still the full message.
 export const ERROR_TITLES = {
