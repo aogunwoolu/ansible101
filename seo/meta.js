@@ -149,7 +149,7 @@ export const MODULE_HOOKS = {
   replace: 'regex replace in a file',
   stat: 'check if a file exists',
   find: 'find files by name or age',
-  slurp: 'read a remote file',
+  slurp: 'read a remote file, b64decode',
   fetch: 'copy files from remote hosts',
   unarchive: 'extract tar.gz and zip',
   ini_file: 'edit INI files',
@@ -166,6 +166,19 @@ export const MODULE_HOOKS = {
   assert: 'check conditions, fail_msg',
   fail: 'stop the play with a message',
   include_vars: 'load variables from a file',
+}
+
+// Search descriptions for modules whose first summary sentence leaves out what
+// people came for. The others use that sentence (see modules-pages.js).
+export const MODULE_DESCRIPTIONS = {
+  shell: "Run pipes, redirects and multi-line scripts with Ansible's shell module, and see when command is safer. Examples with creates, pipefail and real output.",
+  slurp: "Read a file from a remote host into a variable with Ansible's slurp module. It returns base64: use content | b64decode, then from_json for JSON.",
+  stat: "Check if a file or directory exists with Ansible's stat module: register the result, then use when: result.stat.exists. With real output.",
+  unarchive: "Extract a .tar.gz or .zip with Ansible's unarchive module. Use remote_src: true for archives already on the host or at a URL, and creates to skip reruns.",
+}
+for (const [name, d] of Object.entries(MODULE_DESCRIPTIONS)) {
+  if (!MODULE_HOOKS[name]) throw new Error(`seo: seo/meta.js has a description for module ${name}, which doesn't exist`)
+  if (d.length > DESC_MAX) throw new Error(`seo: the description for module ${name} is ${d.length} characters, over ${DESC_MAX}`)
 }
 
 /** Titles for a module page, best first; fitTitle picks the first that fits. */

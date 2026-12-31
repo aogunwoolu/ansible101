@@ -318,6 +318,22 @@ export const MODULES = [
 - name: Report it
   ansible.builtin.debug:
     msg: "exists={{ lock.stat.exists }}"` },
+      { title: 'Run a task only if a directory exists', expect: 'ok', verbose: true,
+        files: { '/etc/app/app.conf': CONF },
+        task: `- name: Look for the config directory
+  ansible.builtin.stat:
+    path: /etc/app
+  register: conf_dir
+
+- name: Runs, because it is there
+  ansible.builtin.debug:
+    msg: The directory exists
+  when: conf_dir.stat.exists and conf_dir.stat.isdir
+
+- name: Skipped, because it is there
+  ansible.builtin.debug:
+    msg: The directory is missing
+  when: not conf_dir.stat.exists` },
     ],
     notes: [
       `When the path is missing, <code>stat</code> holds only <code>exists: false</code>. Reading <code>conf.stat.size</code> then fails, so test <code>exists</code> first.`,
@@ -372,6 +388,16 @@ export const MODULES = [
 - name: Use it
   ansible.builtin.debug:
     msg: "Installed: {{ version_file.content | b64decode | trim }}"` },
+      { title: 'Read a remote JSON file: b64decode, then from_json', expect: 'ok', verbose: true,
+        files: { '/etc/app/config.json': '{"port": 8080, "workers": 2}\n' },
+        task: `- name: Read the JSON config
+  ansible.builtin.slurp:
+    src: /etc/app/config.json
+  register: config_file
+
+- name: Use one value from it
+  ansible.builtin.debug:
+    msg: "Port: {{ (config_file.content | b64decode | from_json).port }}"` },
     ],
     notes: [
       `The whole file is held in memory and sent back over the connection. For large files, use <a href="/modules/fetch"><code>fetch</code></a> to copy it to the control node instead.`,
@@ -533,6 +559,21 @@ export const MODULES = [
     echo "hosts: \${items[*]}"
   args:
     executable: /bin/bash
+  changed_when: false` },
+      { title: 'Several lines, run once: creates', expect: 'changed',
+        task: `- name: Set up the data directory
+  ansible.builtin.shell: |
+    mkdir -p /var/lib/app
+    echo "1.4.2" > /var/lib/app/installed
+  args:
+    creates: /var/lib/app/installed` },
+      { title: 'shell vs command: the same line in both', expect: 'ok', verbose: true,
+        task: `- name: shell runs the pipe
+  ansible.builtin.shell: echo one two | wc -w
+  changed_when: false
+
+- name: command passes the pipe to echo as text
+  ansible.builtin.command: echo one two | wc -w
   changed_when: false` },
     ],
     notes: [

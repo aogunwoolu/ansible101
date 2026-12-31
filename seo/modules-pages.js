@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { MODULES, MODULE_GROUPS } from './modules.js'
 import { esc, pre, handover } from './util.js'
 import { band, head, rail, group, itemList, NONE, searchText, clip } from './indexes.js'
-import { fitTitle, fitDescription, moduleTitles, fileDates, longDate } from './meta.js'
+import { fitTitle, fitDescription, moduleTitles, MODULE_DESCRIPTIONS, fileDates, longDate } from './meta.js'
 import { CORE_VERSIONS } from './versions.js'
 import { groupResults, variants, versionSwitch, rangeLabel, resultsFor, sameRun } from './versioned.js'
 
@@ -92,6 +92,9 @@ ${runs}
 <p class="note">Module: <code>${esc(m.fqcn)}</code>${dates ? ` · Updated <time datetime="${dates.modified}">${longDate(dates.modified)}</time>` : ''}</p>
 ${versionSwitch({ what: 'output', differs: differing && `${differing === m.examples.length ? (differing === 1 ? 'The output' : 'The output of every example') : `The output of ${differing} of ${m.examples.length} examples`} changes between versions.` })}
 ${m.intro}
+<h2>Examples</h2>
+<p class="note">Each example was run twice with <code>ansible-playbook --diff</code> in every ansible-core version from ${esc(version)}. The first run shows what changes; the second shows whether running it again changes anything. JSON results are indented for reading.</p>
+${examples}
 <h2>Options you'll use</h2>
 <table>
 <thead><tr><th>Option</th><th>What it does</th></tr></thead>
@@ -99,9 +102,6 @@ ${m.intro}
 ${m.params.map(([n, d]) => `<tr><td><code>${esc(n)}</code></td><td>${esc(d)}</td></tr>`).join('\n')}
 </tbody>
 </table>
-<h2>Examples</h2>
-<p class="note">Each example was run twice with <code>ansible-playbook --diff</code> in every ansible-core version from ${esc(version)}. The first run shows what changes; the second shows whether running it again changes anything. JSON results are indented for reading.</p>
-${examples}
 ${m.notes.length ? `<h2>Things to know</h2>\n<ul>\n${m.notes.map((n) => `<li>${n}</li>`).join('\n')}\n</ul>` : ''}
 ${related.length ? `<h2>Related</h2>\n<p>${related.join(' · ')}</p>` : ''}
 ${handover('Paste a task into Ansible101 to get a plain-English explanation of what it does, with its templates filled in. Nothing is uploaded.', exampleUrl({ path: '/snippet', yaml: m.examples[0].task }), 'Explain the first example')}
@@ -111,7 +111,7 @@ ${handover('Paste a task into Ansible101 to get a plain-English explanation of w
       file: `modules/${m.name}.html`,
       path: `/modules/${m.name}`,
       title: fitTitle(...moduleTitles(m.name, m.fqcn)),
-      description: fitDescription(m.summary.split('. ')[0].replace(/\.$/, '') + '.', [`Each example run twice in ansible-core ${version} to show what changes and whether it's idempotent.`, `Each example run twice in ansible-core ${version} to check idempotence.`, `Examples run in ansible-core ${version}.`]),
+      description: MODULE_DESCRIPTIONS[m.name] ?? fitDescription(m.summary.split('. ')[0].replace(/\.$/, '') + '.', [`Each example run twice in ansible-core ${version} to show what changes and whether it's idempotent.`, `Each example run twice in ansible-core ${version} to check idempotence.`, `Examples run in ansible-core ${version}.`]),
       dates,
       body,
       crumbs: [['Modules', '/modules/'], [m.name, `/modules/${m.name}`]],
