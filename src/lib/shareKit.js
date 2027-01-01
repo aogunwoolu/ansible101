@@ -137,16 +137,25 @@ export function replaceSecrets(files, findings) {
     const mine = byFile.get(f.name)
     if (!mine) return f
     let text = f.content ?? ''
-    for (const s of mine.filter((x) => x.kind === 'pem')) text = text.replace(s.block, `-----BEGIN PRIVATE KEY-----\n${PLACEHOLDER}\n-----END PRIVATE KEY-----`)
     const lines = text.split('\n')
     for (const s of mine) {
       const i = s.line - 1
       if (lines[i] === undefined) continue
       if (s.kind === 'value') lines[i] = lines[i].replace(/^(\s*(?:-\s+)?["']?[\w.-]+["']?\s*:\s+)(.+?)(\s+#.*)?$/, `$1"${PLACEHOLDER}"$3`)
-      else if (s.kind === 'inline') lines[i] = lines[i].replace(new RegExp(`(${s.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=)("[^"]*"|'[^']*'|\\S+)`), `$1${PLACEHOLDER}`)
+      else if (s.kind === 'inline') lines[i] = lines[i].replace(new RegExp(`(${s.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=)("[^"]*"|'[^']*'|\\S+)`, 'g'), `$1${PLACEHOLDER}`)
       else if (s.kind === 'token') lines[i] = lines[i].split(s.token).join(PLACEHOLDER)
     }
-    return { ...f, content: lines.join('\n') }
+    // Private keys last: swapping one changes how many lines there are, and the
+    // findings above go by line. It keeps its indent, so YAML still parses.
+    text = lines.join('\n')
+    for (const s of mine.filter((x) => x.kind === 'pem')) {
+      const at = text.indexOf(s.block)
+      if (at === -1) continue
+      const indent = text.slice(text.lastIndexOf('\n', at - 1) + 1, at).match(/^\s*/)[0]
+      const swapped = ['-----BEGIN PRIVATE KEY-----', PLACEHOLDER, '-----END PRIVATE KEY-----'].join(`\n${indent}`)
+      text = text.slice(0, at) + swapped + text.slice(at + s.block.length)
+    }
+    return { ...f, content: text }
   })
 }
 

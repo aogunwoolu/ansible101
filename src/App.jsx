@@ -1206,6 +1206,7 @@ export default function App() {
       limitsState={limitsShareState}
       viewState={shareView}
       selectedItem={selectedKey ? model?.index?.get(selectedKey)?.item : null}
+      host={mode === 'playbook' ? host || null : null}
       inventoryPaths={[invPath, ...invCandidates.map((c) => c.path)].filter(Boolean)}
       extraVarsPaths={picked}
       onClose={() => setShareOpen(false)}

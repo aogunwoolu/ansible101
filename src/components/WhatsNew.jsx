@@ -8,10 +8,11 @@ import { X } from 'lucide-react'
 import { useDialogFocus } from '../lib/useDialogFocus'
 
 // Bump when there is something new to announce.
-const VERSION = '2026-12-checks'
+const VERSION = '2027-01-forum'
 const KEY = 'ansible101:seenChanges'
 
 const CHANGES = [
+  ['Copy for forum', 'In Share: your code, the result and a link as Markdown, ready to paste into GitHub, Reddit, Stack Overflow or the Ansible forum.'],
   ['Checks', 'What Ansible will stop on and what is probably a mistake, underlined in the editor and marked in Run order. Warnings that the files you haven’t added could explain stay quiet.'],
   ['Secrets by name', 'vault_* names count as set wherever an encrypted file applies, and lookups into HashiCorp Vault and other stores are named. Nothing is ever decrypted or fetched.'],
   ['requirements.yml', 'Roles and collections the playbook uses, next to what requirements.yml asks for, with a warning for anything a fresh checkout won’t have.'],

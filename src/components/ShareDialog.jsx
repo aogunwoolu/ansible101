@@ -8,10 +8,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import yaml from 'js-yaml'
 import { loadYaml } from '../lib/yamlSchema'
-import { Share2, X, Link2, Download, Lock, ShieldCheck, AlertTriangle, ChevronRight } from 'lucide-react'
+import { Share2, X, Link2, Download, MessageSquareQuote, Lock, ShieldCheck, AlertTriangle, ChevronRight } from 'lucide-react'
 import { Button, FieldLabel, PathLine } from './ui'
 import { encodeState, encodeLockedState, shareUrlFor, MAX_LINK_HASH, shareFileContent, SHARE_FILE_EXT } from '../lib/shareUrl'
 import { useDialogFocus } from '../lib/useDialogFocus'
+import { forumPost } from '../lib/forumPost'
 import { filesToShare, findSecrets, replaceSecrets, taskYaml, PLACEHOLDER, kb } from '../lib/shareKit'
 
 const VIEW_LABEL = { run: 'Run order', graph: 'Graph', resolve: 'Variables', checks: 'Checks', upgrade: 'Checks' }
@@ -31,7 +32,7 @@ function Check({ id, checked, onChange, children, note }) {
 
 export default function ShareDialog({
   mode, pathname, mainPath, mainText, facts, extraFiles, model, limitsState,
-  viewState, selectedItem, inventoryPaths = [], extraVarsPaths = [], onClose,
+  viewState, selectedItem, host = null, inventoryPaths = [], extraVarsPaths = [], onClose,
 }) {
   const isPlaybook = mode === 'playbook'
   const isLimits = mode === 'limits'
@@ -42,9 +43,10 @@ export default function ShareDialog({
   const [withView, setWithView] = useState(true)
   const [protect, setProtect] = useState(false)
   const [passphrase, setPassphrase] = useState('')
-  const [status, setStatus] = useState(null) // copied | saved | error
+  const [status, setStatus] = useState(null) // copied | post | saved | error
   const [busy, setBusy] = useState(false)
   const [showLeft, setShowLeft] = useState(false)
+  const [showPost, setShowPost] = useState(false)
   const boxRef = useRef(null)
 
   useDialogFocus(boxRef, true)
@@ -64,24 +66,34 @@ export default function ShareDialog({
 
   const mainName = isPlaybook && !taskOnly ? mainPath : mode === 'snippet' || taskOnly ? 'task.yml' : mode === 'jinja2' ? 'expression' : null
   const mainContent = taskOnly ? singleTask : mainText
-  const factsText = useMemo(() => (facts ? yaml.dump(facts, { lineWidth: 120 }) : ''), [facts])
+  const factsText = useMemo(() => (facts ? yaml.dump(facts, { lineWidth: -1, noRefs: true }) : ''), [facts])
+  const hostvarsText = useMemo(() => (isLimits && Object.keys(limitsState?.hostvars ?? {}).length ? yaml.dump(limitsState.hostvars, { lineWidth: -1, noRefs: true }) : ''), [isLimits, limitsState])
   const scanned = useMemo(() => [
+    ...(hostvarsText ? [{ name: 'host variables', content: hostvarsText }] : []),
     ...(mainName ? [{ name: mainName, content: mainContent ?? '' }] : []),
     ...keep,
     ...(factsText ? [{ name: 'facts', content: factsText }] : []),
-  ], [mainName, mainContent, keep, factsText])
-  const secrets = useMemo(() => (isLimits ? [] : findSecrets(scanned)), [isLimits, scanned])
+  ], [hostvarsText, mainName, mainContent, keep, factsText])
+  const secrets = useMemo(() => findSecrets(scanned), [scanned])
   const [skip, setSkip] = useState(() => new Set()) // secrets the person chose to keep
   const chosen = secrets.filter((s) => !skip.has(s.id))
 
   // What actually goes in: replace the chosen secrets.
   const payload = useMemo(() => {
-    if (isLimits) return { yaml: '', facts: null, files: [], meta: { mode: 'limits', limits: limitsState } }
     const fixed = replaceSecrets(scanned, chosen)
     const get = (name) => fixed.find((f) => f.name === name)?.content
+    if (isLimits) {
+      let limits = limitsState
+      if (chosen.length) {
+        let hostvars = {} // never the originals
+        try { hostvars = loadYaml(get('host variables')) } catch { /* left out */ }
+        limits = { ...limitsState, hostvars }
+      }
+      return { yaml: '', facts: null, files: [], meta: { mode: 'limits', limits } }
+    }
     let sharedFacts = facts
     if (factsText && chosen.some((s) => s.file === 'facts')) {
-      try { sharedFacts = loadYaml(get('facts')) } catch { sharedFacts = facts }
+      try { sharedFacts = loadYaml(get('facts')) } catch { sharedFacts = null } // never the originals
     }
     const files = isPlaybook && !taskOnly ? fixed.filter((f) => keep.some((k) => k.name === f.name)).map((f) => ({ ...keep.find((k) => k.name === f.name), content: f.content })) : []
     const view = withView && isPlaybook && !taskOnly ? viewState : null
@@ -114,6 +126,26 @@ export default function ShareDialog({
     } catch {
       setStatus('error')
     } finally { setBusy(false) }
+  }
+
+  // The same content as a post: code, result and the link behind a few words.
+  const post = useMemo(() => {
+    const { url } = shareUrlFor(plain, page)
+    if (!url || protect) return ''
+    return forumPost({
+      mode: taskOnly ? 'snippet' : mode, source: payload.yaml, facts: payload.facts, url, mainPath,
+      fileCount: payload.files.length, model, host, limits: payload.meta.limits,
+    })
+  }, [plain, page, protect, taskOnly, mode, payload, mainPath, model, host])
+
+  // Two steps: a post is public, so it's read before it can be copied.
+  const copyPost = async () => {
+    if (!showPost) { setShowPost(true); setStatus(null); return }
+    setStatus(null)
+    try {
+      await navigator.clipboard.writeText(post)
+      setStatus('post')
+    } catch { setStatus('error') }
   }
 
   const saveFile = async () => {
@@ -198,7 +230,7 @@ export default function ShareDialog({
           </div>
         )}
 
-        {!isLimits && (
+        {(!isLimits || hostvarsText) && (
           <div className="mb-2 border-t border-line pt-2">
             {secrets.length === 0 ? (
               <p className="flex gap-2 py-1.5 text-sm text-ink2"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-ink" />No passwords, tokens or private keys spotted. Values encrypted with Ansible Vault are left as they are.</p>
@@ -249,13 +281,28 @@ export default function ShareDialog({
           {!fits && <p className="mb-3 text-xs text-ink2">{isPlaybook && !trim && left.length === 0 && extraFiles.length ? 'Try leaving out unused files, or ' : ''}Download a share file instead and send it however you like. Dropping it on Ansible101 opens it just like the link.</p>}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" icon={Link2} onClick={copy} disabled={!fits || !passphraseOk || busy}>{busy && protect ? 'Encrypting…' : 'Copy link'}</Button>
+            <Button variant="outline" icon={MessageSquareQuote} onClick={copyPost} disabled={!post || busy}>{showPost && post ? 'Copy this post' : 'Copy for forum'}</Button>
             <Button variant="outline" icon={Download} onClick={saveFile} disabled={!passphraseOk || busy}>Download share file</Button>
             <span role="status" className="text-sm">
               {status === 'copied' && <b>Link copied.</b>}
+              {status === 'post' && <b>Post copied.</b>}
               {status === 'saved' && <b>Share file saved.</b>}
               {status === 'error' && <span className="text-failed">That didn&apos;t work. Try the share file.</span>}
             </span>
           </div>
+          <p className="mt-3 text-xs leading-relaxed text-ink2">
+            {protect
+              ? 'Copy for forum is off while the link has a passphrase: the post would show the code to everyone.'
+              : 'Copy for forum gives you Markdown with the code, the result and the link behind a few words, for GitHub, Reddit, Stack Overflow or the Ansible forum. You see the post before you copy it.'}
+          </p>
+          {post && showPost && (
+            <div className="mt-3 border-t border-line pt-3">
+              <p className="mb-1.5 flex gap-2 text-sm"><AlertTriangle size={15} className="mt-0.5 shrink-0 text-changed" /><span><b>Read this before you post it.</b> Anyone can see it, and the check for passwords can miss some. Look for host names, addresses and anything internal too.</span></p>
+              {payload.files.length > 0 && <p className="mb-1.5 break-words text-xs text-ink2">The link also opens {payload.files.length === 1 ? 'this file' : `these ${payload.files.length} files`}: <span className="font-mono">{payload.files.slice(0, 12).map((f) => f.name).join(', ')}</span>{payload.files.length > 12 ? ` and ${payload.files.length - 12} more` : ''}.</p>}
+              {/* The link is cut short here only; the copied post has all of it. */}
+              <pre tabIndex={0} aria-label="The post" className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-sm border border-line bg-panel px-2 py-1.5 font-mono text-xs leading-relaxed text-ink">{post.replace(/(\]\(https?:\/\/[^#)]+#.{12})[^)]*\)\n$/, '$1…)')}</pre>
+            </div>
+          )}
         </div>
       </div>
     </div>
